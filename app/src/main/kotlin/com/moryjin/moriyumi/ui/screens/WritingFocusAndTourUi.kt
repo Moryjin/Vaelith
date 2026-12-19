@@ -31,6 +31,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -49,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -60,7 +64,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -214,7 +217,7 @@ fun DailyGoalAndFocusStrip(
                     )
                     if (gam.dailyGoalStreak > 0) {
                         AtelierChip(
-                            label = trf("ستريك %1\$s", gam.dailyGoalStreak),
+                            label = trf("السلسلة %1\$s", gam.dailyGoalStreak),
                             containerColor = c.primary.copy(alpha = 0.16f),
                             contentColor = c.primary,
                         )
@@ -264,7 +267,7 @@ fun DailyGoalAndFocusStrip(
  * 1. Strict Focus Writing Timer + Leave-App Persistent Warnings + Custom Personal Return Message
  * 2. Daily Word Goal + Adaptive Escalation + Writing Streak
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WritingFocusAndGoalSheet(
     vm: MoriyumiViewModel,
@@ -289,6 +292,7 @@ fun WritingFocusAndGoalSheet(
     var stepDays by remember(gam.goalIncreaseEveryDays) { mutableIntStateOf(gam.goalIncreaseEveryDays) }
 
     var pendingStartAfterPerm by remember { mutableStateOf(false) }
+    var activeSheetTab by remember { mutableIntStateOf(0) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -325,16 +329,55 @@ fun WritingFocusAndGoalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = c.surface,
+        modifier = Modifier.statusBarsPadding(),
+        containerColor = c.sheetSurface,
+        scrimColor = c.sheetScrim,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
+            // Calm 2-Tab Segmented Switcher (keeps Focus Timer & Daily Goal uncrowded!)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = c.background.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, c.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        0 to tr("مؤقت الكتابة"),
+                        1 to tr("الهدف اليومي"),
+                    ).forEach { (idx, label) ->
+                        val selected = activeSheetTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) c.primary else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { activeSheetTab = idx },
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) c.onPrimary else c.muted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeSheetTab == 0) {
             // ===== 1. STRICT FOCUS WRITING TIMER =====
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -414,20 +457,29 @@ fun WritingFocusAndGoalSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = c.foreground,
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(1, 2, 3, 4, 5)) { min ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(1, 2, 3, 4, 5).forEach { min ->
                     val selected = graceMinutes == min
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) c.primary else c.background,
                         border = BorderStroke(1.dp, if (selected) c.primary else c.border),
-                        modifier = Modifier.clickable {
-                            graceMinutes = min
-                            vm.updateFocusTimerSettings(min, repeatMinutes, customMessage)
-                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                graceMinutes = min
+                                vm.updateFocusTimerSettings(min, repeatMinutes, customMessage)
+                            },
                     ) {
                         Text(
-                            text = if (min == 1) tr("دقيقة واحدة") else trf("%1\$s دقائق", min),
+                            text = when (min) {
+                                1 -> tr("دقيقة واحدة")
+                                2 -> tr("دقيقتان")
+                                else -> trf("%1\$s دقائق", min)
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (selected) c.onPrimary else c.foreground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -441,17 +493,22 @@ fun WritingFocusAndGoalSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = c.foreground,
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(1, 2, 4)) { min ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(1, 2, 4).forEach { min ->
                     val selected = repeatMinutes == min
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) c.secondary else c.background,
-                        border = BorderStroke(1.dp, if (selected) c.secondary else c.border),
-                        modifier = Modifier.clickable {
-                            repeatMinutes = min
-                            vm.updateFocusTimerSettings(graceMinutes, min, customMessage)
-                        },
+                        color = if (selected) c.primary else c.background,
+                        border = BorderStroke(1.dp, if (selected) c.primary else c.border),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                repeatMinutes = min
+                                vm.updateFocusTimerSettings(graceMinutes, min, customMessage)
+                            },
                     ) {
                         Text(
                             text = when (min) {
@@ -460,7 +517,7 @@ fun WritingFocusAndGoalSheet(
                                 else -> trf("كل %1\$s دقائق", min)
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) c.background else c.foreground,
+                            color = if (selected) c.onPrimary else c.foreground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -473,26 +530,31 @@ fun WritingFocusAndGoalSheet(
                 onValueChange = { customMessage = it.take(240) },
                 label = { Text(tr("رسالتك الشخصية التي تُعيدك للكتابة")) },
                 placeholder = { Text(tr("مثال: تذكّر حلمك! ارجع الآن واكتب 50 كلمة فقط…")) },
-                minLines = 2,
-                maxLines = 3,
+                minLines = 1,
+                maxLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 val quickPrompts = listOf(
-                    tr("لا تستسلم للتشتت — ارجع لصفحتك الآن!"),
-                    tr("5 دقائق كتابة الآن خير من ساعة تصفح!"),
-                    tr("حافظ على الستريك اليومي ولا تكسر السلسلة!"),
+                    tr("ارجع لصفحتك الآن!"),
+                    tr("5 دقائق كتابة خير من ساعة تصفح!"),
+                    tr("حافظ على سلسلتك اليومية!"),
                 )
-                items(quickPrompts) { prompt ->
+                quickPrompts.forEach { prompt ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = c.surfaceTint,
                         border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.clickable {
-                            customMessage = prompt
-                            vm.updateFocusTimerSettings(graceMinutes, repeatMinutes, prompt)
-                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                customMessage = prompt
+                                vm.updateFocusTimerSettings(graceMinutes, repeatMinutes, prompt)
+                            },
                     ) {
                         Text(
                             text = prompt,
@@ -513,9 +575,7 @@ fun WritingFocusAndGoalSheet(
             ) {
                 Text(tr("حفظ إعدادات المؤقت والرسالة"))
             }
-
-            HorizontalDivider(color = c.border)
-
+            } else {
             // ===== 2. DAILY WORD GOAL + ADAPTIVE ESCALATION + STREAK =====
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -524,7 +584,7 @@ fun WritingFocusAndGoalSheet(
                 Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = c.primary)
                 Column {
                     Text(
-                        text = tr("الهدف اليومي للكلمات والستريك"),
+                        text = tr("الهدف اليومي للكلمات والسلسلة"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = c.foreground,
                     )
@@ -552,7 +612,7 @@ fun WritingFocusAndGoalSheet(
                             color = c.foreground,
                         )
                         AtelierChip(
-                            label = trf("ستريك: %1\$s يوم", gam.dailyGoalStreak),
+                            label = trf("السلسلة: %1\$s يوم", gam.dailyGoalStreak),
                             containerColor = c.primary.copy(alpha = 0.16f),
                             contentColor = c.primary,
                         )
@@ -568,21 +628,26 @@ fun WritingFocusAndGoalSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(trf("أطول ستريك: %1\$s يوم", gam.longestDailyGoalStreak), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                        Text(trf("أطول سلسلة: %1\$s يوم", gam.longestDailyGoalStreak), style = MaterialTheme.typography.labelSmall, color = c.muted)
                         Text(trf("إجمالي الأيام المنجزة: %1\$s", gam.totalGoalDaysCompleted), style = MaterialTheme.typography.labelSmall, color = c.muted)
                     }
                 }
             }
 
             Text(tr("اختر هدفك اليومي (كلمة / يوم):"), style = MaterialTheme.typography.labelLarge, color = c.foreground)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(250, 500, 750, 1000, 1500)) { preset ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(250, 500, 750, 1000, 1500).forEach { preset ->
                     val selected = goalInput.toIntOrNull() == preset
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) c.primary else c.background,
                         border = BorderStroke(1.dp, if (selected) c.primary else c.border),
-                        modifier = Modifier.clickable { goalInput = preset.toString() },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { goalInput = preset.toString() },
                     ) {
                         Text(
                             text = trf("%1\$s كلمة", preset),
@@ -614,7 +679,7 @@ fun WritingFocusAndGoalSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = c.secondary)
+                    Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = c.secondary)
                     Column {
                         Text(
                             text = tr("التصعيد التدريجي التلقائي للهدف"),
@@ -638,14 +703,14 @@ fun WritingFocusAndGoalSheet(
                         val selected = stepAmount == delta
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) c.secondary else c.background,
-                            border = BorderStroke(1.dp, if (selected) c.secondary else c.border),
+                            color = if (selected) c.primary else c.background,
+                            border = BorderStroke(1.dp, if (selected) c.primary else c.border),
                             modifier = Modifier.clickable { stepAmount = delta },
                         ) {
                             Text(
                                 text = trf("+%1\$s كلمة", delta),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) c.background else c.foreground,
+                                color = if (selected) c.onPrimary else c.foreground,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }
@@ -691,6 +756,7 @@ fun WritingFocusAndGoalSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(tr("حفظ الهدف اليومي والإعدادات"))
+            }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -762,7 +828,7 @@ fun OnboardingTourAssistantOverlay(
             TourStepSpec(
                 badge = tr("الالتزام اليومي · 4 / 5"),
                 title = tr("اضبط هدفك اليومي ورسالة العودة للكتابة"),
-                body = tr("اختر عدد الكلمات الذي تريد كتابته يومياً للحفاظ على الستريك، واكتب رسالتك لنفسك التي ينبّهك بها مؤقت الكتابة الصارم إذا خرجت من التطبيق:"),
+                body = tr("اختر عدد الكلمات الذي تريد كتابته يومياً للحفاظ على السلسلة، واكتب رسالتك لنفسك التي ينبّهك بها مؤقت الكتابة الصارم إذا خرجت من التطبيق:"),
                 bullets = emptyList(),
                 icon = Icons.Rounded.LocalFireDepartment,
             ),
@@ -976,7 +1042,7 @@ fun OnboardingTourAssistantOverlay(
                                         value = personalMsg,
                                         onValueChange = { personalMsg = it.take(200) },
                                         label = { Text(tr("رسالتك لنفسك عند الخروج (اختياري)")) },
-                                        placeholder = { Text(tr("مثال: ارجع لكتابتك الآن وحافظ على الستريك!")) },
+                                        placeholder = { Text(tr("مثال: ارجع لكتابتك الآن وحافظ على السلسلة!")) },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )

@@ -311,7 +311,7 @@ fun NoteEditorScreen(
     var attachments by remember(noteId) { mutableStateOf<List<NoteAttachment>>(emptyList()) }
     var noteKind by remember(noteId) { mutableStateOf(NoteKind.TEXT) }
     var checklistItems by remember(noteId) { mutableStateOf<List<ChecklistItem>>(emptyList()) }
-    var initialWordCount by remember(noteId) { mutableStateOf(0) }
+    var initialWordCount by remember(noteId) { mutableIntStateOf(0) }
     // H4: Track elapsed seconds in a non-state holder so the 1s timer never recomposes the entire editor!
     val elapsedSecHolder = remember(noteId) { LongArray(1) }
     var hasUnsavedChanges by remember(noteId) { mutableStateOf(false) }
@@ -532,13 +532,13 @@ fun NoteEditorScreen(
         )
         loadedNote = next
         vm.saveNoteWithGamification(next, initialWordCount)
-        if (contentText.contains("::")) {
+        if (!base.isSecretLocked && (contentText.contains("::") || base.content.contains("::"))) {
             vm.syncFlashcardsForNote(noteId, contentText)
         }
         initialWordCount = next.wordCount
         hasUnsavedChanges = false
         autoSavedOnce = true
-        if (recordVersionSnapshot) {
+        if (recordVersionSnapshot && !base.isSecretLocked) {
             vm.recordSnapshot(noteId, title, contentText)
         }
     }
@@ -895,6 +895,7 @@ fun NoteEditorScreen(
         WritingTextAlign.JUSTIFY -> TextAlign.Justify
         WritingTextAlign.START -> TextAlign.Start
     }
+    @android.annotation.SuppressLint("RtlHardcoded")
     val editorNativeGravity = when (settings.resolvedWritingTextAlign) {
         WritingTextAlign.RIGHT -> Gravity.TOP or Gravity.RIGHT
         WritingTextAlign.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -1197,7 +1198,7 @@ fun NoteEditorScreen(
                 if (uri != null) {
                     scope.launch {
                         val savedId = vm.createOrAttachSharedImage(uri, targetNoteId = noteId)
-                        val refreshed = if (savedId != null) vm.storage.getNoteById(savedId) else null
+                        val refreshed = if (savedId != null) vm.loadNoteById(savedId) else null
                         if (refreshed != null) {
                             attachments = refreshed.attachments
                             loadedNote = refreshed
@@ -1701,12 +1702,17 @@ fun NoteEditorScreen(
             onExportMd = { mdExportLauncher.launch("$it.md") },
             onShare = {
                 val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, bodyField.text)
+                val safeShareText = if (md.length > 180_000) md.take(180_000) + "\n\n…" else md
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_SUBJECT, deriveDisplayTitle(title, bodyField.text))
-                    putExtra(Intent.EXTRA_TEXT, md)
+                    putExtra(Intent.EXTRA_TEXT, safeShareText)
                 }
-                context.startActivity(Intent.createChooser(send, tr("مشاركة الملاحظة")))
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, tr("مشاركة الملاحظة")))
+                }.onFailure {
+                    Toast.makeText(context, tr("تعذر فتح نافذة المشاركة"), Toast.LENGTH_SHORT).show()
+                }
             },
             onTrash = {
                 isTrashedOut = true
@@ -1910,6 +1916,8 @@ fun NoteEditorScreen(
                                 block = block,
                                 fontSizeSp = settings.fontSizeSp,
                                 textAlign = editorTextAlign,
+                                fontFamily = editorFontFamily,
+                                lineHeightMultiplier = settings.resolvedWritingLineSpacing.multiplier,
                                 onToggleChecklist = { lineIdx ->
                                     val nextText = MoriyumiNoteTools.toggleChecklistItem(bodyField.text, lineIdx)
                                     applyTextMutation(nextText)
@@ -1956,7 +1964,14 @@ fun NoteEditorScreen(
                     }
                 }
                 }
-            } else if (useSectionedMode && sections.isNotEmpty()) {
+            } else {
+                com.moryjin.moriyumi.core.ui.theme.ProvidePaperAwarePalette(
+                    paperBg = paperBgColor,
+                    paperText = paperTextColor,
+                    paperIsDark = if (hasCustomPaperTint) activePaperTint.isDark else c.isDark,
+                ) {
+                val ec = MoriyumiTheme.colors
+                if (useSectionedMode && sections.isNotEmpty()) {
                 // H4: Sectioned Long-Document Editor — edits ONLY activeSectionDraft on keystrokes (0 full-doc join/split!)
                 Column(
                     modifier = Modifier
@@ -1982,7 +1997,7 @@ fun NoteEditorScreen(
                             textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
-                        cursorBrush = SolidColor(c.primary),
+                        cursorBrush = SolidColor(ec.primary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 420.dp),
                         decorationBox = { inner ->
                             if (activeSectionDraft.isEmpty()) {
@@ -1998,12 +2013,13 @@ fun NoteEditorScreen(
                             inner()
                         },
                     )
-                    Spacer(modifier = Modifier.height(48.dp))
+                    Spacer(modifier = Modifier.height(96.dp))
                 }
             } else if (isMassiveText) {
                 // Contiguous Native Android EditText — uses externalEditVersion so update never copies 200k chars during typing!
                 val textColorArgb = paperTextColor.toArgb()
                 val hintColorArgb = paperMutedColor.toArgb()
+                val lineSpacingMult = settings.resolvedWritingLineSpacing.multiplier
                 AndroidView(
                     factory = { ctx ->
                         EditText(ctx).apply {
@@ -2015,7 +2031,7 @@ fun NoteEditorScreen(
                             hint = editorGhostPlaceholder
                             textSize = settings.fontSizeSp
                             typeface = editorNativeTypeface
-                            setLineSpacing(8f, 1.35f)
+                            setLineSpacing(6f, lineSpacingMult)
                             setPadding(52, 24, 52, 96)
                             isVerticalScrollBarEnabled = true
                             tag = externalEditVersion
@@ -2036,8 +2052,10 @@ fun NoteEditorScreen(
                         et.textAlignment = android.view.View.TEXT_ALIGNMENT_GRAVITY
                         et.gravity = editorNativeGravity
                         et.setTextColor(textColorArgb)
+                        et.setHintTextColor(hintColorArgb)
                         et.textSize = settings.fontSizeSp
                         et.typeface = editorNativeTypeface
+                        et.setLineSpacing(6f, lineSpacingMult)
                         if (et.tag != externalEditVersion) {
                             et.tag = externalEditVersion
                             val sel = bodyField.selection.start.coerceIn(0, bodyField.text.length)
@@ -2078,11 +2096,11 @@ fun NoteEditorScreen(
                             LinearProgressIndicator(
                                 progress = { progress },
                                 modifier = Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)),
-                                color = c.success,
-                                trackColor = c.surfaceElevated,
+                                color = ec.success,
+                                trackColor = ec.surfaceElevated,
                                 strokeCap = StrokeCap.Round,
                             )
-                            Text("$done/${asyncIndex.checklistItems.size}", style = MaterialTheme.typography.labelSmall, color = c.success)
+                            Text("$done/${asyncIndex.checklistItems.size}", style = MaterialTheme.typography.labelSmall, color = ec.success)
                         }
                     }
 
@@ -2102,7 +2120,7 @@ fun NoteEditorScreen(
                             textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
-                        cursorBrush = SolidColor(c.primary),
+                        cursorBrush = SolidColor(ec.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 380.dp)
@@ -2149,15 +2167,17 @@ fun NoteEditorScreen(
                             },
                         )
                     }
-                    Spacer(modifier = Modifier.height(64.dp))
+                    Spacer(modifier = Modifier.height(112.dp))
                 }
+            }
+            }
             }
             }
             }
 
             // Ultra-Smooth Floating Quick-Jump Navigator Pill (Top / Outline / Bottom)
             // Lives in outer BoxScope (NOT inside AnimatedContent!) so it wraps tightly around its 3 icons!
-            if (!isZenMode && bodyField.text.length >= 420) {
+            if (!isZenMode && bodyField.text.length >= 1600) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = c.surface.copy(alpha = 0.94f),
@@ -2939,8 +2959,30 @@ private fun NoteEditorUnifiedTopToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!isReadingMode) {
-                    item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Undo, label = tr("تراجع"), highlight = canUndo, onClick = onUndo) }
-                    item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Redo, label = tr("إعادة"), highlight = canRedo, onClick = onRedo) }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (canUndo) c.primary.copy(alpha = 0.16f) else c.background.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, if (canUndo) c.primary.copy(alpha = 0.45f) else c.border),
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = canUndo, onClick = onUndo),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("تراجع"), tint = if (canUndo) c.primary else c.muted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (canRedo) c.primary.copy(alpha = 0.16f) else c.background.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, if (canRedo) c.primary.copy(alpha = 0.45f) else c.border),
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = canRedo, onClick = onRedo),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("إعادة"), tint = if (canRedo) c.primary else c.muted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
                 item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("التنسيق"), highlight = true, onClick = onOpenNeonTools) }
                 item { RibbonActionChip(icon = Icons.Rounded.FormatColorFill, label = tr("الورقة"), highlight = hasCustomPaperTint, onClick = onOpenPageStyle) }
@@ -2975,7 +3017,7 @@ private fun NoteEditorUnifiedTopToolbar(
                                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         ),
                                         color = if (active) c.primary else c.foreground,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
                                     )
                                 }
                             }

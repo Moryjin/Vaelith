@@ -35,20 +35,20 @@ data class AchievementMilestoneProgress(
  */
 object MoriyumiGamificationEngine {
     val MILESTONES: List<AchievementMilestoneDef> = listOf(
-        AchievementMilestoneDef("ms_words_100", tr("الشرارة الأولى"), tr("اكتب 100 كلمة في خزنتك"), 100, false, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_words_500", tr("بداية كاتب"), tr("اكتب 500 كلمة إجمالية"), 500, false, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_words_1000", tr("نادي الألف كلمة"), tr("اكتب 1,000 كلمة إجمالية"), 1_000, false, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_words_2500", tr("حبر متدفق"), tr("اكتب 2,500 كلمة إجمالية"), 2_500, false, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_words_5000", tr("مؤلّف واثق"), tr("اكتب 5,000 كلمة إجمالية"), 5_000, false, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_words_10000", tr("عشرة آلاف كلمة"), tr("اكتب 10,000 كلمة إجمالية"), 10_000, false, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_words_25000", tr("مخطوطة كاملة"), tr("اكتب 25,000 كلمة إجمالية"), 25_000, false, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_words_50000", tr("روائي فاليث"), tr("اكتب 50,000 كلمة إجمالية"), 50_000, false, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_words_100000", tr("أسطورة الكلمات"), tr("اكتب 100,000 كلمة إجمالية"), 100_000, false, StickerRarity.MYTHIC),
-        AchievementMilestoneDef("ms_streak_3", tr("إيقاع هادئ"), tr("حافظ على سلسلة كتابة 3 أيام"), 3, true, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_streak_7", tr("أسبوع التزام"), tr("حافظ على سلسلة كتابة 7 أيام"), 7, true, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_streak_14", tr("عادة راسخة"), tr("حافظ على سلسلة كتابة 14 يوماً"), 14, true, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_streak_30", tr("شهر من الإبداع"), tr("حافظ على سلسلة كتابة 30 يوماً"), 30, true, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_streak_100", tr("مائة يوم مضيء"), tr("حافظ على سلسلة كتابة 100 يوم"), 100, true, StickerRarity.MYTHIC),
+        AchievementMilestoneDef("ms_words_100", "الشرارة الأولى", "اكتب 100 كلمة في خزنتك", 100, false, StickerRarity.COMMON),
+        AchievementMilestoneDef("ms_words_500", "بداية كاتب", "اكتب 500 كلمة إجمالية", 500, false, StickerRarity.COMMON),
+        AchievementMilestoneDef("ms_words_1000", "نادي الألف كلمة", "اكتب 1,000 كلمة إجمالية", 1_000, false, StickerRarity.RARE),
+        AchievementMilestoneDef("ms_words_2500", "حبر متدفق", "اكتب 2,500 كلمة إجمالية", 2_500, false, StickerRarity.RARE),
+        AchievementMilestoneDef("ms_words_5000", "مؤلّف واثق", "اكتب 5,000 كلمة إجمالية", 5_000, false, StickerRarity.EPIC),
+        AchievementMilestoneDef("ms_words_10000", "عشرة آلاف كلمة", "اكتب 10,000 كلمة إجمالية", 10_000, false, StickerRarity.EPIC),
+        AchievementMilestoneDef("ms_words_25000", "مخطوطة كاملة", "اكتب 25,000 كلمة إجمالية", 25_000, false, StickerRarity.LEGENDARY),
+        AchievementMilestoneDef("ms_words_50000", "روائي فاليث", "اكتب 50,000 كلمة إجمالية", 50_000, false, StickerRarity.LEGENDARY),
+        AchievementMilestoneDef("ms_words_100000", "أسطورة الكلمات", "اكتب 100,000 كلمة إجمالية", 100_000, false, StickerRarity.MYTHIC),
+        AchievementMilestoneDef("ms_streak_3", "إيقاع هادئ", "حافظ على سلسلة كتابة 3 أيام", 3, true, StickerRarity.COMMON),
+        AchievementMilestoneDef("ms_streak_7", "أسبوع التزام", "حافظ على سلسلة كتابة 7 أيام", 7, true, StickerRarity.RARE),
+        AchievementMilestoneDef("ms_streak_14", "عادة راسخة", "حافظ على سلسلة كتابة 14 يوماً", 14, true, StickerRarity.EPIC),
+        AchievementMilestoneDef("ms_streak_30", "شهر من الإبداع", "حافظ على سلسلة كتابة 30 يوماً", 30, true, StickerRarity.LEGENDARY),
+        AchievementMilestoneDef("ms_streak_100", "مائة يوم مضيء", "حافظ على سلسلة كتابة 100 يوم", 100, true, StickerRarity.MYTHIC),
     )
 
     fun milestoneProgressList(state: GamificationState): List<AchievementMilestoneProgress> {

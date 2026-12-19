@@ -188,11 +188,13 @@ fun NotesWorkspaceStudio(
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var allActiveNotes by remember { mutableStateOf<List<NoteItem>>(emptyList()) }
 
-    LaunchedEffect(allSummaries, activeEditor?.note?.id) {
+    val zenMode = activeEditor?.zenMode == true
+
+    LaunchedEffect(allSummaries, activeEditor?.note?.id, isInspectorVisible, zenMode) {
+        if (!isInspectorVisible || zenMode || activeEditor == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(350L)
         allActiveNotes = controller.repo.getAllActiveNotesOnce(unlockSecrets = false)
     }
-
-    val zenMode = activeEditor?.zenMode == true
 
     // Auto-select the first available summary if none is active yet and notes exist
     LaunchedEffect(allSummaries.size) {
@@ -1149,7 +1151,14 @@ private fun CenterNoteEditorArea(
     var contentFieldValue by remember(note.id) {
         mutableStateOf(TextFieldValue(note.content, TextRange(note.content.length)))
     }
-    var desktopAlign by remember { mutableStateOf(com.moryjin.moriyumi.core.model.WritingTextAlign.START) }
+    val desktopSettings by controller.repo.settings.collectAsState()
+    val desktopAlign = desktopSettings.resolvedWritingTextAlign
+    val isRtlDir = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val effectiveDesktopAlign = if (desktopAlign == com.moryjin.moriyumi.core.model.WritingTextAlign.START) {
+        if (isRtlDir) com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT else com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT
+    } else {
+        desktopAlign
+    }
     var showTableBuilder by remember { mutableStateOf(false) }
     var showProofread by remember { mutableStateOf(false) }
     var isDictating by remember(note.id) { mutableStateOf(false) }
@@ -1361,13 +1370,13 @@ private fun CenterNoteEditorArea(
                                 com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER to "وسط",
                                 com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT to "يسار",
                             ).forEach { (al, lbl) ->
-                                val active = desktopAlign == al
+                                val active = effectiveDesktopAlign == al
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .clickable { desktopAlign = al },
+                                        .clickable { uiScope.launch { controller.setWritingTextAlign(al) } },
                                 ) {
                                     Text(
                                         text = lbl,
@@ -1550,7 +1559,9 @@ private fun CenterNoteEditorArea(
                                 fontFamily = VaelithBodyFont,
                                 fontSize = fontSizeSp.sp,
                                 lineHeight = (fontSizeSp * 1.65f).sp,
+                                textAlign = resolvedDesktopTextAlign,
                                 color = c.muted.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         BasicTextField(
@@ -1586,6 +1597,7 @@ private fun CenterNoteEditorArea(
                             content = note.content,
                             fontSizeSp = fontSizeSp,
                             bionicReading = bionicReading,
+                            textAlign = resolvedDesktopTextAlign,
                             onToggleChecklistLine = controller::toggleMarkdownChecklistLine,
                             onOpenWikiLink = { targetTitle ->
                                 uiScope.launch { controller.openNoteByTitleOrCreate(targetTitle) }
@@ -1946,6 +1958,7 @@ private fun LiveMarkdownReadingPreview(
     content: String,
     fontSizeSp: Float,
     bionicReading: Boolean = false,
+    textAlign: TextAlign = TextAlign.Start,
     onToggleChecklistLine: (Int) -> Unit,
     onOpenWikiLink: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -1985,8 +1998,9 @@ private fun LiveMarkdownReadingPreview(
                             fontFamily = VaelithDisplayFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = size,
+                            textAlign = textAlign,
                             color = c.foreground,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         )
                     }
                     is ReadingBlock.Callout -> {
@@ -2082,8 +2096,12 @@ private fun LiveMarkdownReadingPreview(
                             )
                             Text(
                                 text = block.text,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontStyle = FontStyle.Italic,
+                                    textAlign = textAlign,
+                                ),
                                 color = c.muted,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -2141,14 +2159,16 @@ private fun LiveMarkdownReadingPreview(
                         HorizontalDivider(thickness = 1.dp, color = c.border)
                     }
                     is ReadingBlock.Paragraph -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             if (bionicReading) {
                                 Text(
                                     text = buildBionicAnnotatedString(block.text),
                                     fontFamily = VaelithBodyFont,
                                     fontSize = fontSizeSp.sp,
                                     lineHeight = (fontSizeSp * 1.65f).sp,
+                                    textAlign = textAlign,
                                     color = c.foreground,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
                                 Text(
@@ -2156,7 +2176,9 @@ private fun LiveMarkdownReadingPreview(
                                     fontFamily = VaelithBodyFont,
                                     fontSize = fontSizeSp.sp,
                                     lineHeight = (fontSizeSp * 1.65f).sp,
+                                    textAlign = textAlign,
                                     color = c.foreground,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             WikiLinkPillsRow(text = block.text, onOpenWikiLink = onOpenWikiLink)

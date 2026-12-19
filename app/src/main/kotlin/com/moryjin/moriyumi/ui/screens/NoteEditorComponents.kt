@@ -448,6 +448,8 @@ internal fun ReadingBlockCard(
     block: ReadingBlock,
     fontSizeSp: Float,
     textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: FontFamily? = null,
+    lineHeightMultiplier: Float = 1.62f,
     onToggleChecklist: (Int) -> Unit,
     onClickWikiLink: (String) -> Unit,
 ) {
@@ -464,6 +466,7 @@ internal fun ReadingBlockCard(
                 style = style.copy(
                     textAlign = textAlign,
                     textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                    fontFamily = fontFamily ?: style.fontFamily,
                 ),
                 color = if (block.level == 1) c.primary else c.foreground,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -490,7 +493,14 @@ internal fun ReadingBlockCard(
                         Text(block.title, style = MaterialTheme.typography.titleSmall, color = accent)
                     }
                     block.bodyLines.forEach { line ->
-                        ReadingTextWithWikiChips(text = line, fontSizeSp = fontSizeSp - 1f, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
+                        ReadingTextWithWikiChips(
+                            text = line,
+                            fontSizeSp = fontSizeSp - 1f,
+                            textAlign = textAlign,
+                            fontFamily = fontFamily,
+                            lineHeightMultiplier = lineHeightMultiplier,
+                            onClickWikiLink = onClickWikiLink,
+                        )
                     }
                 }
             }
@@ -529,6 +539,7 @@ internal fun ReadingBlockCard(
                         fontStyle = FontStyle.Italic,
                         textAlign = textAlign,
                         textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                        fontFamily = fontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
                     ),
                     color = c.muted,
                     modifier = Modifier.weight(1f),
@@ -559,6 +570,7 @@ internal fun ReadingBlockCard(
                     text = block.text,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = fontSizeSp.sp,
+                        fontFamily = fontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
                     ),
                     color = if (block.checked) c.muted else c.foreground,
@@ -570,14 +582,28 @@ internal fun ReadingBlockCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Text("•", style = MaterialTheme.typography.titleMedium, color = c.primary)
                 Box(modifier = Modifier.weight(1f)) {
-                    ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
+                    ReadingTextWithWikiChips(
+                        text = block.text,
+                        fontSizeSp = fontSizeSp,
+                        textAlign = textAlign,
+                        fontFamily = fontFamily,
+                        lineHeightMultiplier = lineHeightMultiplier,
+                        onClickWikiLink = onClickWikiLink,
+                    )
                 }
             }
         }
 
         ReadingBlock.Divider -> HorizontalDivider(color = c.border, modifier = Modifier.padding(vertical = 6.dp))
 
-        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
+        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(
+            text = block.text,
+            fontSizeSp = fontSizeSp,
+            textAlign = textAlign,
+            fontFamily = fontFamily,
+            lineHeightMultiplier = lineHeightMultiplier,
+            onClickWikiLink = onClickWikiLink,
+        )
     }
 }
 
@@ -587,6 +613,8 @@ internal fun ReadingTextWithWikiChips(
     text: String,
     fontSizeSp: Float,
     textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: FontFamily? = null,
+    lineHeightMultiplier: Float = 1.62f,
     onClickWikiLink: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
@@ -601,9 +629,10 @@ internal fun ReadingTextWithWikiChips(
             text = cleanDisplay,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp * 1.62f).sp,
+                lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
                 textAlign = textAlign,
                 textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
             ),
             color = c.foreground,
             modifier = Modifier.fillMaxWidth(),

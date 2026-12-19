@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +49,7 @@ import com.moryjin.moriyumi.core.data.AmbientSoundKind
 import com.moryjin.moriyumi.core.data.SoundscapeLayer
 import com.moryjin.moriyumi.core.data.VaelithSoundscapeMixer
 import com.moryjin.moriyumi.core.model.tr
+import com.moryjin.moriyumi.core.model.trf
 import com.moryjin.moriyumi.core.ui.components.VaelithHaptics
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 import com.moryjin.moriyumi.media.AmbientSoundPreset
@@ -69,7 +69,6 @@ fun SoundscapeHubSheet(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val settings by vm.settings.collectAsState()
     val hapticsPreset = settings.resolvedHapticsPreset
@@ -77,9 +76,11 @@ fun SoundscapeHubSheet(
     val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
 
     var masterVolume by remember { mutableFloatStateOf(0.86f) }
-    var selectedSleepMin by remember { mutableStateOf<Int?>(null) }
+    var selectedSleepMin by remember {
+        mutableStateOf<Int?>(sleepRemSec?.let { ((it + 59) / 60).coerceAtLeast(1) })
+    }
 
-    fun applyMix(nextLayers: List<SoundscapeLayer>, sleepMin: Int? = selectedSleepMin) {
+    fun applyMix(nextLayers: List<SoundscapeLayer>, sleepMin: Int? = selectedSleepMin ?: sleepRemSec?.let { ((it + 59) / 60).coerceAtLeast(1) }) {
         if (nextLayers.isEmpty()) {
             vm.ambientSounds.stop()
         } else {
@@ -94,7 +95,8 @@ fun SoundscapeHubSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
+        containerColor = c.sheetSurface,
+        scrimColor = c.sheetScrim,
         contentColor = c.foreground,
     ) {
         Column(
@@ -124,7 +126,7 @@ fun SoundscapeHubSheet(
                         Text(
                             text = if (sleepRemSec != null) {
                                 val sec = sleepRemSec ?: 0
-                                String.format(Locale.US, "يتوقّف بعد %02d:%02d", sec / 60, sec % 60)
+                                trf("يتوقّف بعد %1\$s", String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60))
                             } else {
                                 tr("امزج حتى 3 أصوات هادئة معاً · بدون إنترنت")
                             },
@@ -152,20 +154,25 @@ fun SoundscapeHubSheet(
             }
 
             // Curated 1-tap Mood Combos
+            Text(
+                text = tr("أجواء جاهزة"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = c.muted,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val combos = listOf(
-                    "❄️ كتابة ليلية" to listOf(
+                    tr("❄️ كتابة ليلية") to listOf(
                         SoundscapeLayer(AmbientSoundKind.VINTAGE_AC, 0.78f),
                         SoundscapeLayer(AmbientSoundKind.SOFT_RAIN, 0.48f),
                     ),
-                    "🔥 دفء ومطر" to listOf(
+                    tr("🔥 دفء ومطر") to listOf(
                         SoundscapeLayer(AmbientSoundKind.FIREPLACE, 0.72f),
                         SoundscapeLayer(AmbientSoundKind.SOFT_RAIN, 0.52f),
                     ),
-                    "🚆 قطار ليلي" to listOf(
+                    tr("🚆 قطار ليلي") to listOf(
                         SoundscapeLayer(AmbientSoundKind.NIGHT_TRAIN, 0.76f),
                         SoundscapeLayer(AmbientSoundKind.NIGHT_WIND, 0.36f),
                     ),
@@ -193,6 +200,11 @@ fun SoundscapeHubSheet(
             }
 
             // All 13 Offline Soundscapes (tap to toggle into 3-track mixer)
+            Text(
+                text = tr("الأصوات"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = c.muted,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -278,7 +290,12 @@ fun SoundscapeHubSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(Icons.Rounded.Nightlight, contentDescription = null, tint = c.secondary, modifier = Modifier.size(16.dp))
-                            listOf(null to "مستمر", 15 to "15 د", 30 to "30 د", 60 to "60 د").forEach { (minsVal, lbl) ->
+                            listOf(
+                                null to tr("مستمر"),
+                                15 to tr("15 د"),
+                                30 to tr("30 د"),
+                                60 to tr("60 د"),
+                            ).forEach { (minsVal, lbl) ->
                                 val active = selectedSleepMin == minsVal
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),

@@ -59,7 +59,9 @@ import com.moryjin.vaelith.desktop.ui.theme.VaelithDesktopTheme
 import com.moryjin.vaelith.desktop.ui.theme.VaelithGlassBackdrop
 import com.moryjin.vaelith.desktop.ui.theme.VaelithGlassCard
 import com.moryjin.vaelith.desktop.ui.theme.VaelithPrimaryButton
+import com.moryjin.vaelith.desktop.ui.theme.paletteForMode
 import com.moryjin.vaelith.desktop.win32.DwmWindowEffects
+import com.moryjin.vaelith.desktop.win32.WindowsBackdropMode
 import com.moryjin.vaelith.desktop.win32.WindowsTrayAndToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +71,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import java.awt.Dimension
 import java.awt.Frame
@@ -459,13 +462,25 @@ fun main(args: Array<String>) {
             }
 
             LaunchedEffect(showWindowSignal, isWindowVisible) {
-                if (isWindowVisible && showWindowSignal > 0L) {
-                    runCatching {
-                        window.isVisible = true
-                        window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
-                        window.toFront()
-                        window.requestFocus()
+                if (isWindowVisible) {
+                    if (showWindowSignal > 0L) {
+                        runCatching {
+                            window.isVisible = true
+                            window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                            window.toFront()
+                            window.requestFocus()
+                        }
                     }
+                    val curSettings = (sessionRef.get() as? VaultAppSession.Unlocked)?.repo?.settings?.value
+                    val resolvedDark = curSettings?.let { paletteForMode(it.themeMode).isDark } ?: true
+                    val resolvedBackdrop = curSettings?.windowsBackdropMode?.let { name ->
+                        runCatching { WindowsBackdropMode.valueOf(name) }.getOrDefault(WindowsBackdropMode.MICA)
+                    } ?: WindowsBackdropMode.MICA
+                    DwmWindowEffects.applyWindowsBackdrop(
+                        window = window,
+                        isDark = resolvedDark,
+                        backdropMode = resolvedBackdrop,
+                    )
                 }
             }
 
@@ -499,6 +514,7 @@ fun main(args: Array<String>) {
                     VaelithDesktopApp(
                         controller = active.controller,
                         windowScope = this,
+                        isWindowVisible = isWindowVisible,
                         isMaximized = windowState.placement == WindowPlacement.Maximized,
                         onMinimize = { windowState.isMinimized = true },
                         onToggleMaximize = {
@@ -566,7 +582,7 @@ fun main(args: Array<String>) {
                                 active.controller.postStatusMessage("تم إيقاف القراءة الصوتية")
                             } else {
                                 active.ttsEngine.speak(text)
-                                active.controller.postStatusMessage("جاري القراءة الصوتية عبر Windows SAPI")
+                                active.controller.postStatusMessage("جاري القراءة الصوتية الآن")
                             }
                         },
                         onAmbientClick = {
@@ -580,27 +596,35 @@ fun main(args: Array<String>) {
                         scheduler = active.scheduler,
                         ambientEngine = active.ambientEngine,
                         onChangePin = { currentPin, newPin ->
-                            when (keyManager.enableOrChangePin(currentPin, newPin)) {
-                                is UnlockResult.Success -> {
-                                    active.scope.launch {
-                                        active.repo.updateSettings { it.copy(securityEnabled = true) }
+                            withContext(Dispatchers.IO) {
+                                when (val res = keyManager.enableOrChangePin(currentPin, newPin)) {
+                                    is UnlockResult.Success -> {
+                                        try {
+                                            active.repo.updateSettings { it.copy(securityEnabled = true) }
+                                        } finally {
+                                            MoriyumiSecurityEngine.wipe(res.secretNoteKey)
+                                        }
+                                        "تم تحديث رمز PIN للخزنة بنجاح"
                                     }
-                                    "تم تحديث رمز PIN للخزنة بنجاح"
+                                    UnlockResult.InvalidPin -> "الرمز الحالي غير صحيح أو الرمز الجديد أقل من 6 خانات"
+                                    UnlockResult.PinRequired -> "يرجى إدخال الرمز الحالي أولاً"
+                                    is UnlockResult.CorruptedKeyFile -> "تعذّر تحديث ملف المفتاح"
                                 }
-                                UnlockResult.InvalidPin -> "الرمز الحالي غير صحيح أو الرمز الجديد أقل من 6 خانات"
-                                UnlockResult.PinRequired -> "يرجى إدخال الرمز الحالي أولاً"
-                                is UnlockResult.CorruptedKeyFile -> "تعذّر تحديث ملف المفتاح"
                             }
                         },
                         onDisablePin = { currentPin ->
-                            when (keyManager.disablePin(currentPin)) {
-                                is UnlockResult.Success -> {
-                                    active.scope.launch {
-                                        active.repo.updateSettings { it.copy(securityEnabled = false) }
+                            withContext(Dispatchers.IO) {
+                                when (val res = keyManager.disablePin(currentPin)) {
+                                    is UnlockResult.Success -> {
+                                        try {
+                                            active.repo.updateSettings { it.copy(securityEnabled = false) }
+                                        } finally {
+                                            MoriyumiSecurityEngine.wipe(res.secretNoteKey)
+                                        }
+                                        "تم إلغاء قفل PIN والعودة لحماية النظام التلقائية"
                                     }
-                                    "تم إلغاء قفل PIN والعودة لحماية Windows DPAPI"
+                                    else -> "الرمز الحالي غير صحيح"
                                 }
-                                else -> "الرمز الحالي غير صحيح"
                             }
                         },
                         onExportPortableBundle = { targetDir, portablePin ->

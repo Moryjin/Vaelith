@@ -55,7 +55,15 @@ data class MoriyumiPalette(
     val error: Color,
     val isDark: Boolean,
     val isGlass: Boolean = false,
-)
+) {
+    /** Guaranteed 100% opaque elevated surface for ModalBottomSheets & Dialogs (prevents Mori Glass bleed-through). */
+    val sheetSurface: Color
+        get() = if (isGlass && isDark) Color(0xFF13111E) else surface.copy(alpha = 1f)
+
+    /** Balanced modal backdrop scrim so elevated sheets separate cleanly from underlying content. */
+    val sheetScrim: Color
+        get() = Color.Black.copy(alpha = if (isDark) 0.66f else 0.45f)
+}
 
 /**
  * VÆLITH Signature Glass — Obsidian Black, Midnight Blue, Royal Violet & Platinum Silver.

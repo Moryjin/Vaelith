@@ -160,7 +160,7 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
         val DEFAULT_RETURN_REMINDERS: List<String> = listOf(
             tr("أفكارك لا تزال حية — ارجع الآن واكتب بضعة أسطر قبل أن تبرد!"),
             tr("التشتيت لحظي، لكن ما تكتبه يبقى! عُد إلى فاليث وأكمل جلستك."),
-            tr("مؤقت الكتابة الصارم يناديك — حافظ على الستريك اليومي ولا تكسر السلسلة!"),
+            tr("مؤقت الكتابة الصارم يناديك — حافظ على سلسلتك اليومية ولا تنقطع!"),
             tr("خطوة واحدة صغيرة الآن تصنع فصلاً كاملاً — ارجع لصفحتك فوراً."),
         )
 
@@ -294,11 +294,7 @@ object WritingFocusAlarmScheduler {
         val pi = WritingFocusReminderReceiver.alarmPendingIntent(context)
         am.cancel(pi)
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
-            } else {
-                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
-            }
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
         }
     }
 

@@ -34,6 +34,13 @@ data class ChecklistLineItem(
 
 object MoriyumiNoteTools {
     private val checklistRegex = Regex("""^(\s*[-*]\s*)\[([ xX])]\s*(.*)$""")
+    private val headingPrefixRegex = Regex("""^#{1,6}\s+""")
+    private val boldStarRegex = Regex("""\*\*(.+?)\*\*""")
+    private val boldUnderscoreRegex = Regex("""__(.+?)__""")
+    private val strikeRegex = Regex("""~~(.+?)~~""")
+    private val inlineCodeRegex = Regex("""`([^`]+)`""")
+    private val wikiAliasRegex = Regex("""\[\[([^\]|]+)\|([^\]]+)]]""")
+    private val wikiLinkRegex = Regex("""\[\[([^\]]+)]]""")
 
     fun parseChecklistItems(content: String): List<ChecklistLineItem> {
         if (content.isBlank()) return emptyList()
@@ -76,13 +83,13 @@ object MoriyumiNoteTools {
             .lines()
             .joinToString("\n") { line ->
                 line
-                    .replace(Regex("""^#{1,6}\s+"""), "")
-                    .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
-                    .replace(Regex("""__(.+?)__"""), "$1")
-                    .replace(Regex("""~~(.+?)~~"""), "$1")
-                    .replace(Regex("""`([^`]+)`"""), "$1")
-                    .replace(Regex("""\[\[([^\]|]+)\|([^\]]+)]]"""), "$2")
-                    .replace(Regex("""\[\[([^\]]+)]]"""), "$1")
+                    .replace(headingPrefixRegex, "")
+                    .replace(boldStarRegex, "$1")
+                    .replace(boldUnderscoreRegex, "$1")
+                    .replace(strikeRegex, "$1")
+                    .replace(inlineCodeRegex, "$1")
+                    .replace(wikiAliasRegex, "$2")
+                    .replace(wikiLinkRegex, "$1")
             }
             .trim()
         return "$cleanTitle\n${"─".repeat(24)}\n\n$stripped\n"
@@ -149,6 +156,38 @@ object MoriyumiNoteTools {
         }
     }
 
+    fun shareBackupFileToGoogleDrive(context: Context, file: File): Result<Boolean> = runCatching {
+        require(IntentInputValidator.isFileConfinedToExportsDir(context.cacheDir, file)) {
+            "FileProvider export path is outside cache/exports/"
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val chooserTitle = tr("حفظ النسخة الاحتياطية في Google Drive")
+        val targetPackage = "com.google.android.apps.docs"
+        val baseIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            setPackage(targetPackage)
+        }
+        val canDirectTarget = baseIntent.resolveActivity(context.packageManager) != null
+        if (canDirectTarget) {
+            runCatching {
+                context.startActivity(baseIntent)
+                true
+            }.getOrElse {
+                baseIntent.setPackage(null)
+                context.startActivity(Intent.createChooser(baseIntent, chooserTitle))
+                false
+            }
+        } else {
+            baseIntent.setPackage(null)
+            context.startActivity(Intent.createChooser(baseIntent, chooserTitle))
+            false
+        }
+    }
+
     /**
      * Saves a complete JSON vault backup to cache and hands it directly to Google Drive (com.google.android.apps.docs)
      * with automatic fallback to system share sheet — zero network permissions inside Moriyumi!
@@ -157,13 +196,7 @@ object MoriyumiNoteTools {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val file = File(dir, "Vaelith_Backup_$dateKey.json")
         file.writeText(jsonPayload, Charsets.UTF_8)
-        shareCacheFile(
-            context = context,
-            file = file,
-            mimeType = "application/json",
-            chooserTitle = tr("حفظ النسخة الاحتياطية في Google Drive"),
-            targetPackage = "com.google.android.apps.docs",
-        ).getOrThrow()
+        shareBackupFileToGoogleDrive(context, file).getOrThrow()
     }
 
     /**
@@ -173,193 +206,193 @@ object MoriyumiNoteTools {
         val w = 1600
         val h = 1200
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        canvas.drawColor(Color.parseColor("#0D1022"))
-
-        // Subtle studio dot grid
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#242B47") }
-        var gx = 40f
-        while (gx < w) {
-            var gy = 40f
-            while (gy < h) {
-                canvas.drawCircle(gx, gy, 2.2f, dotPaint)
-                gy += 48f
-            }
-            gx += 48f
-        }
-
-        val cx = w / 2f
-        val cy = h / 2f
-        val scale = 1.45f
-        val nodeById = diagram.nodes.associateBy { it.id }
-
-        val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#9AA6C8")
-            style = Paint.Style.STROKE
-            strokeWidth = 4f
-        }
-        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F2B84B")
-            style = Paint.Style.FILL
-        }
-        val edgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F2B84B")
-            textSize = 24f
-            textAlign = Paint.Align.CENTER
-        }
-
-        diagram.edges.forEach { edge ->
-            val from = nodeById[edge.fromNodeId] ?: return@forEach
-            val to = nodeById[edge.toNodeId] ?: return@forEach
-            val x1 = cx + from.x * scale
-            val y1 = cy + from.y * scale
-            val x2 = cx + to.x * scale
-            val y2 = cy + to.y * scale
-            canvas.drawLine(x1, y1, x2, y2, edgePaint)
-            val angle = atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
-            val mx = (x1 + x2) / 2f
-            val my = (y1 + y2) / 2f
-            val arrowLen = 18f
-            val path = Path().apply {
-                moveTo(mx + (cos(angle) * arrowLen).toFloat(), my + (sin(angle) * arrowLen).toFloat())
-                lineTo(mx + (cos(angle + 2.4) * arrowLen).toFloat(), my + (sin(angle + 2.4) * arrowLen).toFloat())
-                lineTo(mx + (cos(angle - 2.4) * arrowLen).toFloat(), my + (sin(angle - 2.4) * arrowLen).toFloat())
-                close()
-            }
-            canvas.drawPath(path, arrowPaint)
-            if (edge.label.isNotBlank()) {
-                canvas.drawText(edge.label, mx, my - 14f, edgeTextPaint)
-            }
-        }
-
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        diagram.nodes.forEach { node ->
-            val nx = cx + node.x * scale
-            val ny = cy + node.y * scale
-            val halfW = 136f
-            val halfH = 48f
-            val accent = runCatching { Color.parseColor(node.colorHex) }.getOrDefault(Color.parseColor("#A882FF"))
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#181D36") }
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accent
-                style = Paint.Style.STROKE
-                strokeWidth = 5f
-            }
-            val rect = RectF(nx - halfW, ny - halfH, nx + halfW, ny + halfH)
-            when (node.shape) {
-                DiagramNodeShape.DECISION -> {
-                    val diamond = Path().apply {
-                        moveTo(nx, ny - halfH - 18f)
-                        lineTo(nx + halfW + 14f, ny)
-                        lineTo(nx, ny + halfH + 18f)
-                        lineTo(nx - halfW - 14f, ny)
-                        close()
-                    }
-                    canvas.drawPath(diamond, fillPaint)
-                    canvas.drawPath(diamond, strokePaint)
-                }
-                DiagramNodeShape.START_END -> {
-                    canvas.drawRoundRect(rect, 48f, 48f, fillPaint)
-                    canvas.drawRoundRect(rect, 48f, 48f, strokePaint)
-                }
-                else -> {
-                    canvas.drawRoundRect(rect, 20f, 20f, fillPaint)
-                    canvas.drawRoundRect(rect, 20f, 20f, strokePaint)
-                }
-            }
-            canvas.drawText(node.label.take(24), nx, ny + 10f, textPaint)
-        }
-
-        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#8D97B5")
-            textSize = 24f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("${diagram.title} · VÆLITH Studio", w / 2f, h - 32f, brandPaint)
-
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "vaelith_diagram_${System.currentTimeMillis()}.png")
         try {
+            val canvas = Canvas(bmp)
+            canvas.drawColor(Color.parseColor("#0D1022"))
+
+            // Subtle studio dot grid
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#242B47") }
+            var gx = 40f
+            while (gx < w) {
+                var gy = 40f
+                while (gy < h) {
+                    canvas.drawCircle(gx, gy, 2.2f, dotPaint)
+                    gy += 48f
+                }
+                gx += 48f
+            }
+
+            val cx = w / 2f
+            val cy = h / 2f
+            val scale = 1.45f
+            val nodeById = diagram.nodes.associateBy { it.id }
+
+            val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#9AA6C8")
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+            }
+            val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F2B84B")
+                style = Paint.Style.FILL
+            }
+            val edgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F2B84B")
+                textSize = 24f
+                textAlign = Paint.Align.CENTER
+            }
+
+            diagram.edges.forEach { edge ->
+                val from = nodeById[edge.fromNodeId] ?: return@forEach
+                val to = nodeById[edge.toNodeId] ?: return@forEach
+                val x1 = cx + from.x * scale
+                val y1 = cy + from.y * scale
+                val x2 = cx + to.x * scale
+                val y2 = cy + to.y * scale
+                canvas.drawLine(x1, y1, x2, y2, edgePaint)
+                val angle = atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
+                val mx = (x1 + x2) / 2f
+                val my = (y1 + y2) / 2f
+                val arrowLen = 18f
+                val path = Path().apply {
+                    moveTo(mx + (cos(angle) * arrowLen).toFloat(), my + (sin(angle) * arrowLen).toFloat())
+                    lineTo(mx + (cos(angle + 2.4) * arrowLen).toFloat(), my + (sin(angle + 2.4) * arrowLen).toFloat())
+                    lineTo(mx + (cos(angle - 2.4) * arrowLen).toFloat(), my + (sin(angle - 2.4) * arrowLen).toFloat())
+                    close()
+                }
+                canvas.drawPath(path, arrowPaint)
+                if (edge.label.isNotBlank()) {
+                    canvas.drawText(edge.label, mx, my - 14f, edgeTextPaint)
+                }
+            }
+
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 28f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            diagram.nodes.forEach { node ->
+                val nx = cx + node.x * scale
+                val ny = cy + node.y * scale
+                val halfW = 136f
+                val halfH = 48f
+                val accent = runCatching { Color.parseColor(node.colorHex) }.getOrDefault(Color.parseColor("#A882FF"))
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#181D36") }
+                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    style = Paint.Style.STROKE
+                    strokeWidth = 5f
+                }
+                val rect = RectF(nx - halfW, ny - halfH, nx + halfW, ny + halfH)
+                when (node.shape) {
+                    DiagramNodeShape.DECISION -> {
+                        val diamond = Path().apply {
+                            moveTo(nx, ny - halfH - 18f)
+                            lineTo(nx + halfW + 14f, ny)
+                            lineTo(nx, ny + halfH + 18f)
+                            lineTo(nx - halfW - 14f, ny)
+                            close()
+                        }
+                        canvas.drawPath(diamond, fillPaint)
+                        canvas.drawPath(diamond, strokePaint)
+                    }
+                    DiagramNodeShape.START_END -> {
+                        canvas.drawRoundRect(rect, 48f, 48f, fillPaint)
+                        canvas.drawRoundRect(rect, 48f, 48f, strokePaint)
+                    }
+                    else -> {
+                        canvas.drawRoundRect(rect, 20f, 20f, fillPaint)
+                        canvas.drawRoundRect(rect, 20f, 20f, strokePaint)
+                    }
+                }
+                canvas.drawText(node.label.take(24), nx, ny + 10f, textPaint)
+            }
+
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#8D97B5")
+                textSize = 24f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("${diagram.title} · VÆLITH Studio", w / 2f, h - 32f, brandPaint)
+
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, "vaelith_diagram_${System.currentTimeMillis()}.png")
             FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
+            file
         } finally {
             bmp.recycle()
         }
-        file
     }
 
     fun exportPdfToStream(title: String, content: String, out: OutputStream) {
         val doc = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        val margin = 44
-        val textWidth = pageWidth - (margin * 2)
-
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#181A20")
-            textSize = 20f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2B2E38")
-            textSize = 13f
-        }
-        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D99B26")
-        }
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A8091")
-            textSize = 10f
-        }
-
-        val cleanTitle = title.trim().ifEmpty { tr("ملاحظة فاليث") }
-        val paragraphs = content.replace("\r\n", "\n").split("\n")
-
-        var pageNum = 1
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-        var canvas = page.canvas
-
-        // Header bar & title on first page
-        canvas.drawRect(margin.toFloat(), 36f, (pageWidth - margin).toFloat(), 40f, accentPaint)
-        val titleLayout = StaticLayout.Builder.obtain(cleanTitle, 0, cleanTitle.length, titlePaint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(4f, 1.15f)
-            .build()
-        canvas.save()
-        canvas.translate(margin.toFloat(), 54f)
-        titleLayout.draw(canvas)
-        canvas.restore()
-
-        var cursorY = 64f + titleLayout.height
-
-        for (para in paragraphs) {
-            val lineText = if (para.isBlank()) " " else para
-            val layout = StaticLayout.Builder.obtain(lineText, 0, lineText.length, bodyPaint, textWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setLineSpacing(3f, 1.25f)
-                .build()
-            if (cursorY + layout.height > pageHeight - 64) {
-                canvas.drawText("VÆLITH · $pageNum", margin.toFloat(), (pageHeight - 26).toFloat(), footerPaint)
-                doc.finishPage(page)
-                pageNum += 1
-                page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-                canvas = page.canvas
-                cursorY = 48f
-            }
-            canvas.save()
-            canvas.translate(margin.toFloat(), cursorY)
-            layout.draw(canvas)
-            canvas.restore()
-            cursorY += layout.height + 6f
-        }
-
-        canvas.drawText("VÆLITH · $pageNum", margin.toFloat(), (pageHeight - 26).toFloat(), footerPaint)
-        doc.finishPage(page)
         try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 44
+            val textWidth = pageWidth - (margin * 2)
+
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#181A20")
+                textSize = 20f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2B2E38")
+                textSize = 13f
+            }
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#D99B26")
+            }
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#7A8091")
+                textSize = 10f
+            }
+
+            val cleanTitle = title.trim().ifEmpty { tr("ملاحظة فاليث") }
+            val paragraphs = content.replace("\r\n", "\n").split("\n")
+
+            var pageNum = 1
+            var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+            var canvas = page.canvas
+
+            // Header bar & title on first page
+            canvas.drawRect(margin.toFloat(), 36f, (pageWidth - margin).toFloat(), 40f, accentPaint)
+            val titleLayout = StaticLayout.Builder.obtain(cleanTitle, 0, cleanTitle.length, titlePaint, textWidth)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(4f, 1.15f)
+                .build()
+            canvas.save()
+            canvas.translate(margin.toFloat(), 54f)
+            titleLayout.draw(canvas)
+            canvas.restore()
+
+            var cursorY = 64f + titleLayout.height
+
+            for (para in paragraphs) {
+                val lineText = if (para.isBlank()) " " else para
+                val layout = StaticLayout.Builder.obtain(lineText, 0, lineText.length, bodyPaint, textWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(3f, 1.25f)
+                    .build()
+                if (cursorY + layout.height > pageHeight - 64) {
+                    canvas.drawText("VÆLITH · $pageNum", margin.toFloat(), (pageHeight - 26).toFloat(), footerPaint)
+                    doc.finishPage(page)
+                    pageNum += 1
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                    canvas = page.canvas
+                    cursorY = 48f
+                }
+                canvas.save()
+                canvas.translate(margin.toFloat(), cursorY)
+                layout.draw(canvas)
+                canvas.restore()
+                cursorY += layout.height + 6f
+            }
+
+            canvas.drawText("VÆLITH · $pageNum", margin.toFloat(), (pageHeight - 26).toFloat(), footerPaint)
+            doc.finishPage(page)
             doc.writeTo(out)
         } finally {
             doc.close()

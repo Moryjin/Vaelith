@@ -95,7 +95,7 @@ import com.moryjin.vaelith.desktop.ui.theme.VaelithIconPill
 import com.moryjin.vaelith.desktop.ui.theme.VaelithPrimaryButton
 import com.moryjin.vaelith.desktop.ui.theme.paletteForMode
 import com.moryjin.vaelith.desktop.win32.DwmWindowEffects
-import com.moryjin.vaelith.desktop.win32.WindowsStartupRegistry
+import com.moryjin.vaelith.desktop.win32.WindowsBackdropMode
 import kotlinx.coroutines.launch
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
@@ -121,6 +121,7 @@ private val CTRL_DIGIT_STUDIOS: List<DesktopStudio> = listOf(
 fun VaelithDesktopApp(
     controller: DesktopVaultController,
     windowScope: WindowScope,
+    isWindowVisible: Boolean = true,
     isMaximized: Boolean = false,
     onMinimize: () -> Unit = {},
     onToggleMaximize: () -> Unit = {},
@@ -134,8 +135,8 @@ fun VaelithDesktopApp(
     ambientPresetLabel: String? = null,
     scheduler: FocusAndReminderScheduler? = null,
     ambientEngine: DesktopAmbientSoundEngine? = null,
-    onChangePin: (currentPin: String?, newPin: String) -> String = { _, _ -> "غير مفعّل في هذا الوضع" },
-    onDisablePin: (currentPin: String) -> String = { "غير مفعّل في هذا الوضع" },
+    onChangePin: suspend (currentPin: String?, newPin: String) -> String = { _, _ -> "غير مفعّل في هذا الوضع" },
+    onDisablePin: suspend (currentPin: String) -> String = { "غير مفعّل في هذا الوضع" },
     onExportPortableBundle: suspend (targetDir: Path, portablePin: String) -> String = { _, _ -> "غير مفعّل" },
     onUserActivity: () -> Unit = {},
     studioContentOverride: (@Composable (DesktopStudio) -> Unit)? = null,
@@ -153,10 +154,13 @@ fun VaelithDesktopApp(
     var commandPaletteVisible by remember { mutableStateOf(false) }
     var neonStudiosVisible by remember { mutableStateOf(false) }
 
-    // Apply native Windows DWM dark mode + rounded corners + Mica backdrop on theme changes
-    LaunchedEffect(settings.themeMode) {
+    // Apply native Windows DWM dark mode + rounded corners + Mica/Acrylic backdrop on theme, backdrop, or restore
+    LaunchedEffect(settings.themeMode, settings.windowsBackdropMode, isWindowVisible) {
+        if (!isWindowVisible) return@LaunchedEffect
         val isDark = paletteForMode(settings.themeMode).isDark
-        DwmWindowEffects.applyWindowsBackdrop(windowScope.window, isDark = isDark)
+        val backdrop = runCatching { WindowsBackdropMode.valueOf(settings.windowsBackdropMode) }
+            .getOrDefault(WindowsBackdropMode.MICA)
+        DwmWindowEffects.applyWindowsBackdrop(windowScope.window, isDark = isDark, backdropMode = backdrop)
     }
 
     // Register AWT file drag-and-drop target on the desktop window
@@ -637,168 +641,6 @@ private fun StudioPlaceholderPane(
                 }
             }
         }
-        DesktopStudio.SETTINGS -> {
-            val settings by controller.repo.settings.collectAsState()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = null,
-                        tint = c.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text(
-                        text = "إعدادات VÆLITH السريعة",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = c.foreground,
-                    )
-                }
-                VaelithGlassCard(
-                    modifier = Modifier.widthIn(max = 640.dp),
-                    containerColor = c.surfaceElevated,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DesktopWindows,
-                            contentDescription = null,
-                            tint = c.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "سلوك سطح المكتب والخلفية",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = c.foreground,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "التصغير إلى شريط المهام عند الإغلاق",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = c.foreground,
-                            )
-                            Text(
-                                text = "يبقي التذكيرات ومؤقت التركيز قيد العمل في الخلفية عند الضغط على ×",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
-                            )
-                        }
-                        Switch(
-                            checked = settings.minimizeToTrayOnClose,
-                            onCheckedChange = { enabled ->
-                                uiScope.launch {
-                                    controller.repo.updateSettings { it.copy(minimizeToTrayOnClose = enabled) }
-                                }
-                            },
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "التشغيل مع ويندوز",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = c.foreground,
-                            )
-                            Text(
-                                text = "بدء VÆLITH تلقائياً مصغّراً في شريط المهام عند تسجيل الدخول",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
-                            )
-                        }
-                        Switch(
-                            checked = settings.startWithWindows,
-                            onCheckedChange = { enabled ->
-                                val exePath = WindowsStartupRegistry.resolveCurrentExecutablePath().orEmpty()
-                                val applied = WindowsStartupRegistry.setEnabled(enabled, exePath)
-                                if (applied) {
-                                    uiScope.launch {
-                                        controller.repo.updateSettings { it.copy(startWithWindows = enabled) }
-                                        controller.postStatusMessage(
-                                            if (enabled) "تم تفعيل التشغيل مع ويندوز" else "تم إيقاف التشغيل مع ويندوز",
-                                        )
-                                    }
-                                } else {
-                                    controller.postStatusMessage("تعذّر تعديل إعداد التشغيل التلقائي على هذا النظام")
-                                }
-                            },
-                        )
-                    }
-                }
-                VaelithGlassCard(
-                    modifier = Modifier.widthIn(max = 640.dp),
-                    containerColor = c.surfaceElevated,
-                ) {
-                    Text(
-                        text = "اختيار السمة البصرية",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = c.foreground,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MoriyumiThemeMode.entries.forEach { mode ->
-                            val selected = settings.themeMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) c.surfaceTint else c.surface,
-                                border = BorderStroke(1.dp, if (selected) c.primary else c.border),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { uiScope.launch { controller.setTheme(mode) } },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = mode.labelAr,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) c.primary else c.foreground,
-                                        )
-                                        Text(
-                                            text = mode.subtitleAr,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = c.muted,
-                                        )
-                                    }
-                                    if (selected) {
-                                        Text(
-                                            text = "مفعّل",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = c.primary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
         else -> {
             val subtitle = when (studio) {
                 DesktopStudio.CALENDAR_KANBAN -> "تقويم الملاحظات الشهري ولوحة كانبان ثلاثية الأعمدة"
@@ -808,7 +650,7 @@ private fun StudioPlaceholderPane(
                 DesktopStudio.DIAGRAMS -> "محرر المخططات الانسيابية والعقد المترابطة"
                 DesktopStudio.INK_NOTEBOOK -> "دفتر الحبر الرقمي وأشرطة المذاكرة التفاعلية"
                 DesktopStudio.PDF_VIEWER -> "قارئ ومعلّق ملفات PDF المحلي بالكامل"
-                DesktopStudio.FLASHCARDS -> "البطاقات التعليمية بالتكرار المتباعد SM-2"
+                DesktopStudio.FLASHCARDS -> "بطاقات الحفظ والمراجعة المتباعدة"
                 DesktopStudio.FOCUS -> "جلسة التركيز العميق ومؤقت بومودورو والأصوات الهادئة"
                 DesktopStudio.ACHIEVEMENTS -> "سجل الإنجازات، السلاسل، وملصقات فاليث الهادئة"
                 DesktopStudio.ORGANIZE -> "إدارة المجلدات والوسوم المتداخلة والبحث المعمّق"

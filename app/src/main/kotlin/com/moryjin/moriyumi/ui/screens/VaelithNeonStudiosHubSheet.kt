@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -229,7 +231,8 @@ fun VaelithNeonStudiosHubSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
+        containerColor = c.sheetSurface,
+        scrimColor = c.sheetScrim,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
@@ -266,24 +269,25 @@ fun VaelithNeonStudiosHubSheet(
                 }
             }
 
-            // 4-Tab selector
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            // 4-Tab single-row selector
+            val hubTabs = listOf(
+                0 to tr("الكتب وملخصك"),
+                1 to tr("الطباعة والخطوط"),
+                2 to tr("الاستيراد والمشاركة"),
+                3 to tr("الحاسبة والمعادلات"),
+            )
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(
-                    0 to tr("الكتب وملخصك"),
-                    1 to tr("الطباعة والخطوط"),
-                    2 to tr("الاستيراد والمشاركة"),
-                    3 to tr("الحاسبة والمعادلات"),
-                ).forEach { (idx, title) ->
+                items(hubTabs, key = { it.first }) { (idx, title) ->
                     val selected = activeTab == idx
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) c.primary.copy(alpha = 0.22f) else c.background.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) c.primary.copy(alpha = 0.22f) else c.background.copy(alpha = 0.65f),
                         border = BorderStroke(1.dp, if (selected) c.primary else c.border),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 VaelithHaptics.tick(view, hapticsPreset)
                                 activeTab = idx
@@ -295,7 +299,8 @@ fun VaelithNeonStudiosHubSheet(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             ),
                             color = if (selected) c.primary else c.foreground,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                         )
                     }
                 }

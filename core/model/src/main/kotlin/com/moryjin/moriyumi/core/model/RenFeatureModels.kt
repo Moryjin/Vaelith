@@ -69,9 +69,9 @@ data class ChecklistItem(
 enum class PaperTemplate(val labelAr: String) {
     BLANK("ورق فارغ"),
     RULED("مسطّر"),
-    GRID("مربعات Grid"),
-    DOT_GRID("نقطي Dot"),
-    CORNELL("كورنيل للدراسة"),
+    GRID("مربعات"),
+    DOT_GRID("نقطي"),
+    CORNELL("كورنيل"),
 }
 
 @Serializable

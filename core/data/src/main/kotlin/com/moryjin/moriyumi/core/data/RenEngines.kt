@@ -134,19 +134,25 @@ object InkNotebookEngine {
 
     fun eraseStrokesNear(notebook: InkNotebook, pageIndex: Int, nx: Float, ny: Float, radius: Float = 0.032f): InkNotebook {
         val rSq = radius * radius
+        var changed = false
         val pages = notebook.pages.map { page ->
             if (page.pageIndex == pageIndex) {
-                page.copy(
-                    strokes = page.strokes.filterNot { stroke ->
-                        stroke.points.any { pt ->
-                            val dx = pt.x - nx
-                            val dy = pt.y - ny
-                            dx * dx + dy * dy <= rSq
-                        }
-                    },
-                )
+                val remaining = page.strokes.filterNot { stroke ->
+                    stroke.points.any { pt ->
+                        val dx = pt.x - nx
+                        val dy = pt.y - ny
+                        dx * dx + dy * dy <= rSq
+                    }
+                }
+                if (remaining.size != page.strokes.size) {
+                    changed = true
+                    page.copy(strokes = remaining)
+                } else {
+                    page
+                }
             } else page
         }
+        if (!changed) return notebook
         return notebook.copy(pages = pages, updatedAtMs = System.currentTimeMillis())
     }
 

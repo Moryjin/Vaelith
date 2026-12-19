@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">Centré</string>
     <string name="vx_1822" formatted="false">Gauche</string>
     <string name="vx_1823" formatted="false">Justifié</string>
+    <string name="vx_1824" formatted="false">15 min</string>
+    <string name="vx_1825" formatted="false">30 min</string>
+    <string name="vx_1826" formatted="false">60 min</string>
+    <string name="vx_1827">Dernière sauvegarde Drive : %1$s</string>
+    <string name="vx_1828" formatted="false">Style de l\'espace</string>
+    <string name="vx_1829" formatted="false">Créez un code PIN (6 à 12 chiffres) pour protéger vos notes secrètes avec biométrie et verrouillage auto.</string>
+    <string name="vx_1830" formatted="false">Arrêter la session de focus</string>
+    <string name="vx_1831" formatted="false">Envoyez ou restaurez votre sauvegarde chiffrée via Google Drive sans aucune permission Internet.</string>
+    <string name="vx_1832" formatted="false">Mises à jour et À propos de VÆLITH</string>
+    <string name="vx_1833" formatted="false">Mouvement, son et focus</string>
+    <string name="vx_1834" formatted="false">Le nouveau code PIN doit comporter au moins 6 chiffres.</string>
+    <string name="vx_1835" formatted="false">Écriture, papier et PDF</string>
+    <string name="vx_1836" formatted="false">Sauvegarde et importation</string>
+    <string name="vx_1837" formatted="false">Exporter ZIP</string>
+    <string name="vx_1838" formatted="false">Impossible d\'extraire le texte du PDF</string>
+    <string name="vx_1839">Impossible de préparer la sauvegarde Drive : %1$s</string>
+    <string name="vx_1840" formatted="false">Impossible de charger l\'image ou elle a été déplacée</string>
+    <string name="vx_1841" formatted="false">Impossible d\'ouvrir le menu de partage</string>
+    <string name="vx_1842" formatted="false">Google Drive ouvert — appuyez sur Enregistrer pour terminer l\'envoi de votre sauvegarde chiffrée.</string>
+    <string name="vx_1843" formatted="false">Menu de partage ouvert — choisissez Google Drive ou un autre service cloud pour enregistrer.</string>
+    <string name="vx_1844" formatted="false">Essayez un autre mot : verrouillage, police, thème, son ou sauvegarde.</string>
+    <string name="vx_1845" formatted="false">Session de focus</string>
+    <string name="vx_1846" formatted="false">Enregistrer copie</string>
+    <string name="vx_1847" formatted="false">à propos développeur contributeurs mise à jour version vaelith about</string>
+    <string name="vx_1848" formatted="false">Exportez une sauvegarde locale chiffrée, importez un fichier .vaelith ou synchronisez avec Drive ou Obsidian.</string>
+    <string name="vx_1849" formatted="false">Ouvrir la session de focus</string>
+    <string name="vx_1850" formatted="false">verrouillage pin biométrie empreinte sécurité confidentialité lock</string>
+    <string name="vx_1851" formatted="false">écriture police papier lignes pdf son mouvement haptique minuteur</string>
+    <string name="vx_1852" formatted="false">Mot de passe de chiffrement (facultatif)</string>
+    <string name="vx_1853" formatted="false">Aucun paramètre correspondant</string>
+    <string name="vx_1854" formatted="false">100 % local</string>
+    <string name="vx_1855" formatted="false">Sync dossier</string>
+    <string name="vx_1856" formatted="false">Continu</string>
+    <string name="vx_1857" formatted="false">Effacer la recherche</string>
+    <string name="vx_1858" formatted="false">thème apparence couleurs sombre clair verre word ivoire theme</string>
+    <string name="vx_1859" formatted="false">Activé</string>
+    <string name="vx_1860">Activé · %1$s min</string>
+    <string name="vx_1861" formatted="false">Activé · Immédiat</string>
+    <string name="vx_1862" formatted="false">sauvegarde restaurer exporter importer sync corbeille dossiers drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">Identité du coffre et langue</string>
+    <string name="vx_1864" formatted="false">interface langue coffre nom simple écrivain étudiant complet profil language</string>
+    <string name="vx_1865">S\'arrête dans %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ Écriture nocturne</string>
+    <string name="vx_1867" formatted="false">🔥 Chaleur et pluie</string>
+    <string name="vx_1868" formatted="false">🚆 Train de nuit</string>
+    <string name="vx_1869">%1$s arbres · plusieurs styles et placement libre</string>
+    <string name="vx_1870">%1$s à réviser · %2$s cartes</string>
+    <string name="vx_1871" formatted="false">Ambiances prêtes</string>
+    <string name="vx_1872">Plus longue série : %1$s jours</string>
+    <string name="vx_1873">Album d\'autocollants (%1$s)</string>
+    <string name="vx_1874">Objectif du jour atteint (%1$s mots) ! Série : %2$s jours (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Créez un nouveau carnet avec votre papier préféré</string>
+    <string name="vx_1876" formatted="false">Paliers de régularité</string>
+    <string name="vx_1877" formatted="false">Paliers d\'écriture</string>
+    <string name="vx_1878" formatted="false">Choisissez votre objectif quotidien de mots pour maintenir votre série et rédigez votre rappel personnel si vous quittez l\'application :</string>
+    <string name="vx_1879" formatted="false">Choisissez un modèle de papier ci-dessus pour écrire à la main avec le ruban de révision et le pointeur laser.</string>
+    <string name="vx_1880" formatted="false">Importer un document</string>
+    <string name="vx_1881" formatted="false">Réglez votre objectif quotidien, sa progression automatique et votre série, personnalisez le rappel ou relancez la visite guidée.</string>
+    <string name="vx_1882" formatted="false">Écrivez une ligne dans n\'importe quelle note au format suivant :</string>
+    <string name="vx_1883" formatted="false">Sons</string>
+    <string name="vx_1884" formatted="false">Succès et activité</string>
+    <string name="vx_1885" formatted="false">Question :: Réponse</string>
+    <string name="vx_1886">Série %1$s</string>
+    <string name="vx_1887">Série : %1$s jours</string>
+    <string name="vx_1888" formatted="false">Journal quotidien et souvenirs</string>
+    <string name="vx_1889" formatted="false">Objectif quotidien</string>
+    <string name="vx_1890" formatted="false">Objectif quotidien et série</string>
+    <string name="vx_1891" formatted="false">Cartes mémoire</string>
+    <string name="vx_1892" formatted="false">Compilateur de livre et roman</string>
+    <string name="vx_1893" formatted="false">Préservez votre série quotidienne et ne lâchez rien !</string>
+    <string name="vx_1894" formatted="false">2 minutes</string>
+    <string name="vx_1895" formatted="false">Aucun carnet d\'encre pour l\'instant</string>
+    <string name="vx_1896" formatted="false">Votre minuteur de focus vous appelle — préservez votre série quotidienne !</string>
+    <string name="vx_1897" formatted="false">Exemple : Revenez écrire maintenant et gardez votre série !</string>
+    <string name="vx_1898" formatted="false">Exemple : Capitale de la Palestine :: Jérusalem\nVÆLITH la transforme automatiquement en cartes de révision espacée.</string>
+    <string name="vx_1899" formatted="false">Activité d\'écriture (12 semaines)</string>
+    <string name="vx_1900" formatted="false">jours</string>
+    <string name="vx_1901" formatted="false">Quadrillé</string>
+    <string name="vx_1902" formatted="false">Pointillé</string>
+    <string name="vx_1903" formatted="false">Sauvegardes · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 minutes d\'écriture valent mieux qu\'une heure à scroller !</string>
+    <string name="vx_1905" formatted="false">Revenez à votre page maintenant !</string>
+    <string name="vx_1906" formatted="false">Série : 1 jour</string>
+    <string name="vx_1907" formatted="false">Préservez votre série quotidienne !</string>
+    <string name="vx_1908" formatted="false">Mots &amp; car.</string>
+    <string name="vx_1909" formatted="false">Exemple : Capitale de la Palestine :: Jérusalem\nVÆLITH la transforme automatiquement en cartes de révision espacée.</string>
 </resources>

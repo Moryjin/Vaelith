@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">居中</string>
     <string name="vx_1822" formatted="false">左对齐</string>
     <string name="vx_1823" formatted="false">两端对齐</string>
+    <string name="vx_1824" formatted="false">15分钟</string>
+    <string name="vx_1825" formatted="false">30分钟</string>
+    <string name="vx_1826" formatted="false">60分钟</string>
+    <string name="vx_1827">上次 Drive 备份：%1$s</string>
+    <string name="vx_1828" formatted="false">工作区风格</string>
+    <string name="vx_1829" formatted="false">创建 6 至 12 位密码，配合生物识别与自动锁定保护您的私密笔记。</string>
+    <string name="vx_1830" formatted="false">停止专注会话</string>
+    <string name="vx_1831" formatted="false">无需应用内联网权限，即可直接通过 Google Drive 备份或恢复您的加密数据。</string>
+    <string name="vx_1832" formatted="false">更新与关于 VÆLITH</string>
+    <string name="vx_1833" formatted="false">动效、声音与专注</string>
+    <string name="vx_1834" formatted="false">新密码至少需要 6 位数字。</string>
+    <string name="vx_1835" formatted="false">写作、纸张与 PDF</string>
+    <string name="vx_1836" formatted="false">备份与导入</string>
+    <string name="vx_1837" formatted="false">导出 ZIP</string>
+    <string name="vx_1838" formatted="false">无法从此 PDF 提取文本</string>
+    <string name="vx_1839">无法准备 Drive 备份：%1$s</string>
+    <string name="vx_1840" formatted="false">无法加载图片或图片已被移动</string>
+    <string name="vx_1841" formatted="false">无法打开分享窗口</string>
+    <string name="vx_1842" formatted="false">已打开 Google Drive —— 点击“保存”以完成加密备份上传。</string>
+    <string name="vx_1843" formatted="false">已打开分享菜单 —— 选择 Google Drive 或其他云盘以保存您的备份。</string>
+    <string name="vx_1844" formatted="false">请尝试其他关键词，例如：锁定、字体、主题、声音或备份。</string>
+    <string name="vx_1845" formatted="false">专注会话</string>
+    <string name="vx_1846" formatted="false">保存备份</string>
+    <string name="vx_1847" formatted="false">关于 开发者 贡献者 更新 版本 about credits version vaelith</string>
+    <string name="vx_1848" formatted="false">导出加密本地备份、导入 .vaelith 文件，或与 Google Drive、Obsidian 同步。</string>
+    <string name="vx_1849" formatted="false">打开专注会话</string>
+    <string name="vx_1850" formatted="false">锁定 密码 生物识别 指纹 安全 隐私 离线 lock</string>
+    <string name="vx_1851" formatted="false">写作 字体 纸张 行距 pdf 声音 动效 触感 计时器</string>
+    <string name="vx_1852" formatted="false">备份或文件加密密码（可选）</string>
+    <string name="vx_1853" formatted="false">没有匹配的设置</string>
+    <string name="vx_1854" formatted="false">100% 本地</string>
+    <string name="vx_1855" formatted="false">文件夹同步</string>
+    <string name="vx_1856" formatted="false">持续播放</string>
+    <string name="vx_1857" formatted="false">清除搜索</string>
+    <string name="vx_1858" formatted="false">主题 外观 颜色 深色 浅色 玻璃 文档 象牙 theme</string>
+    <string name="vx_1859" formatted="false">已开启</string>
+    <string name="vx_1860">已开启 · %1$s分钟</string>
+    <string name="vx_1861" formatted="false">已开启 · 立即</string>
+    <string name="vx_1862" formatted="false">备份 恢复 导出 导入 同步 回收站 文件夹 drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">保险库与语言</string>
+    <string name="vx_1864" formatted="false">界面 语言 保险库 名称 极简 作家 学生 完整 模式 language</string>
+    <string name="vx_1865">%1$s 后停止</string>
+    <string name="vx_1866" formatted="false">❄️ 深夜写作</string>
+    <string name="vx_1867" formatted="false">🔥 壁炉与雨</string>
+    <string name="vx_1868" formatted="false">🚆 夜间列车</string>
+    <string name="vx_1869">%1$s 棵树 · 多种样式与自由布局</string>
+    <string name="vx_1870">今日待复习 %1$s · 共 %2$s 张</string>
+    <string name="vx_1871" formatted="false">精选混音</string>
+    <string name="vx_1872">最长连续：%1$s 天</string>
+    <string name="vx_1873">贴纸图鉴 (%1$s)</string>
+    <string name="vx_1874">已完成今日目标（%1$s 字）！连续 %2$s 天（+120 XP）%3$s</string>
+    <string name="vx_1875" formatted="false">选择喜爱的纸张模板新建手写本</string>
+    <string name="vx_1876" formatted="false">坚持里程碑</string>
+    <string name="vx_1877" formatted="false">字数里程碑</string>
+    <string name="vx_1878" formatted="false">设定每日写作字数目标以保持连续记录，并写下离开应用时专注计时器提醒您的专属寄语：</string>
+    <string name="vx_1879" formatted="false">在上方选择一种纸张模板，即可开始手写、使用记忆遮挡胶带与激光笔。</string>
+    <string name="vx_1880" formatted="false">导入文档</string>
+    <string name="vx_1881" formatted="false">设置每日字数目标、自动递增与连续记录，自定义返回写作提醒语，或重新播放引导教程。</string>
+    <string name="vx_1882" formatted="false">在任意笔记中按以下格式写一行：</string>
+    <string name="vx_1883" formatted="false">环境音</string>
+    <string name="vx_1884" formatted="false">成就与动态</string>
+    <string name="vx_1885" formatted="false">问题 :: 答案</string>
+    <string name="vx_1886">连续 %1$s</string>
+    <string name="vx_1887">连续：%1$s 天</string>
+    <string name="vx_1888" formatted="false">每日手账与回忆</string>
+    <string name="vx_1889" formatted="false">每日目标</string>
+    <string name="vx_1890" formatted="false">每日字数目标与连续记录</string>
+    <string name="vx_1891" formatted="false">记忆闪卡</string>
+    <string name="vx_1892" formatted="false">小说与书籍合集编译</string>
+    <string name="vx_1893" formatted="false">守住您的每日写作连续记录，不要中断！</string>
+    <string name="vx_1894" formatted="false">2 分钟</string>
+    <string name="vx_1895" formatted="false">还没有手写笔记本</string>
+    <string name="vx_1896" formatted="false">专注写作计时器正在呼唤您——守住每日写作连续记录！</string>
+    <string name="vx_1897" formatted="false">示例：立刻回到写作，保持连续记录！</string>
+    <string name="vx_1898" formatted="false">示例：巴勒斯坦首都 :: 耶路撒冷\nVÆLITH 会自动将其转化为间隔重复记忆闪卡。</string>
+    <string name="vx_1899" formatted="false">写作动态（12 周）</string>
+    <string name="vx_1900" formatted="false">天</string>
+    <string name="vx_1901" formatted="false">方格</string>
+    <string name="vx_1902" formatted="false">点阵</string>
+    <string name="vx_1903" formatted="false">备份 · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">写 5 分钟，胜过刷屏一小时！</string>
+    <string name="vx_1905" formatted="false">立刻回到您的书页！</string>
+    <string name="vx_1906" formatted="false">连续：1 天</string>
+    <string name="vx_1907" formatted="false">保持您的每日连续记录！</string>
+    <string name="vx_1908" formatted="false">字词与字符</string>
+    <string name="vx_1909" formatted="false">示例：巴勒斯坦首都 :: 耶路撒冷\nVÆLITH 会自动将其转化为间隔重复记忆闪卡。</string>
 </resources>

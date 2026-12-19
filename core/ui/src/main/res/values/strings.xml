@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">Center</string>
     <string name="vx_1822" formatted="false">Left</string>
     <string name="vx_1823" formatted="false">Justify</string>
+    <string name="vx_1824" formatted="false">15 min</string>
+    <string name="vx_1825" formatted="false">30 min</string>
+    <string name="vx_1826" formatted="false">60 min</string>
+    <string name="vx_1827">Last Drive backup: %1$s</string>
+    <string name="vx_1828" formatted="false">Workspace Style</string>
+    <string name="vx_1829" formatted="false">Create a PIN (6 to 12 digits) to protect private notes, with biometric unlock and auto-lock.</string>
+    <string name="vx_1830" formatted="false">Stop Focus Session</string>
+    <string name="vx_1831" formatted="false">Upload or restore your encrypted backup via Google Drive with zero internet permissions inside the app.</string>
+    <string name="vx_1832" formatted="false">Updates &amp; About VÆLITH</string>
+    <string name="vx_1833" formatted="false">Motion, Sound &amp; Focus</string>
+    <string name="vx_1834" formatted="false">The new PIN must be at least 6 digits.</string>
+    <string name="vx_1835" formatted="false">Writing, Paper &amp; PDF</string>
+    <string name="vx_1836" formatted="false">Backup &amp; Import</string>
+    <string name="vx_1837" formatted="false">Export ZIP</string>
+    <string name="vx_1838" formatted="false">Could not extract text from this PDF</string>
+    <string name="vx_1839">Could not prepare Drive backup: %1$s</string>
+    <string name="vx_1840" formatted="false">Image could not be loaded or was moved</string>
+    <string name="vx_1841" formatted="false">Could not open the share sheet</string>
+    <string name="vx_1842" formatted="false">Google Drive opened — tap Save to finish uploading your encrypted backup.</string>
+    <string name="vx_1843" formatted="false">Share sheet opened — choose Google Drive or any cloud app to save your backup.</string>
+    <string name="vx_1844" formatted="false">Try another word such as: lock, font, theme, sound, or backup.</string>
+    <string name="vx_1845" formatted="false">Focus Session</string>
+    <string name="vx_1846" formatted="false">Save Backup</string>
+    <string name="vx_1847" formatted="false">about developer contributors update version credits vaelith</string>
+    <string name="vx_1848" formatted="false">Export an encrypted local backup, import a .vaelith file, or sync with Google Drive or Obsidian.</string>
+    <string name="vx_1849" formatted="false">Open Focus Session</string>
+    <string name="vx_1850" formatted="false">lock pin biometric decoy recovery security privacy offline</string>
+    <string name="vx_1851" formatted="false">writing font paper spacing counter pdf sound motion haptics timer</string>
+    <string name="vx_1852" formatted="false">Backup or file encryption password (optional)</string>
+    <string name="vx_1853" formatted="false">No matching settings</string>
+    <string name="vx_1854" formatted="false">100% Local</string>
+    <string name="vx_1855" formatted="false">Folder Sync</string>
+    <string name="vx_1856" formatted="false">Continuous</string>
+    <string name="vx_1857" formatted="false">Clear search</string>
+    <string name="vx_1858" formatted="false">theme appearance colors dark light glass word ivory amoled</string>
+    <string name="vx_1859" formatted="false">Enabled</string>
+    <string name="vx_1860">On · %1$s min</string>
+    <string name="vx_1861" formatted="false">On · Instant</string>
+    <string name="vx_1862" formatted="false">backup restore export import sync trash folders drive obsidian zip vaelith</string>
+    <string name="vx_1863" formatted="false">Vault Identity &amp; Language</string>
+    <string name="vx_1864" formatted="false">interface language locale vault name simple writer student full profile</string>
+    <string name="vx_1865">Stops in %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ Night Writing</string>
+    <string name="vx_1867" formatted="false">🔥 Warmth &amp; Rain</string>
+    <string name="vx_1868" formatted="false">🚆 Night Train</string>
+    <string name="vx_1869">%1$s trees · multiple styles &amp; free placement</string>
+    <string name="vx_1870">%1$s due today · %2$s cards</string>
+    <string name="vx_1871" formatted="false">Curated Mixes</string>
+    <string name="vx_1872">Longest streak: %1$s days</string>
+    <string name="vx_1873">Sticker Album (%1$s)</string>
+    <string name="vx_1874">Daily goal complete (%1$s words)! Streak: %2$s days (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Create a new notebook with your preferred paper</string>
+    <string name="vx_1876" formatted="false">Consistency Milestones</string>
+    <string name="vx_1877" formatted="false">Writing Milestones</string>
+    <string name="vx_1878" formatted="false">Choose your daily word target to keep your streak alive, and write the personal reminder the focus timer shows if you leave the app:</string>
+    <string name="vx_1879" formatted="false">Pick a paper template above to start handwriting, using study masking tape, and the laser pointer.</string>
+    <string name="vx_1880" formatted="false">Import Document</string>
+    <string name="vx_1881" formatted="false">Set your daily word goal, automatic progression, and streak, customize your return-to-writing reminder, or replay the guided tour.</string>
+    <string name="vx_1882" formatted="false">Write a line inside any note using this format:</string>
+    <string name="vx_1883" formatted="false">Soundscapes</string>
+    <string name="vx_1884" formatted="false">Achievements &amp; Activity</string>
+    <string name="vx_1885" formatted="false">Question :: Answer</string>
+    <string name="vx_1886">Streak %1$s</string>
+    <string name="vx_1887">Streak: %1$s days</string>
+    <string name="vx_1888" formatted="false">Daily journal &amp; memories</string>
+    <string name="vx_1889" formatted="false">Daily Goal</string>
+    <string name="vx_1890" formatted="false">Daily Word Goal &amp; Streak</string>
+    <string name="vx_1891" formatted="false">Flashcards</string>
+    <string name="vx_1892" formatted="false">Book &amp; Novel Compiler</string>
+    <string name="vx_1893" formatted="false">Keep your daily streak alive—don\'t break the chain!</string>
+    <string name="vx_1894" formatted="false">2 minutes</string>
+    <string name="vx_1895" formatted="false">No ink notebooks yet</string>
+    <string name="vx_1896" formatted="false">Your focus timer is calling—keep your daily writing streak alive!</string>
+    <string name="vx_1897" formatted="false">Example: Return to your writing now and keep the streak!</string>
+    <string name="vx_1898" formatted="false">Example: Capital of Palestine :: Jerusalem\nVÆLITH automatically turns it into spaced-repetition flashcards.</string>
+    <string name="vx_1899" formatted="false">Writing Activity (12 Weeks)</string>
+    <string name="vx_1900" formatted="false">days</string>
+    <string name="vx_1901" formatted="false">Grid</string>
+    <string name="vx_1902" formatted="false">Dotted</string>
+    <string name="vx_1903" formatted="false">Backups · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 minutes of writing beats an hour of scrolling!</string>
+    <string name="vx_1905" formatted="false">Return to your page now!</string>
+    <string name="vx_1906" formatted="false">Streak: 1 day</string>
+    <string name="vx_1907" formatted="false">Keep your daily streak alive!</string>
+    <string name="vx_1908" formatted="false">Words &amp; Chars</string>
+    <string name="vx_1909" formatted="false">Example: Capital of Palestine :: Jerusalem\nVÆLITH automatically turns it into spaced-repetition flashcards.</string>
 </resources>

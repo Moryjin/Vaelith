@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">وسط</string>
     <string name="vx_1822" formatted="false">يسار</string>
     <string name="vx_1823" formatted="false">ضبط الحواف</string>
+    <string name="vx_1824" formatted="false">15 د</string>
+    <string name="vx_1825" formatted="false">30 د</string>
+    <string name="vx_1826" formatted="false">60 د</string>
+    <string name="vx_1827">آخر نسخة إلى Drive: %1$s</string>
+    <string name="vx_1828" formatted="false">أسلوب المساحة</string>
+    <string name="vx_1829" formatted="false">أنشئ رمزاً سرياً (6 إلى 12 رقم) لحماية ملاحظاتك السرية، مع دعم البصمة والقفل التلقائي.</string>
+    <string name="vx_1830" formatted="false">إيقاف جلسة التركيز</string>
+    <string name="vx_1831" formatted="false">ارفع نسختك المشفّرة مباشرة إلى Google Drive أو استعدها منه دون أي إذن إنترنت داخل التطبيق</string>
+    <string name="vx_1832" formatted="false">التحديثات وحول فاليث</string>
+    <string name="vx_1833" formatted="false">الحركة والصوت والتركيز</string>
+    <string name="vx_1834" formatted="false">الرمز السري الجديد يجب أن يتكون من 6 أرقام على الأقل</string>
+    <string name="vx_1835" formatted="false">الكتابة والورق وPDF</string>
+    <string name="vx_1836" formatted="false">النسخ الاحتياطي والاستيراد</string>
+    <string name="vx_1837" formatted="false">تصدير ZIP</string>
+    <string name="vx_1838" formatted="false">تعذر استخراج النص من ملف PDF</string>
+    <string name="vx_1839">تعذر تجهيز النسخة لـ Drive: %1$s</string>
+    <string name="vx_1840" formatted="false">تعذر تحميل الصورة أو تم نقلها</string>
+    <string name="vx_1841" formatted="false">تعذر فتح نافذة المشاركة</string>
+    <string name="vx_1842" formatted="false">تم فتح Google Drive — اضغط «حفظ» لإكمال رفع نسختك المشفّرة.</string>
+    <string name="vx_1843" formatted="false">تم فتح نافذة المشاركة — اختر Google Drive أو أي خدمة سحابية لحفظ نسختك.</string>
+    <string name="vx_1844" formatted="false">جرّب كلمة أخرى مثل: قفل، خط، مظهر، صوت، أو نسخ احتياطي.</string>
+    <string name="vx_1845" formatted="false">جلسة تركيز</string>
+    <string name="vx_1846" formatted="false">حفظ نسخة</string>
+    <string name="vx_1847" formatted="false">حول مطور مساهمين تحديث إصدار فاليث about credits version update vaelith</string>
+    <string name="vx_1848" formatted="false">صدّر خزنتك بملف محلي مشفّر، أو استورد ملف فاليث (.vaelith)، أو زامن مع Google Drive أو Obsidian.</string>
+    <string name="vx_1849" formatted="false">فتح جلسة التركيز</string>
+    <string name="vx_1850" formatted="false">قفل رمز بصمة استرداد بديل أمان خصوصية أوفلاين lock pin biometric decoy recovery offline</string>
+    <string name="vx_1851" formatted="false">كتابة خط ورق سطور عداد pdf صوت حركة اهتزاز مؤقت writing font paper sound motion haptics timer</string>
+    <string name="vx_1852" formatted="false">كلمة مرور تشفير النسخة أو الملف (اختياري)</string>
+    <string name="vx_1853" formatted="false">لا توجد إعدادات مطابقة</string>
+    <string name="vx_1854" formatted="false">محلي 100%</string>
+    <string name="vx_1855" formatted="false">مزامنة مجلد</string>
+    <string name="vx_1856" formatted="false">مستمر</string>
+    <string name="vx_1857" formatted="false">مسح البحث</string>
+    <string name="vx_1858" formatted="false">مظهر ثيم ألوان داكن فاتح زجاج وورد عاج theme dark light glass word amoled</string>
+    <string name="vx_1859" formatted="false">مفعّل</string>
+    <string name="vx_1860">مفعّل · %1$s د</string>
+    <string name="vx_1861" formatted="false">مفعّل · فوري</string>
+    <string name="vx_1862" formatted="false">نسخ احتياطي استعادة تصدير استيراد مزامنة سلة مجلدات drive obsidian zip saf vaelith backup</string>
+    <string name="vx_1863" formatted="false">هوية الخزنة واللغة</string>
+    <string name="vx_1864" formatted="false">واجهة لغة خزنة اسم بسيط كاتب طالب كامل language locale vault profile</string>
+    <string name="vx_1865">يتوقّف بعد %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ كتابة ليلية</string>
+    <string name="vx_1867" formatted="false">🔥 دفء ومطر</string>
+    <string name="vx_1868" formatted="false">🚆 قطار ليلي</string>
+    <string name="vx_1869">%1$s شجرة · أنماط متعددة وموضع حر</string>
+    <string name="vx_1870">%1$s مستحقة اليوم · %2$s بطاقة</string>
+    <string name="vx_1871" formatted="false">أجواء جاهزة</string>
+    <string name="vx_1872">أطول سلسلة: %1$s يوم</string>
+    <string name="vx_1873">ألبوم الملصقات (%1$s)</string>
+    <string name="vx_1874">أنجزت هدف اليوم (%1$s كلمة)! السلسلة: %2$s يوم (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">أنشئ دفتراً جديداً بقالب ورقك المفضّل</string>
+    <string name="vx_1876" formatted="false">إنجازات الاستمرارية</string>
+    <string name="vx_1877" formatted="false">إنجازات الكلمات</string>
+    <string name="vx_1878" formatted="false">اختر عدد الكلمات الذي تريد كتابته يومياً للحفاظ على السلسلة، واكتب رسالتك لنفسك التي ينبّهك بها مؤقت الكتابة الصارم إذا خرجت من التطبيق:</string>
+    <string name="vx_1879" formatted="false">اختر قالب ورق أعلاه للبدء بالكتابة اليدوية واستخدام شريط المذاكرة ومؤشر الليزر.</string>
+    <string name="vx_1880" formatted="false">استيراد مستند</string>
+    <string name="vx_1881" formatted="false">اضبط هدفك اليومي للكلمات والتصعيد التلقائي والسلسلة، وخصّص رسالة العودة للكتابة في المؤقت، أو أعد تشغيل جولة المساعد التعريفية.</string>
+    <string name="vx_1882" formatted="false">اكتب داخل أي ملاحظة سطراً بالصيغة التالية:</string>
+    <string name="vx_1883" formatted="false">الأصوات</string>
+    <string name="vx_1884" formatted="false">الإنجازات والنشاط</string>
+    <string name="vx_1885" formatted="false">السؤال :: الإجابة</string>
+    <string name="vx_1886">السلسلة %1$s</string>
+    <string name="vx_1887">السلسلة: %1$s يوم</string>
+    <string name="vx_1888" formatted="false">المفكرة اليومية وذكرياتك</string>
+    <string name="vx_1889" formatted="false">الهدف اليومي</string>
+    <string name="vx_1890" formatted="false">الهدف اليومي للكلمات والسلسلة</string>
+    <string name="vx_1891" formatted="false">بطاقات الحفظ</string>
+    <string name="vx_1892" formatted="false">تجميع الرواية والكتاب</string>
+    <string name="vx_1893" formatted="false">حافظ على سلسلتك اليومية ولا تنقطع!</string>
+    <string name="vx_1894" formatted="false">دقيقتان</string>
+    <string name="vx_1895" formatted="false">لا توجد دفاتر حبر بعد</string>
+    <string name="vx_1896" formatted="false">مؤقت الكتابة الصارم يناديك — حافظ على سلسلتك اليومية ولا تنقطع!</string>
+    <string name="vx_1897" formatted="false">مثال: ارجع لكتابتك الآن وحافظ على السلسلة!</string>
+    <string name="vx_1898" formatted="false">مثل: عاصمة فلسطين :: القدس\nوسيحوّلها فاليث تلقائياً لبطاقات للمراجعة المتباعدة.</string>
+    <string name="vx_1899" formatted="false">نشاط الكتابة (12 أسبوعاً)</string>
+    <string name="vx_1900" formatted="false">يوم</string>
+    <string name="vx_1901" formatted="false">مربعات</string>
+    <string name="vx_1902" formatted="false">نقطي</string>
+    <string name="vx_1903" formatted="false">حفظ نسخة · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 دقائق كتابة خير من ساعة تصفح!</string>
+    <string name="vx_1905" formatted="false">ارجع لصفحتك الآن!</string>
+    <string name="vx_1906" formatted="false">السلسلة: يوم واحد</string>
+    <string name="vx_1907" formatted="false">حافظ على سلسلتك اليومية!</string>
+    <string name="vx_1908" formatted="false">كلمات وحروف</string>
+    <string name="vx_1909" formatted="false">مثل: عاصمة فلسطين :: القدس\nوسيحوّلها فاليث تلقائياً إلى بطاقات للمراجعة المتباعدة.</string>
 </resources>

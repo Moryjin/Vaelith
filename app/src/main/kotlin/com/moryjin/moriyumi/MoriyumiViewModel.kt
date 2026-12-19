@@ -464,7 +464,37 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setReduceMotion(enabled: Boolean) {
-        viewModelScope.launch { storage.updateSettings { it.copy(reduceMotion = enabled) } }
+        viewModelScope.launch {
+            storage.updateSettings {
+                it.copy(
+                    reduceMotion = enabled,
+                    motionPreset = if (enabled) {
+                        com.moryjin.moriyumi.core.model.VaelithMotionPreset.OFF.name
+                    } else {
+                        com.moryjin.moriyumi.core.model.VaelithMotionPreset.FULL.name
+                    },
+                )
+            }
+        }
+    }
+
+    fun setBiometricEnabledDirect(enabled: Boolean) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch(Dispatchers.Default) {
+            if (!settings.value.securityEnabled) return@launch
+            if (enabled) {
+                storage.secretKeyManager.syncBiometricWrappedDek()
+            }
+            storage.updateSettings { it.copy(biometricEnabled = enabled) }
+        }
+    }
+
+    fun setAutoLockMinutesDirect(minutes: Int) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch {
+            if (!settings.value.securityEnabled) return@launch
+            storage.updateSettings { it.copy(autoLockMinutes = minutes.coerceIn(0, 60)) }
+        }
     }
 
     fun setQuietAchievements(quiet: Boolean) {
@@ -517,7 +547,20 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setSimpleMode(enabled: Boolean) {
-        viewModelScope.launch { storage.updateSettings { it.copy(simpleModeEnabled = enabled) } }
+        viewModelScope.launch {
+            storage.updateSettings {
+                it.copy(
+                    simpleModeEnabled = enabled,
+                    workspaceProfile = if (enabled) {
+                        com.moryjin.moriyumi.core.model.WorkspaceProfile.MINIMAL.name
+                    } else if (it.resolvedWorkspaceProfile == com.moryjin.moriyumi.core.model.WorkspaceProfile.MINIMAL) {
+                        com.moryjin.moriyumi.core.model.WorkspaceProfile.FULL_STUDIO.name
+                    } else {
+                        it.workspaceProfile
+                    },
+                )
+            }
+        }
     }
 
     fun setAskTitleBeforeNewNote(enabled: Boolean) {
@@ -646,7 +689,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun exportVaultAsObsidianZip(output: OutputStream) {
         if (_decoySessionActive.value) {
-            java.util.zip.ZipOutputStream(output).use { /* empty decoy export */ }
+            withContext(Dispatchers.IO) {
+                java.util.zip.ZipOutputStream(output).use { /* empty decoy export */ }
+            }
             return
         }
         backupImportCoordinator.exportVaultAsObsidianZip(output)
@@ -775,7 +820,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun observeSnapshots(noteId: String): Flow<List<NoteSnapshot>> = storage.observeSnapshots(noteId)
+    fun observeSnapshots(noteId: String): Flow<List<NoteSnapshot>> = kotlinx.coroutines.flow.combine(
+        storage.observeSnapshots(noteId),
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }
 
     fun recordSnapshot(noteId: String, title: String, content: String) {
         viewModelScope.launch { storage.recordSnapshot(noteId, title, content) }
@@ -834,7 +882,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 if (!isQuiet) {
                     newlyMetGoal?.let { (streakDays, metGoal) ->
                         val escNote = escalatedGoalTo?.let { trf(" · تم ترقية هدفك القادم تلقائياً إلى %1\$s كلمة!", it) }.orEmpty()
-                        focusCoordinator.setDailyGoalBanner(trf("أنجزت هدف اليوم (%1\$s كلمة)! ستريك: %2\$s يوم (+120 XP)%3\$s", metGoal, streakDays, escNote))
+                        focusCoordinator.setDailyGoalBanner(trf("أنجزت هدف اليوم (%1\$s كلمة)! السلسلة: %2\$s يوم (+120 XP)%3\$s", metGoal, streakDays, escNote))
                     }
                 }
             }
@@ -890,16 +938,19 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun compileFolderIntoBookNote(folderId: String, bookTitle: String): String = withContext(Dispatchers.IO) {
+        if (_decoySessionActive.value) return@withContext ""
         val (allNotes, _, _) = storage.snapshotAllForBackup()
         val chapters = allNotes.filter { it.folderId == folderId && !it.isTrashed && !it.isSecretLocked }
         compileFolderOrTreeIntoBookNote(bookTitle, chapters)
     }
 
     fun restoreFromTrash(note: NoteItem) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.saveNote(note.copy(isTrashed = false, trashedAtMs = null, updatedAtMs = System.currentTimeMillis())) }
     }
 
     fun deleteForever(noteId: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.deleteNoteForever(noteId)
             NoteReminderScheduler.cancelReminder(appContext, noteId)
@@ -909,6 +960,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun emptyTrash() {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             val deletedIds = storage.emptyTrash()
             deletedIds.forEach { id ->
@@ -1216,6 +1268,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun getOrCreatePdfAnnotationNotebook(pdfUri: String, title: String): InkNotebook {
+        if (_decoySessionActive.value) {
+            return InkNotebook(id = "decoy-pdf", title = title.ifBlank { tr("تعليقات PDF") }, sourcePdfUri = pdfUri)
+        }
         val existing = storage.getInkNotebookByPdfUri(pdfUri)
         if (existing != null) return existing
         val id = createInkNotebook(
@@ -1227,10 +1282,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun saveInkNotebook(notebook: InkNotebook) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.saveInkNotebook(notebook) }
     }
 
     fun deleteInkNotebook(id: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.deleteInkNotebook(id) }
     }
 

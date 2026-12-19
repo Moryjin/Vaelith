@@ -277,9 +277,23 @@ class AmbientFocusSoundEngine(
             return
         }
 
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun releaseTrackOnce() {
+            if (!released.compareAndSet(false, true)) return
+            runCatching { audioTrack.pause() }
+            runCatching { audioTrack.flush() }
+            runCatching { audioTrack.stop() }
+            runCatching { audioTrack.release() }
+            synchronized(lock) {
+                if (track === audioTrack) {
+                    track = null
+                }
+            }
+        }
+
         synchronized(lock) {
             track = audioTrack
-            playJob = scope.launch(Dispatchers.IO) {
+            val job = scope.launch(Dispatchers.IO) {
                 val synth = VaelithAmbientSynthesizer(
                     sampleRate = sampleRate,
                     seed = System.nanoTime(),
@@ -302,17 +316,11 @@ class AmbientFocusSoundEngine(
                         if (written < 0) break
                     }
                 } finally {
-                    runCatching { audioTrack.pause() }
-                    runCatching { audioTrack.flush() }
-                    runCatching { audioTrack.stop() }
-                    runCatching { audioTrack.release() }
-                    synchronized(lock) {
-                        if (track === audioTrack) {
-                            track = null
-                        }
-                    }
+                    releaseTrackOnce()
                 }
             }
+            job.invokeOnCompletion { releaseTrackOnce() }
+            playJob = job
         }
     }
 

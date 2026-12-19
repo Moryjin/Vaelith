@@ -222,7 +222,10 @@ fun NeonStudiosDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 VaelithPrimaryButton(
                                     text = "تصدير كتاب إلكتروني (EPUB)",
                                     onClick = {
@@ -264,7 +267,10 @@ fun NeonStudiosDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.muted,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 VaelithPrimaryButton(
                                     text = "استيراد Keep / Notion / Obsidian",
                                     onClick = {
@@ -332,7 +338,10 @@ fun NeonStudiosDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             HorizontalDivider(color = c.border)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 OutlinedButton(
                                     onClick = {
                                         val note = activeEditor?.note
@@ -365,7 +374,31 @@ fun NeonStudiosDialog(
                                 ) { Text("استيراد من الرمز") }
                             }
                             qrGenerated?.let { code ->
-                                Text(code.take(140) + if (code.length > 140) "…" else "", style = MaterialTheme.typography.labelSmall, color = c.primary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = code.take(120) + if (code.length > 120) "…" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                                                clip.setContents(java.awt.datatransfer.StringSelection(code), null)
+                                                feedback = "تم نسخ رمز المشاركة إلى الحافظة ✨"
+                                            }.onFailure {
+                                                feedback = "تعذّر النسخ إلى الحافظة."
+                                            }
+                                        },
+                                    ) {
+                                        Text("نسخ الرمز")
+                                    }
+                                }
                             }
                             OutlinedTextField(
                                 value = qrInput,
@@ -398,7 +431,10 @@ fun NeonStudiosDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 VaelithPrimaryButton(
                                     text = "دمج ملفّين PDF أوفلاين",
                                     onClick = {

@@ -205,22 +205,25 @@ fun SolarSystemAndEarthScreen(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             val label = if (moon != null) trf("جارٍ الانتقال إلى قمر %1\$s...", tr(moon.nameAr)) else trf("جارٍ الانتقال إلى %1\$s...", tr(planet.nameAr))
             travelBannerText = label
-            if (!reduceMotion) {
-                travelAnim.snapTo(0f)
-                travelAnim.animateTo(0.5f, tween(340, easing = FastOutSlowInEasing))
-                activePlanetId = planet.id
-                activeMoonId = moon?.id
-                focusedEarthNoteId = null
-                stage = CelestialStage.PLANET_DETAIL
-                travelAnim.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
-                travelAnim.snapTo(0f)
-            } else {
-                activePlanetId = planet.id
-                activeMoonId = moon?.id
-                focusedEarthNoteId = null
-                stage = CelestialStage.PLANET_DETAIL
+            try {
+                if (!reduceMotion) {
+                    travelAnim.snapTo(0f)
+                    travelAnim.animateTo(0.5f, tween(340, easing = FastOutSlowInEasing))
+                    activePlanetId = planet.id
+                    activeMoonId = moon?.id
+                    focusedEarthNoteId = null
+                    stage = CelestialStage.PLANET_DETAIL
+                    travelAnim.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+                    travelAnim.snapTo(0f)
+                } else {
+                    activePlanetId = planet.id
+                    activeMoonId = moon?.id
+                    focusedEarthNoteId = null
+                    stage = CelestialStage.PLANET_DETAIL
+                }
+            } finally {
+                travelBannerText = null
             }
-            travelBannerText = null
         }
     }
 
@@ -472,7 +475,7 @@ fun SolarSystemAndEarthScreen(
                         )
                         Text(
                             text = if (stage == CelestialStage.ORRERY) tr("مدارات كبلر · انقر أي كوكب للانتقال إليه")
-                            else activeMoon?.subtitleAr ?: tr(activePlanet.subtitleAr),
+                            else activeMoon?.subtitleAr?.let { tr(it) } ?: tr(activePlanet.subtitleAr),
                             style = MaterialTheme.typography.labelSmall,
                             color = VaelithPrimitives.Platinum400,
                             maxLines = 1,
@@ -764,7 +767,8 @@ fun SolarSystemAndEarthScreen(
         Dialog(onDismissRequest = { transferNoteTarget = null }) {
             Surface(shape = RoundedCornerShape(24.dp), color = c.surface, border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f))) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(trf("🚀 نقل «%1\$s»", deriveDisplayTitle(movingNote.title, movingNote.content)), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
+                    val transferTitle = if (movingNote.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(movingNote.title, movingNote.content)
+                    Text(trf("🚀 نقل «%1\$s»", transferTitle), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                     LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(planets) { p ->
                             Surface(

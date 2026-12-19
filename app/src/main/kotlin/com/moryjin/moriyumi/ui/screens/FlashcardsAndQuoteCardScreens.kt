@@ -53,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,9 @@ import com.moryjin.moriyumi.core.ui.components.AtelierAmbientOrbBackdrop
 import com.moryjin.moriyumi.core.ui.components.AtelierTopBar
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 import com.moryjin.moriyumi.core.ui.theme.parseHexColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -96,8 +100,8 @@ fun FlashcardsStudyScreen(
         AtelierAmbientOrbBackdrop()
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             AtelierTopBar(
-                title = tr("بطاقات الحفظ (SM-2)"),
-                subtitle = trf("%1\$s مستحقة اليوم · %2\$s إجمالي", dueCards.size, allCards.size),
+                title = tr("بطاقات الحفظ"),
+                subtitle = trf("%1\$s مستحقة اليوم · %2\$s بطاقة", dueCards.size, allCards.size),
                 onBack = onBack,
             )
 
@@ -126,8 +130,26 @@ fun FlashcardsStudyScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Text(
-                                text = tr("اكتب داخل أي ملاحظة سطراً بصيغة:\nالسؤال :: الإجابة\nمثل: عاصمة فلسطين :: القدس\nوسيحوّلها فاليث تلقائياً لبطاقات تكرار متباعد SM-2!"),
+                                text = tr("اكتب داخل أي ملاحظة سطراً بالصيغة التالية:"),
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = c.muted,
+                                textAlign = TextAlign.Center,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = c.primary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.38f)),
+                            ) {
+                                Text(
+                                    text = tr("السؤال :: الإجابة"),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = c.primary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                            Text(
+                                text = tr("مثل: عاصمة فلسطين :: القدس\nوسيحوّلها فاليث تلقائياً إلى بطاقات للمراجعة المتباعدة."),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = c.muted,
                                 textAlign = TextAlign.Center,
                             )
@@ -229,6 +251,7 @@ fun QuoteCardStudioDialog(
 ) {
     val c = MoriyumiTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var quoteText by remember { mutableStateOf(initialQuote.trim().take(340)) }
     var authorFooter by remember { mutableStateOf(sourceTitle.ifBlank { tr("خزنة فاليث") }) }
     var selectedStyle by remember { mutableStateOf(QuoteCardStyle.MORI_GLASS) }
@@ -273,7 +296,7 @@ fun QuoteCardStudioDialog(
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("— $authorFooter", color = accCol, style = MaterialTheme.typography.labelSmall)
-                            Text(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR, color = txtCol.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
+                            Text(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME, color = txtCol.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -318,16 +341,27 @@ fun QuoteCardStudioDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            runCatching {
-                                val file = renderQuoteCardPng(context.cacheDir, quoteText, authorFooter, selectedStyle)
-                                com.moryjin.moriyumi.MoriyumiNoteTools.shareCacheFile(
-                                    context = context,
-                                    file = file,
-                                    mimeType = "image/png",
-                                    chooserTitle = tr("مشاركة بطاقة الاقتباس"),
-                                ).getOrThrow()
-                            }.onFailure {
-                                Toast.makeText(context, trf("تعذر إنشاء البطاقة: %1\$s", it.message), Toast.LENGTH_SHORT).show()
+                            val qSnap = quoteText
+                            val fSnap = authorFooter
+                            val styleSnap = selectedStyle
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        renderQuoteCardPng(context.cacheDir, qSnap, fSnap, styleSnap)
+                                    }
+                                }
+                                result.onSuccess { file ->
+                                    com.moryjin.moriyumi.MoriyumiNoteTools.shareCacheFile(
+                                        context = context,
+                                        file = file,
+                                        mimeType = "image/png",
+                                        chooserTitle = tr("مشاركة بطاقة الاقتباس"),
+                                    ).onFailure {
+                                        Toast.makeText(context, trf("تعذر إنشاء البطاقة: %1\$s", it.message), Toast.LENGTH_SHORT).show()
+                                    }
+                                }.onFailure {
+                                    Toast.makeText(context, trf("تعذر إنشاء البطاقة: %1\$s", it.message), Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -352,73 +386,76 @@ private fun renderQuoteCardPng(
     val w = 1080
     val h = 1350
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
+    try {
+        val canvas = Canvas(bmp)
 
-    val topColor = AndroidColor.parseColor(style.bgTopHex)
-    val botColor = AndroidColor.parseColor(style.bgBottomHex)
-    val accent = AndroidColor.parseColor(style.accentHex)
-    val textCol = AndroidColor.parseColor(style.textHex)
+        val topColor = AndroidColor.parseColor(style.bgTopHex)
+        val botColor = AndroidColor.parseColor(style.bgBottomHex)
+        val accent = AndroidColor.parseColor(style.accentHex)
+        val textCol = AndroidColor.parseColor(style.textHex)
 
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), topColor, botColor, Shader.TileMode.CLAMP)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), topColor, botColor, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+        // Frosted Mori Glass inner card
+        val cardRect = RectF(72f, 120f, w - 72f, h - 120f)
+        val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.argb(30, 255, 255, 255)
+        }
+        canvas.drawRoundRect(cardRect, 54f, 54f, glassPaint)
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = AndroidColor.argb(150, AndroidColor.red(accent), AndroidColor.green(accent), AndroidColor.blue(accent))
+        }
+        canvas.drawRoundRect(cardRect, 54f, 54f, rimPaint)
+
+        val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            textSize = 120f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("❝", w - 130f, 290f, markPaint)
+
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textCol
+            textSize = 54f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val textWidth = w - 260
+        val safeQuote = quote.ifBlank { com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME }
+        val layout = StaticLayout.Builder.obtain(safeQuote, 0, safeQuote.length, bodyPaint, textWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(16f, 1.12f)
+            .build()
+        canvas.save()
+        canvas.translate(130f, (h - layout.height) / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            textSize = 36f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("— $footer", w - 130f, h - 205f, footerPaint)
+
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.argb(170, AndroidColor.red(textCol), AndroidColor.green(textCol), AndroidColor.blue(textCol))
+            textSize = 30f
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME, 130f, h - 205f, brandPaint)
+
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, "vaelith_quote_${System.currentTimeMillis()}.png")
+        outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 96, it) }
+        return outFile
+    } finally {
+        if (!bmp.isRecycled) bmp.recycle()
     }
-    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
-
-    // Frosted Mori Glass inner card
-    val cardRect = RectF(72f, 120f, w - 72f, h - 120f)
-    val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(30, 255, 255, 255)
-    }
-    canvas.drawRoundRect(cardRect, 54f, 54f, glassPaint)
-    val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.style = Paint.Style.STROKE
-        strokeWidth = 4f
-        color = AndroidColor.argb(150, AndroidColor.red(accent), AndroidColor.green(accent), AndroidColor.blue(accent))
-    }
-    canvas.drawRoundRect(cardRect, 54f, 54f, rimPaint)
-
-    val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accent
-        textSize = 120f
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.RIGHT
-    }
-    canvas.drawText("❝", w - 130f, 290f, markPaint)
-
-    val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textCol
-        textSize = 54f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val textWidth = w - 260
-    val safeQuote = quote.ifBlank { com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME }
-    val layout = StaticLayout.Builder.obtain(safeQuote, 0, safeQuote.length, bodyPaint, textWidth)
-        .setAlignment(Layout.Alignment.ALIGN_CENTER)
-        .setLineSpacing(16f, 1.12f)
-        .build()
-    canvas.save()
-    canvas.translate(130f, (h - layout.height) / 2f)
-    layout.draw(canvas)
-    canvas.restore()
-
-    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accent
-        textSize = 36f
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.RIGHT
-    }
-    canvas.drawText("— $footer", w - 130f, h - 205f, footerPaint)
-
-    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(170, AndroidColor.red(textCol), AndroidColor.green(textCol), AndroidColor.blue(textCol))
-        textSize = 30f
-        textAlign = Paint.Align.LEFT
-    }
-    canvas.drawText(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR, 130f, h - 205f, brandPaint)
-
-    val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-    val outFile = File(exportDir, "vaelith_quote_${System.currentTimeMillis()}.png")
-    outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 96, it) }
-    bmp.recycle()
-    return outFile
 }

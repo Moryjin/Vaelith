@@ -14,6 +14,7 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.NoteKind
 import com.moryjin.moriyumi.core.model.NoteSnapshot
 import com.moryjin.moriyumi.core.model.NoteSummary
+import com.moryjin.moriyumi.core.model.WritingTextAlign
 import com.moryjin.moriyumi.core.model.countWords
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import com.moryjin.vaelith.desktop.storage.DesktopMarkdownMirrorService
@@ -975,6 +976,15 @@ class DesktopVaultController(
 
     suspend fun resetUiScale() {
         setUiScale(1.0f)
+    }
+
+    suspend fun setWritingTextAlign(align: WritingTextAlign) {
+        repo.updateSettings { it.copy(writingTextAlign = align.name) }
+    }
+
+    suspend fun setWindowsBackdropMode(mode: com.moryjin.vaelith.desktop.win32.WindowsBackdropMode) {
+        repo.updateSettings { it.copy(windowsBackdropMode = mode.name) }
+        postStatusMessage("تم تحديث خلفية النافذة: ${mode.labelAr}")
     }
 
     // -------------------------------------------------------------------------

@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">가운데</string>
     <string name="vx_1822" formatted="false">왼쪽</string>
     <string name="vx_1823" formatted="false">양쪽 맞춤</string>
+    <string name="vx_1824" formatted="false">15분</string>
+    <string name="vx_1825" formatted="false">30분</string>
+    <string name="vx_1826" formatted="false">60분</string>
+    <string name="vx_1827">마지막 Drive 백업: %1$s</string>
+    <string name="vx_1828" formatted="false">작업 공간 스타일</string>
+    <string name="vx_1829" formatted="false">6~12자리 PIN을 설정해 생체 인증 및 자동 잠금으로 비밀 노트를 보호하세요.</string>
+    <string name="vx_1830" formatted="false">집중 세션 중지</string>
+    <string name="vx_1831" formatted="false">앱 내 인터넷 권한 없이 암호화된 백업을 Google 드라이브에 저장하거나 복원하세요.</string>
+    <string name="vx_1832" formatted="false">업데이트 및 VÆLITH 정보</string>
+    <string name="vx_1833" formatted="false">모션, 사운드 및 집중</string>
+    <string name="vx_1834" formatted="false">새 PIN은 최소 6자리 이상이어야 합니다.</string>
+    <string name="vx_1835" formatted="false">글쓰기, 종이 및 PDF</string>
+    <string name="vx_1836" formatted="false">백업 및 가져오기</string>
+    <string name="vx_1837" formatted="false">ZIP 내보내기</string>
+    <string name="vx_1838" formatted="false">PDF에서 텍스트를 추출할 수 없습니다</string>
+    <string name="vx_1839">Drive 백업을 준비하지 못했습니다: %1$s</string>
+    <string name="vx_1840" formatted="false">이미지를 불러올 수 없거나 이동되었습니다</string>
+    <string name="vx_1841" formatted="false">공유 창을 열 수 없습니다</string>
+    <string name="vx_1842" formatted="false">Google 드라이브가 열렸습니다. 저장을 눌러 암호화된 백업 업로드를 완료하세요.</string>
+    <string name="vx_1843" formatted="false">공유 창이 열렸습니다. Google 드라이브 또는 원하는 클라우드를 선택해 저장하세요.</string>
+    <string name="vx_1844" formatted="false">잠금, 글꼴, 테마, 사운드, 백업 등 다른 단어로 검색해 보세요.</string>
+    <string name="vx_1845" formatted="false">집중 세션</string>
+    <string name="vx_1846" formatted="false">백업 저장</string>
+    <string name="vx_1847" formatted="false">정보 개발자 기여자 업데이트 버전 about credits version vaelith</string>
+    <string name="vx_1848" formatted="false">암호화된 로컬 백업 내보내기, .vaelith 파일 가져오기, Google 드라이브 또는 Obsidian 연동을 지원합니다.</string>
+    <string name="vx_1849" formatted="false">집중 세션 열기</string>
+    <string name="vx_1850" formatted="false">잠금 PIN 생체인증 지문 보안 개인정보 복구 lock</string>
+    <string name="vx_1851" formatted="false">글쓰기 글꼴 종이 줄간격 pdf 사운드 모션 진동 타이머</string>
+    <string name="vx_1852" formatted="false">백업 또는 파일 암호화 비밀번호(선택)</string>
+    <string name="vx_1853" formatted="false">일치하는 설정이 없습니다</string>
+    <string name="vx_1854" formatted="false">100% 로컬</string>
+    <string name="vx_1855" formatted="false">폴더 동기화</string>
+    <string name="vx_1856" formatted="false">계속</string>
+    <string name="vx_1857" formatted="false">검색 지우기</string>
+    <string name="vx_1858" formatted="false">테마 외관 색상 다크 라이트 글래스 워드 아이보리 theme</string>
+    <string name="vx_1859" formatted="false">활성화됨</string>
+    <string name="vx_1860">켜짐 · %1$s분</string>
+    <string name="vx_1861" formatted="false">켜짐 · 즉시</string>
+    <string name="vx_1862" formatted="false">백업 복원 내보내기 가져오기 동기화 휴지통 폴더 drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">보관함 정보 및 언어</string>
+    <string name="vx_1864" formatted="false">언어 보관함 이름 심플 작가 학생 전체 프로필 language locale</string>
+    <string name="vx_1865">%1$s 후 중지</string>
+    <string name="vx_1866" formatted="false">❄️ 밤의 글쓰기</string>
+    <string name="vx_1867" formatted="false">🔥 모닥불과 비</string>
+    <string name="vx_1868" formatted="false">🚆 야간 열차</string>
+    <string name="vx_1869">%1$s개 트리 · 다양한 스타일 및 자유 배치</string>
+    <string name="vx_1870">오늘 복습 %1$s장 · 총 %2$s장</string>
+    <string name="vx_1871" formatted="false">추천 사운드 믹스</string>
+    <string name="vx_1872">최장 연속 기록: %1$s일</string>
+    <string name="vx_1873">스티커 앨범 (%1$s)</string>
+    <string name="vx_1874">오늘 목표 달성(%1$s단어)! 연속 %2$s일 (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">원하는 용지 서식으로 새 노트북 만들기</string>
+    <string name="vx_1876" formatted="false">꾸준함 업적</string>
+    <string name="vx_1877" formatted="false">글쓰기 업적</string>
+    <string name="vx_1878" formatted="false">연속 기록을 이어갈 일일 목표 단어 수를 정하고, 앱을 벗어났을 때 집중 타이머가 보여줄 나만의 알림 문구를 적어보세요:</string>
+    <string name="vx_1879" formatted="false">위에서 용지 서식을 선택해 필기, 암기 테이프, 레이저 포인터를 바로 시작해 보세요.</string>
+    <string name="vx_1880" formatted="false">문서 가져오기</string>
+    <string name="vx_1881" formatted="false">일일 목표 단어 수, 자동 목표 상향, 연속 기록을 설정하고 복귀 알림 문구를 수정하거나 안내 투어를 다시 시작할 수 있습니다.</string>
+    <string name="vx_1882" formatted="false">아무 노트에나 다음 형식으로 한 줄을 입력하세요:</string>
+    <string name="vx_1883" formatted="false">사운드</string>
+    <string name="vx_1884" formatted="false">업적 및 활동</string>
+    <string name="vx_1885" formatted="false">질문 :: 정답</string>
+    <string name="vx_1886">연속 %1$s</string>
+    <string name="vx_1887">연속 기록: %1$s일</string>
+    <string name="vx_1888" formatted="false">일일 기록 및 추억</string>
+    <string name="vx_1889" formatted="false">일일 목표</string>
+    <string name="vx_1890" formatted="false">일일 단어 목표 및 연속 기록</string>
+    <string name="vx_1891" formatted="false">암기 카드</string>
+    <string name="vx_1892" formatted="false">소설 및 책 컴파일러</string>
+    <string name="vx_1893" formatted="false">매일 이어온 연속 기록을 놓치지 마세요!</string>
+    <string name="vx_1894" formatted="false">2분</string>
+    <string name="vx_1895" formatted="false">아직 필기 노트북이 없습니다</string>
+    <string name="vx_1896" formatted="false">집중 타이머가 부르고 있어요—매일 글쓰기 연속 기록을 지켜주세요!</string>
+    <string name="vx_1897" formatted="false">예: 지금 글쓰기로 돌아와 연속 기록을 지켜요!</string>
+    <string name="vx_1898" formatted="false">예: 팔레스타인의 수도 :: 예루살렘\nVÆLITH가 자동으로 간격 반복 암기 카드로 변환합니다.</string>
+    <string name="vx_1899" formatted="false">글쓰기 활동 (12주)</string>
+    <string name="vx_1900" formatted="false">일</string>
+    <string name="vx_1901" formatted="false">모눈</string>
+    <string name="vx_1902" formatted="false">도트</string>
+    <string name="vx_1903" formatted="false">백업 · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5분의 글쓰기가 1시간의 스크롤보다 낫습니다!</string>
+    <string name="vx_1905" formatted="false">지금 내 페이지로 돌아가세요!</string>
+    <string name="vx_1906" formatted="false">연속 기록: 1일</string>
+    <string name="vx_1907" formatted="false">매일의 연속 기록을 지켜주세요!</string>
+    <string name="vx_1908" formatted="false">단어 및 글자</string>
+    <string name="vx_1909" formatted="false">예: 팔레스타인의 수도 :: 예루살렘\nVÆLITH가 자동으로 간격 반복 암기 카드로 변환합니다.</string>
 </resources>

@@ -199,10 +199,11 @@ fun ObsidianVaultDrawerContent(
                                 modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = pinnedEmblem.badgeCode,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                        color = emblemColor,
+                                    Icon(
+                                        imageVector = stickerCollectionIcon(pinnedEmblem.collection),
+                                        contentDescription = tr(pinnedEmblem.nameAr),
+                                        tint = emblemColor,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
@@ -231,7 +232,7 @@ fun ObsidianVaultDrawerContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR else "${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME} v${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME} «${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN}»"} · ${tr(settings.themeMode.labelAr)}",
+                                text = if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR else "${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME} v${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME} «${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN}»",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.primary,
                                 maxLines = 1,
@@ -273,7 +274,7 @@ fun ObsidianVaultDrawerContent(
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // Quick Actions Strip
@@ -331,7 +332,7 @@ fun ObsidianVaultDrawerContent(
                         DrawerRowItem(
                             icon = Icons.Rounded.Draw,
                             iconTint = c.primary,
-                            label = tr("دفاتر الحبر والورق (Jnotes)"),
+                            label = tr("دفاتر الحبر والورق"),
                             onClick = { onCloseDrawer(); onOpenInkNotebooks() },
                         )
                     }
@@ -339,7 +340,7 @@ fun ObsidianVaultDrawerContent(
                         DrawerRowItem(
                             icon = Icons.Rounded.Style,
                             iconTint = c.secondary,
-                            label = tr("بطاقات الحفظ (SM-2)"),
+                            label = tr("بطاقات الحفظ"),
                             onClick = { onCloseDrawer(); onOpenFlashcards() },
                         )
                     }
@@ -381,7 +382,7 @@ fun ObsidianVaultDrawerContent(
                             icon = Icons.Rounded.Timer,
                             iconTint = c.secondary,
                             label = tr("مؤقت التركيز والهدف اليومي"),
-                            badge = "${gam.dailyWordGoal}",
+                            badge = trf("%1\$s كلمة", gam.dailyWordGoal),
                             onClick = {
                                 onCloseDrawer()
                                 onOpenFocusTimer()
@@ -394,8 +395,8 @@ fun ObsidianVaultDrawerContent(
                             icon = Icons.Rounded.EmojiEvents,
                             iconTint = c.primary,
                             label = tr("صالة الإنجازات"),
-                            badge = if (gam.unseenAchievementsCount > 0) "+${gam.unseenAchievementsCount}" else "${gam.unlockedStickerIds.size}",
-                            selected = gam.unseenAchievementsCount > 0,
+                            badge = if (gam.unseenAchievementsCount > 0) "\u2066+${gam.unseenAchievementsCount}\u2069" else "${gam.unlockedStickerIds.size}",
+                            selected = false,
                             onClick = {
                                 onCloseDrawer()
                                 onOpenRewards()
@@ -411,7 +412,7 @@ fun ObsidianVaultDrawerContent(
                     DrawerRowItem(
                         icon = Icons.Rounded.AutoStories,
                         iconTint = c.primary,
-                        label = tr("مُجمّع الرواية والكتاب (PDF · Word)"),
+                        label = tr("تجميع الرواية والكتاب"),
                         onClick = {
                             onCloseDrawer()
                             onOpenBookCompiler()
@@ -422,7 +423,7 @@ fun ObsidianVaultDrawerContent(
                     DrawerRowItem(
                         icon = Icons.Rounded.UploadFile,
                         iconTint = c.secondary,
-                        label = tr("استيراد ملف (MD · PDF · Word)"),
+                        label = tr("استيراد مستند"),
                         onClick = {
                             onCloseDrawer()
                             onImportDocument()

@@ -97,7 +97,8 @@ fun EditorNeonPowerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
+        containerColor = c.sheetSurface,
+        scrimColor = c.sheetScrim,
         contentColor = c.foreground,
     ) {
         Column(

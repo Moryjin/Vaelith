@@ -186,18 +186,25 @@ private fun decodeThumbnailSafe(context: Context, uriStr: String, targetPx: Int)
     val rawH = opts.outHeight
     if (ImageSafetyValidator.validateImageDimensions(rawW, rawH).isFailure) return null
     var sample = 1
-    while ((rawW / sample) > targetPx * 2 && (rawH / sample) > targetPx * 2) {
+    while ((rawW / sample) > targetPx * 2 || (rawH / sample) > targetPx * 2) {
         sample *= 2
     }
     val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
     val raw = openStream()?.use { BitmapFactory.decodeStream(it, null, decodeOpts) } ?: return null
-    val side = min(raw.width, raw.height)
-    val x0 = (raw.width - side) / 2
-    val y0 = (raw.height - side) / 2
-    val cropped = Bitmap.createBitmap(raw, x0, y0, side, side)
-    if (cropped != raw) raw.recycle()
-    Bitmap.createScaledBitmap(cropped, targetPx, targetPx, true).also {
-        if (it != cropped) cropped.recycle()
+    var cropped: Bitmap? = null
+    return try {
+        val side = min(raw.width, raw.height)
+        val x0 = (raw.width - side) / 2
+        val y0 = (raw.height - side) / 2
+        cropped = Bitmap.createBitmap(raw, x0, y0, side, side)
+        if (cropped !== raw && !raw.isRecycled) raw.recycle()
+        val scaled = Bitmap.createScaledBitmap(cropped, targetPx, targetPx, true)
+        if (scaled !== cropped && !cropped.isRecycled) cropped.recycle()
+        scaled
+    } catch (t: Throwable) {
+        if (!raw.isRecycled) raw.recycle()
+        if (cropped != null && !cropped.isRecycled) cropped.recycle()
+        throw t
     }
 }.getOrNull()
 
@@ -538,17 +545,18 @@ private fun DrawScope.drawFrostedNodeLabelPill(
     zoom: Float,
     subBadgeText: String? = null,
 ) {
+    val maxChars = if (isRoot) 18 else 11
     val cleanLabel = text.trim().let { raw ->
-        if (raw.length <= 20) raw
+        if (raw.length <= maxChars) raw
         else {
-            val cut = raw.take(20)
+            val cut = raw.take(maxChars)
             val lastSpace = cut.lastIndexOf(' ')
-            (if (lastSpace >= 10) cut.substring(0, lastSpace) else cut.take(18)) + "…"
+            (if (lastSpace >= maxChars / 2) cut.substring(0, lastSpace) else cut.take((maxChars - 1).coerceAtLeast(4))) + "…"
         }
     }
     if (cleanLabel.isEmpty()) return
 
-    val scaledTextSize = (if (isRoot) 23.5f else 19.5f) * zoom.coerceIn(0.82f, 1.24f)
+    val scaledTextSize = (if (isRoot) 22.5f else 17.5f) * zoom.coerceIn(0.82f, 1.24f)
     labelPaint.textSize = scaledTextSize
     labelPaint.clearShadowLayer()
 

@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -62,7 +63,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewDay
 import androidx.compose.material.icons.rounded.WbSunny
@@ -202,7 +202,12 @@ fun PdfViewerDialogScreen(
             ) { tr("تعذر فتح ملف PDF") }
             val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
                 ?: error(tr("تعذر فتح ملف PDF"))
-            pfd to PdfRenderer(pfd)
+            try {
+                pfd to PdfRenderer(pfd)
+            } catch (t: Throwable) {
+                runCatching { pfd.close() }
+                throw t
+            }
         }.onFailure {
             errorMsg = it.message ?: tr("تعذر فتح ملف PDF")
         }.getOrNull()
@@ -216,8 +221,11 @@ fun PdfViewerDialogScreen(
             synchronized(rendererLock) {
                 runCatching {
                     renderer.openPage(pageIdx).use { page ->
-                        val targetW = (page.width * 2).coerceIn(720, 1650)
-                        val targetH = (page.height * 2).coerceIn(960, 2250)
+                        val pw = page.width.coerceAtLeast(1).toFloat()
+                        val ph = page.height.coerceAtLeast(1).toFloat()
+                        val scale = minOf(2f, 1650f / pw, 2250f / ph).coerceAtLeast(0.5f)
+                        val targetW = (pw * scale).toInt().coerceIn(320, 1650)
+                        val targetH = (ph * scale).toInt().coerceIn(320, 2250)
                         val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(AndroidColor.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -463,6 +471,9 @@ fun PdfViewerDialogScreen(
                                 pdfSearchBusy = true
                                 scope.launch(Dispatchers.IO) {
                                     val hits = runCatching {
+                                        if (!com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(uriString, context.packageName)) {
+                                            return@runCatching emptyList()
+                                        }
                                         context.contentResolver.openInputStream(Uri.parse(uriString))?.use { stream ->
                                             MoriyumiPdfEngine.searchPdfPages(context, stream, pdfSearchQuery).getOrDefault(emptyList())
                                         } ?: emptyList()
@@ -528,7 +539,7 @@ fun PdfViewerDialogScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = if (isHorizontalBookMode) Icons.Rounded.MenuBook else Icons.Rounded.ViewDay,
+                            imageVector = if (isHorizontalBookMode) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.ViewDay,
                             contentDescription = null,
                             tint = c.primary,
                             modifier = Modifier.size(14.dp),
@@ -576,6 +587,9 @@ fun PdfViewerDialogScreen(
                                 .onSuccess { (noteId, _) ->
                                     Toast.makeText(context, tr("تم استخراج النص كملاحظة"), Toast.LENGTH_SHORT).show()
                                     onOpenExtractedNote(noteId)
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: tr("تعذر استخراج النص من ملف PDF"), Toast.LENGTH_LONG).show()
                                 }
                         }
                     },
@@ -791,8 +805,10 @@ fun PdfViewerDialogScreen(
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
                                             val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
                                             val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            if (updated !== cur) {
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            }
                                         },
                                         onAddStudyTape = { strip ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
@@ -873,8 +889,10 @@ fun PdfViewerDialogScreen(
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
                                             val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
                                             val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            if (updated !== cur) {
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            }
                                         },
                                         onAddStudyTape = { strip ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
@@ -1005,64 +1023,70 @@ private fun exportAnnotatedPdfFile(
     title: String,
 ): File? = runCatching {
     val doc = PdfDocument()
-    val total = renderer.pageCount.coerceAtMost(80)
-    for (i in 0 until total) {
-        renderer.openPage(i).use { srcPage ->
-            val w = srcPage.width.coerceIn(300, 1200)
-            val h = srcPage.height.coerceIn(400, 1600)
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bmp.eraseColor(AndroidColor.WHITE)
-            srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+    try {
+        val total = renderer.pageCount.coerceAtMost(80)
+        for (i in 0 until total) {
+            renderer.openPage(i).use { srcPage ->
+                val pw = srcPage.width.coerceAtLeast(1).toFloat()
+                val ph = srcPage.height.coerceAtLeast(1).toFloat()
+                val scale = minOf(1.5f, 1200f / pw, 1600f / ph).coerceAtLeast(0.5f)
+                val w = (pw * scale).toInt().coerceIn(300, 1200)
+                val h = (ph * scale).toInt().coerceIn(300, 1600)
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                try {
+                    bmp.eraseColor(AndroidColor.WHITE)
+                    srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
 
-            val pageInfo = PdfDocument.PageInfo.Builder(w, h, i + 1).create()
-            val outPage = doc.startPage(pageInfo)
-            val canvas: AndroidCanvas = outPage.canvas
-            canvas.drawBitmap(bmp, 0f, 0f, null)
+                    val pageInfo = PdfDocument.PageInfo.Builder(w, h, i + 1).create()
+                    val outPage = doc.startPage(pageInfo)
+                    val canvas: AndroidCanvas = outPage.canvas
+                    canvas.drawBitmap(bmp, 0f, 0f, null)
 
-            val inkPage = notebook?.pages?.firstOrNull { it.pageIndex == i }
-            inkPage?.strokes?.forEach { stroke ->
-                if (stroke.points.size >= 2) {
-                    val col = runCatching { AndroidColor.parseColor(stroke.colorHex) }.getOrDefault(AndroidColor.CYAN)
-                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                        style = AndroidPaint.Style.STROKE
-                        strokeCap = AndroidPaint.Cap.ROUND
-                        strokeJoin = AndroidPaint.Join.ROUND
-                        color = AndroidColor.argb(
-                            (stroke.alpha.coerceIn(0.15f, 1f) * 255).toInt(),
-                            AndroidColor.red(col),
-                            AndroidColor.green(col),
-                            AndroidColor.blue(col),
+                    val inkPage = notebook?.pages?.firstOrNull { it.pageIndex == i }
+                    inkPage?.strokes?.forEach { stroke ->
+                        if (stroke.points.size >= 2) {
+                            val col = runCatching { AndroidColor.parseColor(stroke.colorHex) }.getOrDefault(AndroidColor.CYAN)
+                            val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                                style = AndroidPaint.Style.STROKE
+                                strokeCap = AndroidPaint.Cap.ROUND
+                                strokeJoin = AndroidPaint.Join.ROUND
+                                color = AndroidColor.argb(
+                                    (stroke.alpha.coerceIn(0.15f, 1f) * 255).toInt(),
+                                    AndroidColor.red(col),
+                                    AndroidColor.green(col),
+                                    AndroidColor.blue(col),
+                                )
+                                strokeWidth = (stroke.widthNorm * w).coerceIn(2f, 36f)
+                            }
+                            val path = AndroidPath().apply {
+                                moveTo(stroke.points.first().x * w, stroke.points.first().y * h)
+                                stroke.points.drop(1).forEach { pt -> lineTo(pt.x * w, pt.y * h) }
+                            }
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+                    inkPage?.studyTapes?.filterNot { it.isRevealed }?.forEach { strip ->
+                        val col = runCatching { AndroidColor.parseColor(strip.colorHex) }.getOrDefault(AndroidColor.YELLOW)
+                        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = col }
+                        canvas.drawRoundRect(
+                            AndroidRectF(strip.x * w, strip.y * h, (strip.x + strip.width) * w, (strip.y + strip.height) * h),
+                            8f,
+                            8f,
+                            paint,
                         )
-                        strokeWidth = (stroke.widthNorm * w).coerceIn(2f, 36f)
                     }
-                    val path = AndroidPath().apply {
-                        moveTo(stroke.points.first().x * w, stroke.points.first().y * h)
-                        stroke.points.drop(1).forEach { pt -> lineTo(pt.x * w, pt.y * h) }
-                    }
-                    canvas.drawPath(path, paint)
+                    doc.finishPage(outPage)
+                } finally {
+                    if (!bmp.isRecycled) bmp.recycle()
                 }
             }
-            inkPage?.studyTapes?.filterNot { it.isRevealed }?.forEach { strip ->
-                val col = runCatching { AndroidColor.parseColor(strip.colorHex) }.getOrDefault(AndroidColor.YELLOW)
-                val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = col }
-                canvas.drawRoundRect(
-                    AndroidRectF(strip.x * w, strip.y * h, (strip.x + strip.width) * w, (strip.y + strip.height) * h),
-                    8f,
-                    8f,
-                    paint,
-                )
-            }
-            doc.finishPage(outPage)
-            bmp.recycle()
         }
-    }
-    val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "vaelith_annotated" }
-    val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-    val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
-    try {
+        val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "vaelith_annotated" }
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
         outFile.outputStream().use { doc.writeTo(it) }
+        outFile
     } finally {
         doc.close()
     }
-    outFile
 }.getOrNull()

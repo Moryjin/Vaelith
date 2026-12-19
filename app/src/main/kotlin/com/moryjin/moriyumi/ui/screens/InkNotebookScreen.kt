@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moryjin.moriyumi.MoriyumiViewModel
@@ -98,6 +101,7 @@ import kotlin.math.min
  * - Study Tape (tap-to-peel active recall strips) & Laser Pointer (fading glowing beam)
  * - Per-stroke atomic autosave in normalized (0..1) coordinates!
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InkNotebooksHubScreen(
     vm: MoriyumiViewModel,
@@ -139,10 +143,19 @@ fun InkNotebooksHubScreen(
                         color = if (c.isGlass) c.surface.copy(alpha = 0.76f) else c.surface,
                         border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(tr("✒️ أنشئ دفتراً جديداً بقالب ورقك المفضّل"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(PaperTemplate.entries) { tpl ->
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Draw, contentDescription = null, tint = c.primary, modifier = Modifier.size(19.dp))
+                                Text(tr("أنشئ دفتراً جديداً بقالب ورقك المفضّل"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PaperTemplate.entries.forEach { tpl ->
                                     Button(
                                         onClick = {
                                             scope.launch {
@@ -153,10 +166,10 @@ fun InkNotebooksHubScreen(
                                                 activeNotebookId = id
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary),
-                                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = c.primary.copy(alpha = 0.16f), contentColor = c.primary),
+                                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.48f)),
                                         shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                                     ) {
                                         Text("+ ${tr(tpl.labelAr)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -169,17 +182,30 @@ fun InkNotebooksHubScreen(
                 if (standaloneNotebooks.isEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = c.surfaceTint.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (c.isGlass) c.surface.copy(alpha = 0.72f) else c.surface,
                             border = BorderStroke(1.dp, c.border),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = tr("اختر قالب ورق أعلاه للبدء بالكتابة اليدوية، استخدام شريط المذاكرة (Study Tape)، ومؤشر الليزر — مجاناً وبلا حد للدفاتر!"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
-                                modifier = Modifier.padding(16.dp),
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.Draw, contentDescription = null, tint = c.primary, modifier = Modifier.size(40.dp))
+                                Text(
+                                    text = tr("لا توجد دفاتر حبر بعد"),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = c.foreground,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = tr("اختر قالب ورق أعلاه للبدء بالكتابة اليدوية واستخدام شريط المذاكرة ومؤشر الليزر."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -388,8 +414,10 @@ fun InkNotebookEditorView(
                 },
                 onEraseAt = { nx, ny ->
                     val updated = InkNotebookEngine.eraseStrokesNear(currentNb, currentPageIndex, nx, ny)
-                    currentNb = updated
-                    onSave(updated)
+                    if (updated !== currentNb) {
+                        currentNb = updated
+                        onSave(updated)
+                    }
                 },
                 onAddStudyTape = { strip ->
                     val updated = InkNotebookEngine.addStudyTape(currentNb, currentPageIndex, strip)
@@ -470,18 +498,19 @@ fun InkAnnotationCanvasOverlay(
     activeTool: InkToolType,
     activePreset: PenPreset,
     stylusOnlyLock: Boolean,
-    smartShapesEnabled: Boolean = false,
     onStrokeCommitted: (InkStroke) -> Unit,
     onEraseAt: (Float, Float) -> Unit,
     onAddStudyTape: (StudyTapeStrip) -> Unit,
     onToggleStudyTapeAt: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
+    smartShapesEnabled: Boolean = false,
 ) {
     val livePoints = remember { mutableStateListOf<InkPoint>() }
     val laserTrail = remember { mutableStateListOf<Offset>() }
     var tapeDragStart by remember { mutableStateOf<Offset?>(null) }
     var tapeDragCurrent by remember { mutableStateOf<Offset?>(null) }
 
+    val currentPage by androidx.compose.runtime.rememberUpdatedState(page)
     val currentOnStrokeCommitted by androidx.compose.runtime.rememberUpdatedState(onStrokeCommitted)
     val currentOnEraseAt by androidx.compose.runtime.rememberUpdatedState(onEraseAt)
     val currentOnAddStudyTape by androidx.compose.runtime.rememberUpdatedState(onAddStudyTape)
@@ -591,7 +620,7 @@ fun InkAnnotationCanvasOverlay(
                             if (!moved) {
                                 // Only intercept tap for Study Tape if a tape actually sits under the tap;
                                 // otherwise commit a crisp ink dot so Arabic dotted letters (ب ت ث ن ي ق) write naturally!
-                                val hitTape = page.studyTapes.any { strip ->
+                                val hitTape = currentPage.studyTapes.any { strip ->
                                     startNx in strip.x..(strip.x + strip.width) &&
                                         startNy in strip.y..(strip.y + strip.height)
                                 }

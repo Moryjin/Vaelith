@@ -456,12 +456,12 @@ fun NotePowerPropertiesDialog(
     val c = MoriyumiTheme.colors
     var selectedPlanetId by remember(note.planetId) { mutableStateOf(note.planetId.ifBlank { DefaultSolarSystem.EARTH_ID }) }
     var selectedMoonId by remember(note.moonId) { mutableStateOf(note.moonId) }
-    val selectedPlanet = planets.firstOrNull { it.id == selectedPlanetId } ?: planets.first()
+    val selectedPlanet = planets.firstOrNull { it.id == selectedPlanetId } ?: planets.firstOrNull()
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = c.surface,
+            color = c.sheetSurface,
             border = BorderStroke(1.2.dp, c.primary.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -511,7 +511,7 @@ fun NotePowerPropertiesDialog(
                                     onMoodChange(if (active) null else emoji)
                                 },
                             ) {
-                                Text("$emoji $label", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                Text("$emoji ${tr(label)}", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                             }
                         }
                     }
@@ -538,20 +538,19 @@ fun NotePowerPropertiesDialog(
                     Text(tr("التذكيرات والتثبيت في شريط الإشعارات"), style = MaterialTheme.typography.labelLarge, color = c.muted)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val now = System.currentTimeMillis()
                         val presets = listOf(
-                            tr("بعد 30د") to (now + 30L * 60_000L to ReminderRepeat.NONE),
-                            tr("بعد 2س") to (now + 120L * 60_000L to ReminderRepeat.NONE),
-                            tr("يومي") to (now + 86_400_000L to ReminderRepeat.DAILY),
-                            tr("إلغاء") to (null to ReminderRepeat.NONE),
+                            Triple(tr("بعد 30د"), 30L * 60_000L, ReminderRepeat.NONE),
+                            Triple(tr("بعد 2س"), 120L * 60_000L, ReminderRepeat.NONE),
+                            Triple(tr("يومي"), 86_400_000L, ReminderRepeat.DAILY),
+                            Triple(tr("إلغاء"), null, ReminderRepeat.NONE),
                         )
-                        presets.forEach { (label, pair) ->
+                        presets.forEach { (label, offsetMs, repeat) ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = c.surfaceTint.copy(alpha = 0.55f),
                                 border = BorderStroke(1.dp, c.border),
                                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                                    onSetReminder(pair.first, pair.second)
+                                    onSetReminder(offsetMs?.let { System.currentTimeMillis() + it }, repeat)
                                 },
                             ) {
                                 Text(label, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp))
@@ -652,7 +651,7 @@ fun NotePowerPropertiesDialog(
                         }
                     }
 
-                    if (selectedPlanet.moons.isNotEmpty()) {
+                    if (selectedPlanet != null && selectedPlanet.moons.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(trf("أقمار %1\$s:", tr(selectedPlanet.nameAr)), style = MaterialTheme.typography.labelSmall, color = c.muted)
                         Spacer(modifier = Modifier.height(4.dp))

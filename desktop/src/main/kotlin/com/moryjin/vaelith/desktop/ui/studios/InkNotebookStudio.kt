@@ -115,7 +115,7 @@ fun InkNotebookStudio(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Draw, contentDescription = null, tint = c.primary)
                     Column {
-                        Text("استوديو الحبر وشريط المذاكرة (Jnotes Ink)", style = MaterialTheme.typography.titleLarge, color = c.foreground)
+                        Text("دفاتر الحبر والورق وشريط المذاكرة", style = MaterialTheme.typography.titleLarge, color = c.foreground)
                         Text("إحداثيات معيارية 0..1 متوافقة 100% مع أندرويد · 6 أدوات · 5 قوالب ورق · تصدير PDF", style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }

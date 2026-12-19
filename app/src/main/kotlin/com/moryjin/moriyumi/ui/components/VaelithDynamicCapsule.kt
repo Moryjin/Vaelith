@@ -70,11 +70,11 @@ fun VaelithDynamicCapsule(
     state: VaelithCapsuleState?,
     enabled: Boolean,
     reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
     onStopAction: () -> Unit = {},
     onOpenHub: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(state != null) { mutableStateOf(false) }
     val c = MoriyumiTheme.colors
 
     AnimatedVisibility(
@@ -148,7 +148,7 @@ fun VaelithDynamicCapsule(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
-                                    contentDescription = tr("إيقاف الصوت"),
+                                    contentDescription = if (current.isSoundscapeActive) tr("إيقاف الصوت") else tr("إيقاف جلسة التركيز"),
                                     tint = VaelithPrimitives.Platinum200,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -173,7 +173,7 @@ fun VaelithDynamicCapsule(
                                     },
                             ) {
                                 Text(
-                                    text = tr("فتح خلاط الأصوات"),
+                                    text = if (current.isSoundscapeActive) tr("فتح خلاط الأصوات") else tr("فتح جلسة التركيز"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.primary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

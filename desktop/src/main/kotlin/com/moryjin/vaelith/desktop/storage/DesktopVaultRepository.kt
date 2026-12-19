@@ -26,6 +26,7 @@ import com.moryjin.moriyumi.core.model.PenPreset
 import com.moryjin.moriyumi.core.model.ReminderRepeat
 import com.moryjin.moriyumi.core.model.SolarMoonDef
 import com.moryjin.moriyumi.core.model.TagItem
+import com.moryjin.moriyumi.core.model.WritingTextAlign
 import com.moryjin.moriyumi.core.model.countWords
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.hexToBytes
@@ -69,7 +70,12 @@ data class DesktopAppSettings(
     val ambientVolume: Float = 0.5f,
     val lastActiveStudio: String = "WRITING",
     val inspectorVisible: Boolean = true,
-)
+    val writingTextAlign: String = WritingTextAlign.START.name,
+    val windowsBackdropMode: String = "MICA",
+) {
+    val resolvedWritingTextAlign: WritingTextAlign
+        get() = WritingTextAlign.fromStored(writingTextAlign)
+}
 
 /**
  * Reactive desktop vault repository backed by encrypted [VaelithDesktopDatabase].
@@ -758,6 +764,10 @@ class DesktopVaultRepository(
         focusCustomReturnMessage = s.focusCustomReturnMessage.take(240),
         defaultFocusMinutes = s.defaultFocusMinutes.coerceIn(1, 180),
         ambientVolume = s.ambientVolume.coerceIn(0f, 1f),
+        writingTextAlign = WritingTextAlign.fromStored(s.writingTextAlign).name,
+        windowsBackdropMode = s.windowsBackdropMode.takeIf {
+            it in setOf("MICA", "MICA_ALT", "ACRYLIC", "SOLID")
+        } ?: "MICA",
     )
 
     private fun NoteSummaryRecord.toModel(): NoteSummary = NoteSummary(

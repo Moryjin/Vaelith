@@ -190,111 +190,119 @@ object MoriyumiPdfEngine {
         output: OutputStream,
     ) {
         val doc = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        val margin = 44
-        val textWidth = pageWidth - (margin * 2)
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 44
+            val textWidth = pageWidth - (margin * 2)
 
-        val h1Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#181A20")
-            textSize = 19f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val h2Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2E234E")
-            textSize = 15.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2B2E38")
-            textSize = 12.5f
-        }
-        val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#4D5263")
-            textSize = 12f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-        }
-        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#A882FF")
-        }
-        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A8091")
-            textSize = 9.5f
-        }
+            val h1Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#181A20")
+                textSize = 19f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val h2Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2E234E")
+                textSize = 15.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2B2E38")
+                textSize = 12.5f
+            }
+            val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#4D5263")
+                textSize = 12f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+            }
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#A882FF")
+            }
+            val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#7A8091")
+                textSize = 9.5f
+            }
 
-        val cleanTitle = deriveDisplayTitle(title, content)
-        val lines = content.replace("\r\n", "\n").split("\n")
+            val cleanTitle = deriveDisplayTitle(title, content)
+            val lines = content.replace("\r\n", "\n").split("\n")
 
-        var pageNum = 1
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-        var canvas = page.canvas
+            var pageNum = 1
+            var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+            var canvas = page.canvas
 
-        fun drawFooter() {
-            canvas.drawText("VÆLITH  ·  $pageNum", margin.toFloat(), (pageHeight - 24).toFloat(), footerPaint)
-        }
+            fun drawFooter() {
+                canvas.drawText("VÆLITH  ·  $pageNum", margin.toFloat(), (pageHeight - 24).toFloat(), footerPaint)
+            }
 
-        fun nextPage(): Float {
+            fun nextPage(): Float {
+                drawFooter()
+                doc.finishPage(page)
+                pageNum++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                canvas = page.canvas
+                return 46f
+            }
+
+            canvas.drawRect(margin.toFloat(), 32f, (pageWidth - margin).toFloat(), 36f, accentPaint)
+            val titleIsRtl = hasArabic(cleanTitle)
+            val titleLayout = StaticLayout.Builder.obtain(cleanTitle, 0, cleanTitle.length, h1Paint, textWidth)
+                .setTextDirection(
+                    if (titleIsRtl) android.text.TextDirectionHeuristics.RTL
+                    else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
+                )
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(4f, 1.15f)
+                .build()
+            canvas.save()
+            canvas.translate(margin.toFloat(), 48f)
+            titleLayout.draw(canvas)
+            canvas.restore()
+
+            var cursorY = 58f + titleLayout.height
+
+            for (raw in lines) {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) {
+                    cursorY += 10f
+                    if (cursorY > pageHeight - 64) cursorY = nextPage()
+                    continue
+                }
+                val (paint, displayText, extraTop) = when {
+                    trimmed.startsWith("# ") -> Triple(h1Paint, trimmed.drop(2), 8f)
+                    trimmed.startsWith("## ") -> Triple(h2Paint, trimmed.drop(3), 6f)
+                    trimmed.startsWith("### ") -> Triple(h2Paint, trimmed.drop(4), 4f)
+                    trimmed.startsWith("- [x] ") || trimmed.startsWith("- [X] ") -> Triple(bodyPaint, "☑ ${trimmed.drop(6)}", 2f)
+                    trimmed.startsWith("- [ ] ") -> Triple(bodyPaint, "☐ ${trimmed.drop(6)}", 2f)
+                    trimmed.startsWith("> ") -> Triple(quotePaint, trimmed.drop(2), 3f)
+                    else -> Triple(bodyPaint, trimmed.replace("**", ""), 0f)
+                }
+                val isRtl = hasArabic(displayText)
+                val layout = StaticLayout.Builder.obtain(displayText, 0, displayText.length, paint, textWidth)
+                    .setTextDirection(
+                        if (isRtl) android.text.TextDirectionHeuristics.RTL
+                        else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
+                    )
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(3f, 1.25f)
+                    .build()
+
+                if (cursorY + extraTop + layout.height > pageHeight - 60) {
+                    cursorY = nextPage()
+                }
+                cursorY += extraTop
+                if (trimmed.startsWith("> ")) {
+                    val barX = if (isRtl) (pageWidth - margin + 4).toFloat() else (margin - 7).toFloat()
+                    canvas.drawRect(barX, cursorY, barX + 3f, cursorY + layout.height, accentPaint)
+                }
+                canvas.save()
+                canvas.translate(margin.toFloat(), cursorY)
+                layout.draw(canvas)
+                canvas.restore()
+                cursorY += layout.height + 5f
+            }
+
             drawFooter()
             doc.finishPage(page)
-            pageNum++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-            canvas = page.canvas
-            return 46f
-        }
-
-        canvas.drawRect(margin.toFloat(), 32f, (pageWidth - margin).toFloat(), 36f, accentPaint)
-        val titleAlignment = if (hasArabic(cleanTitle)) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
-        val titleLayout = StaticLayout.Builder.obtain(cleanTitle, 0, cleanTitle.length, h1Paint, textWidth)
-            .setAlignment(titleAlignment)
-            .setLineSpacing(4f, 1.15f)
-            .build()
-        canvas.save()
-        canvas.translate(margin.toFloat(), 48f)
-        titleLayout.draw(canvas)
-        canvas.restore()
-
-        var cursorY = 58f + titleLayout.height
-
-        for (raw in lines) {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) {
-                cursorY += 10f
-                if (cursorY > pageHeight - 64) cursorY = nextPage()
-                continue
-            }
-            val (paint, displayText, extraTop) = when {
-                trimmed.startsWith("# ") -> Triple(h1Paint, trimmed.drop(2), 8f)
-                trimmed.startsWith("## ") -> Triple(h2Paint, trimmed.drop(3), 6f)
-                trimmed.startsWith("### ") -> Triple(h2Paint, trimmed.drop(4), 4f)
-                trimmed.startsWith("- [x] ") || trimmed.startsWith("- [X] ") -> Triple(bodyPaint, "☑ ${trimmed.drop(6)}", 2f)
-                trimmed.startsWith("- [ ] ") -> Triple(bodyPaint, "☐ ${trimmed.drop(6)}", 2f)
-                trimmed.startsWith("> ") -> Triple(quotePaint, trimmed.drop(2), 3f)
-                else -> Triple(bodyPaint, trimmed.replace("**", ""), 0f)
-            }
-            val align = if (hasArabic(displayText)) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
-            val layout = StaticLayout.Builder.obtain(displayText, 0, displayText.length, paint, textWidth)
-                .setAlignment(align)
-                .setLineSpacing(3f, 1.25f)
-                .build()
-
-            if (cursorY + extraTop + layout.height > pageHeight - 60) {
-                cursorY = nextPage()
-            }
-            cursorY += extraTop
-            if (trimmed.startsWith("> ")) {
-                val barX = if (align == Layout.Alignment.ALIGN_OPPOSITE) (pageWidth - margin + 4).toFloat() else (margin - 7).toFloat()
-                canvas.drawRect(barX, cursorY, barX + 3f, cursorY + layout.height, accentPaint)
-            }
-            canvas.save()
-            canvas.translate(margin.toFloat(), cursorY)
-            layout.draw(canvas)
-            canvas.restore()
-            cursorY += layout.height + 5f
-        }
-
-        drawFooter()
-        doc.finishPage(page)
-        try {
             doc.writeTo(output)
         } finally {
             doc.close()

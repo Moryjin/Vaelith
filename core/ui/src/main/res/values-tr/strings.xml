@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">Orta</string>
     <string name="vx_1822" formatted="false">Sol</string>
     <string name="vx_1823" formatted="false">İki Yana Yasla</string>
+    <string name="vx_1824" formatted="false">15 dk</string>
+    <string name="vx_1825" formatted="false">30 dk</string>
+    <string name="vx_1826" formatted="false">60 dk</string>
+    <string name="vx_1827">Son Drive yedeği: %1$s</string>
+    <string name="vx_1828" formatted="false">Çalışma Alanı</string>
+    <string name="vx_1829" formatted="false">Gizli notlarınızı biyometrik kilit ve otomatik kilitleme ile korumak için 6-12 haneli bir PIN oluşturun.</string>
+    <string name="vx_1830" formatted="false">Odak oturumunu durdur</string>
+    <string name="vx_1831" formatted="false">Uygulama içinde internet izni olmadan şifreli yedeğinizi Google Drive\'a yükleyin veya geri yükleyin.</string>
+    <string name="vx_1832" formatted="false">Güncellemeler ve VÆLITH Hakkında</string>
+    <string name="vx_1833" formatted="false">Hareket, Ses ve Odak</string>
+    <string name="vx_1834" formatted="false">Yeni PIN en az 6 rakamdan oluşmalıdır.</string>
+    <string name="vx_1835" formatted="false">Yazma, Kâğıt ve PDF</string>
+    <string name="vx_1836" formatted="false">Yedekleme ve İçe Aktarma</string>
+    <string name="vx_1837" formatted="false">ZIP Dışa Aktar</string>
+    <string name="vx_1838" formatted="false">PDF dosyasından metin çıkarılamadı</string>
+    <string name="vx_1839">Drive yedeği hazırlanamadı: %1$s</string>
+    <string name="vx_1840" formatted="false">Görsel yüklenemedi veya taşınmış olabilir</string>
+    <string name="vx_1841" formatted="false">Paylaşım penceresi açılamadı</string>
+    <string name="vx_1842" formatted="false">Google Drive açıldı — şifreli yedeğinizi yüklemek için Kaydet\'e dokunun.</string>
+    <string name="vx_1843" formatted="false">Paylaşım penceresi açıldı — yedeğinizi kaydetmek için Google Drive veya başka bir bulut seçin.</string>
+    <string name="vx_1844" formatted="false">Kilit, yazı tipi, tema, ses veya yedekleme gibi başka bir kelime deneyin.</string>
+    <string name="vx_1845" formatted="false">Odak Oturumu</string>
+    <string name="vx_1846" formatted="false">Yedeği Kaydet</string>
+    <string name="vx_1847" formatted="false">hakkında geliştirici katkıda bulunanlar güncelleme sürüm vaelith about</string>
+    <string name="vx_1848" formatted="false">Şifreli yerel yedek dışa aktarın, .vaelith dosyası içe aktarın veya Google Drive ya da Obsidian ile eşitleyin.</string>
+    <string name="vx_1849" formatted="false">Odak oturumunu aç</string>
+    <string name="vx_1850" formatted="false">kilit pin biyometrik parmak izi güvenlik gizlilik kurtarma lock</string>
+    <string name="vx_1851" formatted="false">yazma yazı tipi kâğıt satır pdf ses hareket titreşim zamanlayıcı</string>
+    <string name="vx_1852" formatted="false">Yedek veya dosya şifreleme parolası (isteğe bağlı)</string>
+    <string name="vx_1853" formatted="false">Eşleşen ayar bulunamadı</string>
+    <string name="vx_1854" formatted="false">%100 Yerel</string>
+    <string name="vx_1855" formatted="false">Klasör Eşitleme</string>
+    <string name="vx_1856" formatted="false">Sürekli</string>
+    <string name="vx_1857" formatted="false">Aramayı temizle</string>
+    <string name="vx_1858" formatted="false">tema görünüm renkler koyu açık cam word fildişi theme</string>
+    <string name="vx_1859" formatted="false">Etkin</string>
+    <string name="vx_1860">Açık · %1$s dk</string>
+    <string name="vx_1861" formatted="false">Açık · Anında</string>
+    <string name="vx_1862" formatted="false">yedekleme geri yükle dışa aktar içe aktar eşitleme çöp klasörler drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">Kasa Kimliği ve Dil</string>
+    <string name="vx_1864" formatted="false">arayüz dil kasa ad sade yazar öğrenci tam profil language</string>
+    <string name="vx_1865">%1$s sonra durur</string>
+    <string name="vx_1866" formatted="false">❄️ Gece Yazımı</string>
+    <string name="vx_1867" formatted="false">🔥 Şömine ve Yağmur</string>
+    <string name="vx_1868" formatted="false">🚆 Gece Treni</string>
+    <string name="vx_1869">%1$s ağaç · çoklu stil ve serbest yerleşim</string>
+    <string name="vx_1870">Bugün %1$s · %2$s kart</string>
+    <string name="vx_1871" formatted="false">Hazır Ortamlar</string>
+    <string name="vx_1872">En uzun seri: %1$s gün</string>
+    <string name="vx_1873">Çıkartma Albümü (%1$s)</string>
+    <string name="vx_1874">Günlük hedef tamamlandı (%1$s kelime)! Seri: %2$s gün (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Tercih ettiğiniz kâğıt şablonuyla yeni defter oluşturun</string>
+    <string name="vx_1876" formatted="false">Süreklilik Başarımları</string>
+    <string name="vx_1877" formatted="false">Kelime Başarımları</string>
+    <string name="vx_1878" formatted="false">Serinizi korumak için günlük kelime hedefinizi seçin ve uygulamadan çıkarsanız odak zamanlayıcısının göstereceği kişisel mesajınızı yazın:</string>
+    <string name="vx_1879" formatted="false">El yazısı, çalışma bandı ve lazer işaretçiyle başlamak için yukarıdan bir kâğıt şablonu seçin.</string>
+    <string name="vx_1880" formatted="false">Belge İçe Aktar</string>
+    <string name="vx_1881" formatted="false">Günlük kelime hedefinizi, otomatik artışı ve serinizi ayarlayın; dönüş mesajınızı düzenleyin veya tanıtım turunu yeniden başlatın.</string>
+    <string name="vx_1882" formatted="false">Herhangi bir notun içine şu biçimde bir satır yazın:</string>
+    <string name="vx_1883" formatted="false">Sesler</string>
+    <string name="vx_1884" formatted="false">Başarımlar ve Etkinlik</string>
+    <string name="vx_1885" formatted="false">Soru :: Cevap</string>
+    <string name="vx_1886">Seri %1$s</string>
+    <string name="vx_1887">Seri: %1$s gün</string>
+    <string name="vx_1888" formatted="false">Günlük ve anılarınız</string>
+    <string name="vx_1889" formatted="false">Günlük Hedef</string>
+    <string name="vx_1890" formatted="false">Günlük Kelime Hedefi ve Seri</string>
+    <string name="vx_1891" formatted="false">Bilgi Kartları</string>
+    <string name="vx_1892" formatted="false">Kitap ve Roman Derleyici</string>
+    <string name="vx_1893" formatted="false">Günlük serinizi koruyun ve ara vermeyin!</string>
+    <string name="vx_1894" formatted="false">2 dakika</string>
+    <string name="vx_1895" formatted="false">Henüz mürekkep defteri yok</string>
+    <string name="vx_1896" formatted="false">Odak zamanlayıcınız sizi çağırıyor — günlük yazı serinizi koruyun!</string>
+    <string name="vx_1897" formatted="false">Örnek: Şimdi yazmaya dön ve seriyi koru!</string>
+    <string name="vx_1898" formatted="false">Örnek: Filistin\'in başkenti :: Kudüs\nVÆLITH bunu otomatik olarak aralıklı tekrar kartlarına dönüştürür.</string>
+    <string name="vx_1899" formatted="false">Yazma Etkinliği (12 Hafta)</string>
+    <string name="vx_1900" formatted="false">gün</string>
+    <string name="vx_1901" formatted="false">Kareli</string>
+    <string name="vx_1902" formatted="false">Noktalı</string>
+    <string name="vx_1903" formatted="false">Yedekleme · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 dakikalık yazı bir saatlik gezinmeden iyidir!</string>
+    <string name="vx_1905" formatted="false">Şimdi sayfana geri dön!</string>
+    <string name="vx_1906" formatted="false">Seri: 1 gün</string>
+    <string name="vx_1907" formatted="false">Günlük serinizi koruyun!</string>
+    <string name="vx_1908" formatted="false">Kelime ve Harf</string>
+    <string name="vx_1909" formatted="false">Örnek: Filistin\'in başkenti :: Kudüs\nVÆLITH bunu otomatik olarak aralıklı tekrar kartlarına dönüştürür.</string>
 </resources>

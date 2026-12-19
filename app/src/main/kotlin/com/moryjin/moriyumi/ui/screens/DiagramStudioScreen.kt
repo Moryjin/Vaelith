@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,9 @@ import com.moryjin.moriyumi.core.model.DiagramNodeShape
 import com.moryjin.moriyumi.core.ui.components.AtelierCard
 import com.moryjin.moriyumi.core.ui.components.AtelierTopBar
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -154,16 +157,23 @@ fun DiagramStudioScreen(
             },
             actions = {
                 if (cur != null) {
+                    val exportScope = rememberCoroutineScope()
                     IconButton(onClick = {
-                        MoriyumiNoteTools.exportDiagramToPngFile(context, cur)
-                            .onSuccess { file ->
-                                MoriyumiNoteTools.shareCacheFile(context, file, "image/png", tr("تصدير ومشاركة الخطاطة كصورة PNG"))
+                        val snapshot = cur
+                        exportScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                MoriyumiNoteTools.exportDiagramToPngFile(context, snapshot)
                             }
-                            .onFailure { Toast.makeText(context, tr("تعذر تصدير الصورة"), Toast.LENGTH_SHORT).show() }
+                            res.onSuccess { file ->
+                                MoriyumiNoteTools.shareCacheFile(context, file, "image/png", tr("تصدير ومشاركة الخطاطة كصورة PNG"))
+                            }.onFailure {
+                                Toast.makeText(context, tr("تعذر تصدير الصورة"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }) {
                         Icon(Icons.Rounded.Share, contentDescription = tr("تصدير PNG"), tint = c.primary)
                     }
-                } else {
+                } else if (diagrams.isNotEmpty()) {
                     Button(
                         onClick = { showNewDiagramDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -181,13 +191,13 @@ fun DiagramStudioScreen(
         if (cur == null) {
             if (diagrams.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp), contentAlignment = Alignment.Center) {
-                    AtelierCard(contentPadding = PaddingValues(24.dp), borderColor = c.secondary.copy(alpha = 0.45f)) {
+                    AtelierCard(contentPadding = PaddingValues(24.dp), borderColor = c.primary.copy(alpha = 0.45f)) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = c.secondary, modifier = Modifier.size(44.dp))
+                            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = c.primary, modifier = Modifier.size(44.dp))
                             Text(tr("صانع الخطاطات والمخططات الانسيابية"), style = MaterialTheme.typography.headlineSmall, color = c.foreground, textAlign = TextAlign.Center)
                             Text(
                                 tr("أضف عُقداً بأشكال متعددة (فكرة، قرار، بداية/نهاية، ملاحظة)، اسحبها بحرية على اللوحة، اربطها بأسهم مُعنونة، وصدّرها كصورة PNG عالية الدقة."),
@@ -330,6 +340,7 @@ fun DiagramStudioScreen(
             }
 
             // Interactive 60fps Pan/Zoom/Drag Flowchart Canvas
+            val latestDoc by rememberUpdatedState(cur)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -345,7 +356,7 @@ fun DiagramStudioScreen(
                             detectTapGestures { tap ->
                                 val cx = size.width / 2f + panX
                                 val cy = size.height / 2f + panY
-                                val hit = cur.nodes.lastOrNull { n ->
+                                val hit = latestDoc.nodes.lastOrNull { n ->
                                     val nx = cx + n.x * zoom
                                     val ny = cy + n.y * zoom
                                     abs(tap.x - nx) <= 84f * zoom && abs(tap.y - ny) <= 34f * zoom
@@ -371,7 +382,7 @@ fun DiagramStudioScreen(
                                 onDragStart = { start ->
                                     val cx = size.width / 2f + panX
                                     val cy = size.height / 2f + panY
-                                    val hit = cur.nodes.lastOrNull { n ->
+                                    val hit = latestDoc.nodes.lastOrNull { n ->
                                         val nx = cx + n.x * zoom
                                         val ny = cy + n.y * zoom
                                         abs(start.x - nx) <= 88f * zoom && abs(start.y - ny) <= 38f * zoom

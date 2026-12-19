@@ -71,12 +71,10 @@ class VoiceNoteRecorderPlayer(context: Context) {
     }
 
     private fun applySpeedToPlayer(mp: MediaPlayer, speed: Float) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
-                val params = runCatching { mp.playbackParams }.getOrElse { PlaybackParams() }
-                params.speed = speed
-                mp.playbackParams = params
-            }
+        runCatching {
+            val params = runCatching { mp.playbackParams }.getOrElse { PlaybackParams() }
+            params.speed = speed
+            mp.playbackParams = params
         }
     }
 

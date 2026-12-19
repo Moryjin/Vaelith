@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -122,8 +123,8 @@ import kotlin.math.abs
 
 class MainActivity : FragmentActivity() {
     private lateinit var vm: MoriyumiViewModel
-    private var openNewNoteTrigger by mutableStateOf(0)
-    private var openNewChecklistTrigger by mutableStateOf(0)
+    private var openNewNoteTrigger by mutableIntStateOf(0)
+    private var openNewChecklistTrigger by mutableIntStateOf(0)
     private var deepLinkTabTrigger by mutableStateOf<Pair<Int, String>?>(null)
     private var directNoteOpenTrigger by mutableStateOf<Pair<Int, String>?>(null)
     private var pendingSharedTextTrigger by mutableStateOf<Pair<Int, Pair<String, String?>>?>(null)
@@ -429,8 +430,10 @@ private fun MoriyumiShell(
     val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsState()
     val activeAmbientLayers by vm.ambientSounds.activeMixLayers.collectAsState()
     val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
+    val focusSession by vm.focusSession.collectAsState()
+    val selectedFolderFilter by vm.selectedFolderFilter.collectAsState()
     val capsuleTopReserve by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (settings.interactiveNotchEnabled && activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) 48.dp else 0.dp,
+        targetValue = if (settings.interactiveNotchEnabled && (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF || focusSession.isActive)) 48.dp else 0.dp,
         animationSpec = tween(if (settings.reduceMotion) 80 else 220),
         label = "capsuleTopReserve",
     )
@@ -921,7 +924,7 @@ private fun MoriyumiShell(
     if (showBookCompilerDialog) {
         BookCompilerDialog(
             vm = vm,
-            initialFolderId = vm.selectedFolderFilter.value,
+            initialFolderId = selectedFolderFilter,
             onDismiss = { showBookCompilerDialog = false },
         )
     }
@@ -938,18 +941,35 @@ private fun MoriyumiShell(
         )
     }
 
-    val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec) {
+    val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec, focusSession) {
         if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
             val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
             val timerSuffix = sleepRemSec?.let { sec ->
                 val m = sec / 60
                 val s = sec % 60
                 String.format(java.util.Locale.US, "%02d:%02d", m, s)
-            } ?: tr("شغّال")
+            } ?: if (focusSession.isActive) {
+                val m = focusSession.elapsedSeconds / 60
+                val s = focusSession.elapsedSeconds % 60
+                String.format(java.util.Locale.US, "%02d:%02d", m, s)
+            } else {
+                tr("شغّال")
+            }
             com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
                 title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
                 subtitle = timerSuffix,
                 isSoundscapeActive = true,
+                isTimerActive = focusSession.isActive,
+                canStop = true,
+            )
+        } else if (focusSession.isActive) {
+            val m = focusSession.elapsedSeconds / 60
+            val s = focusSession.elapsedSeconds % 60
+            com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                title = tr("جلسة تركيز"),
+                subtitle = String.format(java.util.Locale.US, "%02d:%02d", m, s),
+                isSoundscapeActive = false,
+                isTimerActive = true,
                 canStop = true,
             )
         } else {
@@ -960,8 +980,20 @@ private fun MoriyumiShell(
         state = capsuleState,
         enabled = settings.interactiveNotchEnabled,
         reduceMotion = settings.reduceMotion,
-        onStopAction = { vm.ambientSounds.stop() },
-        onOpenHub = { showSoundscapeHubSheet = true },
+        onStopAction = {
+            if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                vm.ambientSounds.stop()
+            } else if (focusSession.isActive) {
+                vm.stopFocusWritingSession()
+            }
+        },
+        onOpenHub = {
+            if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                showSoundscapeHubSheet = true
+            } else {
+                showFocusGoalSheet = true
+            }
+        },
     )
 
     if (showSoundscapeHubSheet) {

@@ -245,7 +245,11 @@ fun TrashScreen(
             } else {
                 items(trashed, key = { it.id }) { note ->
                     AtelierCard {
-                        Text(note.title.ifBlank { tr("ملاحظة بدون عنوان") }, style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                        Text(
+                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else note.title.ifBlank { tr("ملاحظة بدون عنوان") },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.foreground,
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { vm.restoreFromTrash(note) }, border = BorderStroke(1.dp, c.primary), modifier = Modifier.weight(1f)) {

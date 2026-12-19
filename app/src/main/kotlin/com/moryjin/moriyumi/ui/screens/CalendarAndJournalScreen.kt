@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -70,10 +71,20 @@ import java.util.Date
 import java.util.Locale
 
 private val ARABIC_MONTHS = listOf(
-    tr("يناير"), tr("فبراير"), tr("مارس"), tr("أبريل"), tr("مايو"), tr("يونيو"),
-    tr("يوليو"), tr("أغسطس"), tr("سبتمبر"), tr("أكتوبر"), tr("نوفمبر"), tr("ديسمبر"),
+    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
 )
-private val ARABIC_WEEKDAYS = listOf(tr("س"), tr("ح"), tr("ن"), tr("ث"), tr("ر"), tr("خ"), tr("ج"))
+private val ARABIC_WEEKDAYS = listOf("س", "ح", "ن", "ث", "ر", "خ", "ج")
+
+private fun formatFriendlyCalendarDate(dateKey: String): String {
+    val parts = dateKey.split('-')
+    if (parts.size != 3) return dateKey
+    val year = parts[0].toIntOrNull() ?: return dateKey
+    val month = parts[1].toIntOrNull() ?: return dateKey
+    val day = parts[2].toIntOrNull() ?: return dateKey
+    if (month !in 1..12) return dateKey
+    return "$day ${tr(ARABIC_MONTHS[month - 1])} $year"
+}
 
 /**
  * Moriyumi v7.0 «رين» (Ren) — ColorNote Calendar + GitHub-Style Activity Heatmap + On This Day Memories.
@@ -138,7 +149,7 @@ fun CalendarAndJournalScreen(
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             AtelierTopBar(
                 title = tr("تقويم الملاحظات والذكريات"),
-                subtitle = "${ARABIC_MONTHS[displayMonth]} $displayYear",
+                subtitle = tr("المفكرة اليومية وذكرياتك"),
                 onBack = onBack,
             )
 
@@ -170,7 +181,7 @@ fun CalendarAndJournalScreen(
                                     Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = tr("الشهر السابق"), tint = c.primary)
                                 }
                                 Text(
-                                    text = "${ARABIC_MONTHS[displayMonth]} $displayYear",
+                                    text = "${tr(ARABIC_MONTHS[displayMonth])} $displayYear",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -188,7 +199,7 @@ fun CalendarAndJournalScreen(
                             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 ARABIC_WEEKDAYS.forEach { day ->
                                     Text(
-                                        text = day,
+                                        text = tr(day),
                                         modifier = Modifier.weight(1f),
                                         textAlign = TextAlign.Center,
                                         style = MaterialTheme.typography.labelSmall,
@@ -256,19 +267,22 @@ fun CalendarAndJournalScreen(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = trf("ملاحظات يوم %1\$s", selectedDateKey),
+                                text = formatFriendlyCalendarDate(selectedDateKey),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = c.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = trf("%1\$s ملاحظة مسجلة", selectedDayNotes.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.muted,
+                                maxLines = 1,
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -280,12 +294,12 @@ fun CalendarAndJournalScreen(
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(tr("ملاحظة"), fontSize = 12.sp)
+                                Text(tr("ملاحظة"), fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = {
@@ -300,7 +314,7 @@ fun CalendarAndJournalScreen(
                             ) {
                                 Icon(Icons.Rounded.CheckBox, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(tr("مهام"), fontSize = 12.sp)
+                                Text(tr("مهام"), fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -342,22 +356,34 @@ fun CalendarAndJournalScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = tr("نشاط الكتابة (12 أسبوعاً)"),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = c.foreground,
+                                    )
+                                }
                                 Text(
-                                    text = tr("🔥 خريطة حرارة الكتابة (12 أسبوعاً)"),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = c.foreground,
-                                )
-                                Text(
-                                    text = trf("ستريك %1\$s يوم", gam.currentStreak),
+                                    text = if (gam.currentStreak == 1) tr("السلسلة: يوم واحد") else trf("السلسلة: %1\$s يوم", gam.currentStreak),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.primary,
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             val weeks = heatmapCells.chunked(7)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                items(weeks) { weekCol ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                weeks.forEach { weekCol ->
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         weekCol.forEach { cell ->
                                             val cellColor = when (cell.level) {
                                                 0 -> c.border.copy(alpha = 0.35f)
@@ -368,7 +394,8 @@ fun CalendarAndJournalScreen(
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(16.dp)
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f)
                                                     .clip(RoundedCornerShape(4.dp))
                                                     .background(cellColor)
                                                     .clickable { selectedDateKey = cell.dateKey },

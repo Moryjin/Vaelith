@@ -119,9 +119,9 @@ fun IdeaForestScreen(
     val settings by vm.settings.collectAsState()
     val gam by vm.gamification.collectAsState()
     val trees = remember(notes, gam.completedTreeIds) {
-        IdeaTreeGrowthEngine.evaluateAllTrees(notes, gam.completedTreeIds.toSet())
+        IdeaTreeGrowthEngine.evaluateAllTrees(notes.filterNot { it.isSecretLocked }, gam.completedTreeIds.toSet())
     }
-    var selectedTreeId by remember(trees.size) { mutableStateOf(trees.firstOrNull()?.treeId) }
+    var selectedTreeId by remember { mutableStateOf<String?>(null) }
     val activeTree = trees.firstOrNull { it.treeId == selectedTreeId } ?: trees.firstOrNull()
 
     var selectedNodeId by remember(activeTree?.treeId) { mutableStateOf(activeTree?.rootNoteId) }
@@ -152,7 +152,7 @@ fun IdeaForestScreen(
         Toast.makeText(context, tr("تم تثبيت الصورة على العقدة بنجاح"), Toast.LENGTH_SHORT).show()
     }
 
-    val freeNotesForTree = remember(notes) { notes.filter { it.treeId.isNullOrBlank() } }
+    val freeNotesForTree = remember(notes) { notes.filter { !it.isSecretLocked && it.treeId.isNullOrBlank() } }
 
     Box(modifier = Modifier.fillMaxSize().background(c.background)) {
         MoriGlassBackdrop()
@@ -160,7 +160,7 @@ fun IdeaForestScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             AtelierTopBar(
                 title = tr("غابة الأفكار"),
-                subtitle = trf("%1\$s شجرة · أشكال متعددة، صور، وتحديد موضع حر", trees.size),
+                subtitle = trf("%1\$s شجرة · أنماط متعددة وموضع حر", trees.size),
                 onBack = onBack,
                 leading = if (onBack == null && onOpenDrawer != null) {
                     {
@@ -181,19 +181,23 @@ fun IdeaForestScreen(
                     null
                 },
                 actions = {
-                    Button(
-                        onClick = {
-                            seedTitleInput = ""
-                            seedStyleInput = IdeaTreeVisualStyle.SKILL_TREE_RPG
-                            showPlantDialog = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(tr("شجرة جديدة"), style = MaterialTheme.typography.labelLarge)
+                    if (trees.isNotEmpty()) {
+                        MoriGlassSurface(
+                            shape = CircleShape,
+                            containerColor = c.primary,
+                            accentColor = c.primary,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.size(38.dp),
+                            onClick = {
+                                seedTitleInput = ""
+                                seedStyleInput = IdeaTreeVisualStyle.SKILL_TREE_RPG
+                                showPlantDialog = true
+                            },
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Add, contentDescription = tr("شجرة جديدة"), tint = c.onPrimary, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
                 },
             )
@@ -622,7 +626,7 @@ fun IdeaForestScreen(
                                     },
                                 ) {
                                     Text(
-                                        text = deriveDisplayTitle(freeNote.title, freeNote.content).take(16),
+                                        text = if (freeNote.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(freeNote.title, freeNote.content).take(16),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = c.primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -660,7 +664,10 @@ fun IdeaForestScreen(
         AlertDialog(
             onDismissRequest = { branchParentNote = null },
             containerColor = c.surface,
-            title = { Text(trf("تثبيت ملاحظة على «%1\$s»", deriveDisplayTitle(parentForBranch.title, parentForBranch.content).take(18)), color = c.foreground) },
+            title = {
+                val pTitle = if (parentForBranch.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(parentForBranch.title, parentForBranch.content).take(18)
+                Text(trf("تثبيت ملاحظة على «%1\$s»", pTitle), color = c.foreground)
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -704,7 +711,7 @@ fun IdeaForestScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        val attachable = notes.filter { it.id != parentForBranch.id && it.id != activeTree.rootNoteId && it.treeId != activeTree.treeId }
+                        val attachable = notes.filter { !it.isSecretLocked && it.id != parentForBranch.id && it.id != activeTree.rootNoteId && it.treeId != activeTree.treeId }
                         if (attachable.isEmpty()) {
                             Text(tr("لا توجد ملاحظات حرة خارج هذه الشجرة حالياً."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                         } else {
@@ -723,7 +730,13 @@ fun IdeaForestScreen(
                                     ) {
                                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.Link, contentDescription = null, tint = c.primary, modifier = Modifier.size(16.dp))
-                                            Text(deriveDisplayTitle(candidate.title, candidate.content), style = MaterialTheme.typography.bodySmall, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                text = if (candidate.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(candidate.title, candidate.content),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = c.foreground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
                                     }
                                 }

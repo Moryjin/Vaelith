@@ -36,11 +36,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
@@ -277,7 +277,7 @@ private suspend fun decodeDownsampledBitmap(context: Context, uriString: String,
                 return@runCatching null
             }
             var sample = 1
-            while ((bounds.outWidth / sample) > maxDimPx * 2 || (bounds.outHeight / sample) > maxDimPx * 2) {
+            while ((bounds.outWidth / sample) > maxDimPx || (bounds.outHeight / sample) > maxDimPx) {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
@@ -357,12 +357,15 @@ internal fun ImageLightboxDialog(
 ) {
     val context = LocalContext.current
     var bitmap by remember(image.uri) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(image.uri) { mutableStateOf(true) }
     var scale by remember(image.uri) { mutableFloatStateOf(1f) }
     var offsetX by remember(image.uri) { mutableFloatStateOf(0f) }
     var offsetY by remember(image.uri) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(image.uri) {
+        isLoading = true
         bitmap = decodeDownsampledBitmap(context, image.uri, maxDimPx = 1600)
+        isLoading = false
     }
 
     Dialog(
@@ -404,9 +407,16 @@ internal fun ImageLightboxDialog(
                             translationY = offsetY
                         },
                 )
-            } else {
+            } else if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color.White)
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(42.dp))
+                        Text(tr("تعذر تحميل الصورة أو تم نقلها"), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                    }
                 }
             }
 
@@ -480,7 +490,7 @@ internal fun SnapshotVisualDiffDialog(
         containerColor = c.surface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.CompareArrows, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
                 Text(tr("مقارنة النسخ بالفارق"), style = MaterialTheme.typography.titleMedium, color = c.foreground)
             }
         },
@@ -562,13 +572,26 @@ fun BookCompilerDialog(
     val orderedChapters = remember { mutableStateListOf<NoteItem>() }
     val excludedIds = remember { mutableStateListOf<String>() }
 
+    var lastSyncedFolderKey by remember { mutableStateOf<String?>("__init__") }
     LaunchedEffect(selectedFolderId, allNotes) {
         val eligible = allNotes
             .filter { !it.isTrashed && !it.isSecretLocked && (selectedFolderId == null || it.folderId == selectedFolderId) }
             .sortedBy { it.createdAtMs }
-        orderedChapters.clear()
-        orderedChapters.addAll(eligible)
-        excludedIds.clear()
+        val folderKey = selectedFolderId ?: "__all__"
+        if (lastSyncedFolderKey != folderKey) {
+            lastSyncedFolderKey = folderKey
+            orderedChapters.clear()
+            orderedChapters.addAll(eligible)
+            excludedIds.clear()
+        } else {
+            val eligibleById = eligible.associateBy { it.id }
+            val preserved = orderedChapters.mapNotNull { eligibleById[it.id] }
+            val preservedIds = preserved.map { it.id }.toSet()
+            val added = eligible.filterNot { it.id in preservedIds }
+            orderedChapters.clear()
+            orderedChapters.addAll(preserved + added)
+            excludedIds.removeAll { it !in eligibleById }
+        }
         if (bookTitle.isBlank()) {
             bookTitle = folders.firstOrNull { it.id == selectedFolderId }?.name ?: tr("مخطوطة فاليث")
         }

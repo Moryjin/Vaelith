@@ -52,9 +52,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -384,25 +384,6 @@ fun NotesStudioScreen(
                         }
                     }
                 }
-                // Compact 1-tap View Mode cycle (LIST -> GRID -> KANBAN); hidden in calm Simple Mode
-                if (!settings.simpleModeEnabled) {
-                    val (nextMode, currentViewIcon, currentViewDesc) = when (settings.homeViewMode) {
-                        "GRID" -> Triple("KANBAN", Icons.Rounded.GridView, tr("تبديل العرض (الشبكة)"))
-                        "KANBAN" -> Triple("LIST", Icons.Rounded.ViewWeek, tr("تبديل العرض (كانبان)"))
-                        else -> Triple("GRID", Icons.AutoMirrored.Rounded.ViewList, tr("تبديل العرض (القائمة)"))
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(11.dp),
-                        color = c.surface,
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.size(36.dp),
-                        onClick = { vm.setHomeViewMode(nextMode) },
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(currentViewIcon, contentDescription = currentViewDesc, tint = c.foreground, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
                 // Dedicated Standalone Soundscape Hub button (W1.6 — independent from note properties)
                 Surface(
                     shape = RoundedCornerShape(11.dp),
@@ -601,7 +582,7 @@ fun NotesStudioScreen(
                                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { filter = f },
                                 ) {
                                     Text(
-                                        text = f.label,
+                                        text = tr(f.label),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         color = if (active) c.primary else c.muted,
@@ -823,12 +804,12 @@ fun NotesStudioScreen(
                     }
                 }
             } else if (activeMode == "GRID") {
-                // 2-Column ColorNote Sticky Mori Glass Grid!
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                // 2-Column Masonry Sticky Mori Glass Grid (zero empty vertical row voids!)
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
+                    verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     gridItems(filtered, key = { "grid-${it.id}" }) { note ->
@@ -854,7 +835,10 @@ fun NotesStudioScreen(
                             ) {
                                 Text(
                                     text = if (note.isSecretLocked) tr("ملاحظة سرّية") else "${note.moodEmoji?.plus(" ") ?: ""}${deriveDisplayTitle(note.title, note.excerpt)}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                    ),
                                     color = c.foreground,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -872,8 +856,10 @@ fun NotesStudioScreen(
                                     note.noteKind == NoteKind.CHECKLIST -> trf("قائمة مهام (%1\$s/%2\$s)", note.cachedChecklistDone, note.cachedChecklistTotal)
                                     else -> cleanSummaryExcerpt(note.excerpt, 120).ifBlank { tr("اضغط للكتابة...") }
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                ),
+                                color = if (tintColor != null) c.foreground.copy(alpha = 0.84f) else c.muted,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -896,7 +882,7 @@ fun NotesStudioScreen(
                 var transitioningNoteId by remember { mutableStateOf<String?>(null) }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(
@@ -974,7 +960,9 @@ fun NotesStudioScreen(
                                             }
                                             Text(
                                                 text = if (note.isSecretLocked) tr("ملاحظة سرّية") else "${note.moodEmoji?.plus(" ") ?: ""}${deriveDisplayTitle(note.title, note.excerpt)}",
-                                                style = MaterialTheme.typography.titleMedium,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                                ),
                                                 color = c.foreground,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -1012,8 +1000,10 @@ fun NotesStudioScreen(
                                         Spacer(modifier = Modifier.height(5.dp))
                                         Text(
                                             text = excerptSample,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = c.muted,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                            ),
+                                            color = if (tintColor != null) c.foreground.copy(alpha = 0.84f) else c.muted,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1210,7 +1200,7 @@ fun NotesStudioScreen(
                 containerColor = c.surface,
                 title = { Text(tr("تأكيد حذف الملاحظة"), color = c.foreground) },
                 text = {
-                    val targetTitle = if (toDelete.isSecretLocked) tr("ملاحظة سرّية") else tr(deriveDisplayTitle(toDelete.title, toDelete.excerpt))
+                    val targetTitle = if (toDelete.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(toDelete.title, toDelete.excerpt)
                     Text(
                         text = trf("هل تريد نقل «%1\$s» إلى سلة المحذوفات؟ يمكنك استعادتها لاحقاً من السلة.", targetTitle),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1289,7 +1279,10 @@ fun NotesStudioScreen(
                 containerColor = c.surface,
                 title = { Text(tr("نقل الملاحظة إلى مجلد"), color = c.foreground) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (toMove.folderId == null) c.surfaceTint else c.background.copy(alpha = 0.5f),

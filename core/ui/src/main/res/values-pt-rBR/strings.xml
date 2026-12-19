@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">Centro</string>
     <string name="vx_1822" formatted="false">Esquerda</string>
     <string name="vx_1823" formatted="false">Justificar</string>
+    <string name="vx_1824" formatted="false">15 min</string>
+    <string name="vx_1825" formatted="false">30 min</string>
+    <string name="vx_1826" formatted="false">60 min</string>
+    <string name="vx_1827">Último backup no Drive: %1$s</string>
+    <string name="vx_1828" formatted="false">Estilo do espaço</string>
+    <string name="vx_1829" formatted="false">Crie um PIN (6 a 12 dígitos) para proteger notas privadas com biometria e bloqueio automático.</string>
+    <string name="vx_1830" formatted="false">Parar sessão de foco</string>
+    <string name="vx_1831" formatted="false">Envie ou restaure seu backup criptografado no Google Drive sem permissão de internet no app.</string>
+    <string name="vx_1832" formatted="false">Atualizações e Sobre o VÆLITH</string>
+    <string name="vx_1833" formatted="false">Movimento, Som e Foco</string>
+    <string name="vx_1834" formatted="false">O novo PIN deve ter pelo menos 6 dígitos.</string>
+    <string name="vx_1835" formatted="false">Escrita, Papel e PDF</string>
+    <string name="vx_1836" formatted="false">Backup e Importação</string>
+    <string name="vx_1837" formatted="false">Exportar ZIP</string>
+    <string name="vx_1838" formatted="false">Não foi possível extrair o texto do PDF</string>
+    <string name="vx_1839">Não foi possível preparar o backup do Drive: %1$s</string>
+    <string name="vx_1840" formatted="false">Não foi possível carregar a imagem ou ela foi movida</string>
+    <string name="vx_1841" formatted="false">Não foi possível abrir o menu de compartilhamento</string>
+    <string name="vx_1842" formatted="false">Google Drive aberto — toque em Salvar para concluir o envio do backup criptografado.</string>
+    <string name="vx_1843" formatted="false">Menu de compartilhamento aberto — escolha o Google Drive ou outro app na nuvem.</string>
+    <string name="vx_1844" formatted="false">Tente outra palavra como: bloqueio, fonte, tema, som ou backup.</string>
+    <string name="vx_1845" formatted="false">Sessão de foco</string>
+    <string name="vx_1846" formatted="false">Salvar backup</string>
+    <string name="vx_1847" formatted="false">sobre desenvolvedor colaboradores atualização versão vaelith about</string>
+    <string name="vx_1848" formatted="false">Exporte um backup local criptografado, importe um arquivo .vaelith ou sincronize com Drive ou Obsidian.</string>
+    <string name="vx_1849" formatted="false">Abrir sessão de foco</string>
+    <string name="vx_1850" formatted="false">bloqueio pin biometria digital segurança privacidade lock</string>
+    <string name="vx_1851" formatted="false">escrita fonte papel linhas pdf som movimento tato temporizador</string>
+    <string name="vx_1852" formatted="false">Senha de criptografia do backup ou arquivo (opcional)</string>
+    <string name="vx_1853" formatted="false">Nenhuma configuração correspondente</string>
+    <string name="vx_1854" formatted="false">100% local</string>
+    <string name="vx_1855" formatted="false">Sincronizar pasta</string>
+    <string name="vx_1856" formatted="false">Contínuo</string>
+    <string name="vx_1857" formatted="false">Limpar busca</string>
+    <string name="vx_1858" formatted="false">tema aparência cores escuro claro vidro word marfim theme</string>
+    <string name="vx_1859" formatted="false">Ativado</string>
+    <string name="vx_1860">Ativo · %1$s min</string>
+    <string name="vx_1861" formatted="false">Ativo · Imediato</string>
+    <string name="vx_1862" formatted="false">backup restaurar exportar importar sincronizar lixeira pastas drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">Identidade e Idioma</string>
+    <string name="vx_1864" formatted="false">interface idioma cofre nome simples escritor estudante completo perfil language</string>
+    <string name="vx_1865">Para em %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ Escrita noturna</string>
+    <string name="vx_1867" formatted="false">🔥 Lareira e chuva</string>
+    <string name="vx_1868" formatted="false">🚆 Trem noturno</string>
+    <string name="vx_1869">%1$s árvores · vários estilos e posição livre</string>
+    <string name="vx_1870">%1$s para hoje · %2$s cartões</string>
+    <string name="vx_1871" formatted="false">Combinações prontas</string>
+    <string name="vx_1872">Maior sequência: %1$s dias</string>
+    <string name="vx_1873">Álbum de adesivos (%1$s)</string>
+    <string name="vx_1874">Meta diária concluída (%1$s palavras)! Sequência: %2$s dias (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Crie um novo caderno com seu papel preferido</string>
+    <string name="vx_1876" formatted="false">Marcos de consistência</string>
+    <string name="vx_1877" formatted="false">Marcos de palavras</string>
+    <string name="vx_1878" formatted="false">Escolha sua meta diária de palavras para manter a sequência e escreva seu lembrete pessoal caso saia do aplicativo:</string>
+    <string name="vx_1879" formatted="false">Escolha um modelo de papel acima para começar a escrever à mão com fita de estudo e ponteiro laser.</string>
+    <string name="vx_1880" formatted="false">Importar documento</string>
+    <string name="vx_1881" formatted="false">Ajuste sua meta diária, progressão automática e sequência, personalize o aviso de retorno ou reinicie o tour guiado.</string>
+    <string name="vx_1882" formatted="false">Escreva uma linha em qualquer nota usando este formato:</string>
+    <string name="vx_1883" formatted="false">Sons</string>
+    <string name="vx_1884" formatted="false">Conquistas e Atividade</string>
+    <string name="vx_1885" formatted="false">Pergunta :: Resposta</string>
+    <string name="vx_1886">Sequência %1$s</string>
+    <string name="vx_1887">Sequência: %1$s dias</string>
+    <string name="vx_1888" formatted="false">Diário e memórias</string>
+    <string name="vx_1889" formatted="false">Meta diária</string>
+    <string name="vx_1890" formatted="false">Meta diária de palavras e sequência</string>
+    <string name="vx_1891" formatted="false">Cartões de estudo</string>
+    <string name="vx_1892" formatted="false">Compilador de livros e romances</string>
+    <string name="vx_1893" formatted="false">Mantenha sua sequência diária viva e não pare!</string>
+    <string name="vx_1894" formatted="false">2 minutos</string>
+    <string name="vx_1895" formatted="false">Nenhum caderno de tinta ainda</string>
+    <string name="vx_1896" formatted="false">Seu temporizador de foco está chamando — mantenha sua sequência diária!</string>
+    <string name="vx_1897" formatted="false">Exemplo: Volte a escrever agora e mantenha a sequência!</string>
+    <string name="vx_1898" formatted="false">Exemplo: Capital da Palestina :: Jerusalém\nO VÆLITH transforma automaticamente em cartões de revisão espaçada.</string>
+    <string name="vx_1899" formatted="false">Atividade de escrita (12 semanas)</string>
+    <string name="vx_1900" formatted="false">dias</string>
+    <string name="vx_1901" formatted="false">Quadriculado</string>
+    <string name="vx_1902" formatted="false">Pontilhado</string>
+    <string name="vx_1903" formatted="false">Backups · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 minutos escrevendo valem mais que uma hora rolando a tela!</string>
+    <string name="vx_1905" formatted="false">Volte para sua página agora!</string>
+    <string name="vx_1906" formatted="false">Sequência: 1 dia</string>
+    <string name="vx_1907" formatted="false">Mantenha sua sequência diária viva!</string>
+    <string name="vx_1908" formatted="false">Palavras e car.</string>
+    <string name="vx_1909" formatted="false">Exemplo: Capital da Palestina :: Jerusalém\nO VÆLITH transforma automaticamente em cartões de revisão espaçada.</string>
 </resources>

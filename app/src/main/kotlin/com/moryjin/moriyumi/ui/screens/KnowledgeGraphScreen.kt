@@ -42,10 +42,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -389,8 +389,8 @@ fun KnowledgeGraphScreen(
                         ) {
                             val note = selectedNote ?: return@AnimatedVisibility
                             val meta = selectedNodeMeta ?: return@AnimatedVisibility
-                            val backlinksCount = remember(notes, note.id) {
-                                MoriyumiKnowledgeEngine.findBacklinks(note, notes).size
+                            val backlinksCount = remember(eligibleNotes, note.id) {
+                                MoriyumiKnowledgeEngine.findBacklinks(note, eligibleNotes).size
                             }
                             val outgoingCount = remember(note.content) {
                                 MoriyumiKnowledgeEngine.extractWikiLinks(note.content).size
@@ -429,7 +429,7 @@ fun KnowledgeGraphScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                     ) {
-                                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(tr("فتح"))
                                     }
@@ -453,11 +453,11 @@ fun KnowledgeGraphScreen(
 fun TacticalGlobeGraphCanvas(
     graphData: KnowledgeGraphData,
     selectedNodeId: String?,
-    highlightQuery: String = "",
-    resetTrigger: Int = 0,
     onSelectNode: (String?) -> Unit,
     onDoubleTapNode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
+    resetTrigger: Int = 0,
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -835,11 +835,11 @@ fun TacticalGlobeGraphCanvas(
 fun InteractivePhysicsGraphCanvas(
     graphData: KnowledgeGraphData,
     selectedNodeId: String?,
-    highlightQuery: String = "",
-    resetTrigger: Int = 0,
     onSelectNode: (String?) -> Unit,
     onDoubleTapNode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
+    resetTrigger: Int = 0,
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current

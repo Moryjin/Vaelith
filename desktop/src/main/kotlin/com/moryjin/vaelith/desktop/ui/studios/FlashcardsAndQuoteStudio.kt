@@ -174,7 +174,7 @@ fun FlashcardsAndQuoteStudio(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.School, contentDescription = null, tint = c.primary)
                     Column {
-                        Text("بطاقات المراجعة المتباعدة (SM-2)", style = MaterialTheme.typography.titleLarge, color = c.foreground)
+                        Text("بطاقات الحفظ والمراجعة المتباعدة", style = MaterialTheme.typography.titleLarge, color = c.foreground)
                         Text("المستحقة الآن: ${dueCards.size} · الإجمالي: ${cards.size} (اختصارات: Space للقلب، 1-4 للتقييم)", style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }

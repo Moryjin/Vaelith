@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">По центру</string>
     <string name="vx_1822" formatted="false">Слева</string>
     <string name="vx_1823" formatted="false">По ширине</string>
+    <string name="vx_1824" formatted="false">15 мин</string>
+    <string name="vx_1825" formatted="false">30 мин</string>
+    <string name="vx_1826" formatted="false">60 мин</string>
+    <string name="vx_1827">Последняя копия на Drive: %1$s</string>
+    <string name="vx_1828" formatted="false">Стиль пространства</string>
+    <string name="vx_1829" formatted="false">Создайте PIN (от 6 до 12 цифр) для защиты личных заметок с биометрией и автоблокировкой.</string>
+    <string name="vx_1830" formatted="false">Остановить фокус-сессию</string>
+    <string name="vx_1831" formatted="false">Загружайте и восстанавливайте зашифрованную копию в Google Диске без разрешения доступа в интернет.</string>
+    <string name="vx_1832" formatted="false">Обновления и о VÆLITH</string>
+    <string name="vx_1833" formatted="false">Анимация, звук и фокус</string>
+    <string name="vx_1834" formatted="false">Новый PIN-код должен содержать не менее 6 цифр.</string>
+    <string name="vx_1835" formatted="false">Письмо, бумага и PDF</string>
+    <string name="vx_1836" formatted="false">Резервные копии и импорт</string>
+    <string name="vx_1837" formatted="false">Экспорт ZIP</string>
+    <string name="vx_1838" formatted="false">Не удалось извлечь текст из PDF</string>
+    <string name="vx_1839">Не удалось подготовить копию для Drive: %1$s</string>
+    <string name="vx_1840" formatted="false">Не удалось загрузить изображение или оно было перемещено</string>
+    <string name="vx_1841" formatted="false">Не удалось открыть окно отправки</string>
+    <string name="vx_1842" formatted="false">Google Диск открыт — нажмите «Сохранить», чтобы завершить загрузку копии.</string>
+    <string name="vx_1843" formatted="false">Окно отправки открыто — выберите Google Диск или любое облачное хранилище.</string>
+    <string name="vx_1844" formatted="false">Попробуйте другое слово: замок, шрифт, тема, звук или копия.</string>
+    <string name="vx_1845" formatted="false">Фокус-сессия</string>
+    <string name="vx_1846" formatted="false">Сохранить копию</string>
+    <string name="vx_1847" formatted="false">о приложении разработчик участники обновление версия vaelith about</string>
+    <string name="vx_1848" formatted="false">Экспортируйте зашифрованную копию, импортируйте файл .vaelith или синхронизируйте с Drive и Obsidian.</string>
+    <string name="vx_1849" formatted="false">Открыть фокус-сессию</string>
+    <string name="vx_1850" formatted="false">блокировка pin биометрия отпечаток безопасность приватность lock</string>
+    <string name="vx_1851" formatted="false">письмо шрифт бумага строки pdf звук анимация вибрация таймер</string>
+    <string name="vx_1852" formatted="false">Пароль шифрования копии или файла (необязательно)</string>
+    <string name="vx_1853" formatted="false">Подходящих настроек не найдено</string>
+    <string name="vx_1854" formatted="false">100% локально</string>
+    <string name="vx_1855" formatted="false">Синхр. папки</string>
+    <string name="vx_1856" formatted="false">Непрерывно</string>
+    <string name="vx_1857" formatted="false">Очистить поиск</string>
+    <string name="vx_1858" formatted="false">тема внешний вид цвета тёмная светлая стекло word theme</string>
+    <string name="vx_1859" formatted="false">Включено</string>
+    <string name="vx_1860">Вкл · %1$s мин</string>
+    <string name="vx_1861" formatted="false">Вкл · Сразу</string>
+    <string name="vx_1862" formatted="false">резервная копия восстановление экспорт импорт синхронизация корзина папки drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">Хранилище и язык</string>
+    <string name="vx_1864" formatted="false">интерфейс язык хранилище имя простой писатель студент полный профиль language</string>
+    <string name="vx_1865">Остановится через %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ Ночное письмо</string>
+    <string name="vx_1867" formatted="false">🔥 Тепло и дождь</string>
+    <string name="vx_1868" formatted="false">🚆 Ночной поезд</string>
+    <string name="vx_1869">%1$s дер. · разные стили и свободное размещение</string>
+    <string name="vx_1870">%1$s на сегодня · %2$s карт.</string>
+    <string name="vx_1871" formatted="false">Готовые миксы</string>
+    <string name="vx_1872">Рекорд серии: %1$s дн.</string>
+    <string name="vx_1873">Альбом стикеров (%1$s)</string>
+    <string name="vx_1874">Цель дня выполнена (%1$s слов)! Серия: %2$s дн. (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Создайте новый блокнот с нужной бумагой</string>
+    <string name="vx_1876" formatted="false">Достижения регулярности</string>
+    <string name="vx_1877" formatted="false">Достижения по словам</string>
+    <string name="vx_1878" formatted="false">Выберите дневную цель по словам для поддержания серии и напишите личное напоминание таймера на случай выхода из приложения:</string>
+    <string name="vx_1879" formatted="false">Выберите шаблон бумаги выше, чтобы начать рукописные заметки с лентой для запоминания и лазерной указкой.</string>
+    <string name="vx_1880" formatted="false">Импорт документа</string>
+    <string name="vx_1881" formatted="false">Настройте дневную цель, автоповышение и серию, измените сообщение возврата в таймере или перезапустите обзорный тур.</string>
+    <string name="vx_1882" formatted="false">Напишите строку в любой заметке в следующем формате:</string>
+    <string name="vx_1883" formatted="false">Звуки</string>
+    <string name="vx_1884" formatted="false">Достижения и активность</string>
+    <string name="vx_1885" formatted="false">Вопрос :: Ответ</string>
+    <string name="vx_1886">Серия %1$s</string>
+    <string name="vx_1887">Серия: %1$s дн.</string>
+    <string name="vx_1888" formatted="false">Ежедневник и воспоминания</string>
+    <string name="vx_1889" formatted="false">Дневная цель</string>
+    <string name="vx_1890" formatted="false">Дневная цель по словам и серия</string>
+    <string name="vx_1891" formatted="false">Карточки памяти</string>
+    <string name="vx_1892" formatted="false">Сборка книг и романов</string>
+    <string name="vx_1893" formatted="false">Сохраните свою ежедневную серию и не прерывайтесь!</string>
+    <string name="vx_1894" formatted="false">2 минуты</string>
+    <string name="vx_1895" formatted="false">Пока нет рукописных блокнотов</string>
+    <string name="vx_1896" formatted="false">Таймер фокуса зовёт вас — сохраните ежедневную серию письма!</string>
+    <string name="vx_1897" formatted="false">Пример: Вернитесь к письму сейчас и сохраните серию!</string>
+    <string name="vx_1898" formatted="false">Пример: Столица Палестины :: Иерусалим\nVÆLITH автоматически превратит строку в карточки интервального повторения.</string>
+    <string name="vx_1899" formatted="false">Активность письма (12 недель)</string>
+    <string name="vx_1900" formatted="false">дн.</string>
+    <string name="vx_1901" formatted="false">Клетка</string>
+    <string name="vx_1902" formatted="false">Точка</string>
+    <string name="vx_1903" formatted="false">Копии · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5 минут письма лучше часа ленты!</string>
+    <string name="vx_1905" formatted="false">Вернитесь на свою страницу прямо сейчас!</string>
+    <string name="vx_1906" formatted="false">Серия: 1 день</string>
+    <string name="vx_1907" formatted="false">Сохраняйте ежедневную серию!</string>
+    <string name="vx_1908" formatted="false">Слова и знаки</string>
+    <string name="vx_1909" formatted="false">Пример: Столица Палестины :: Иерусалим\nVÆLITH автоматически превратит строку в карточки интервального повторения.</string>
 </resources>

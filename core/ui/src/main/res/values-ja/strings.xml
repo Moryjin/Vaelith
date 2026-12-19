@@ -1823,4 +1823,90 @@
     <string name="vx_1821" formatted="false">中央揃え</string>
     <string name="vx_1822" formatted="false">左揃え</string>
     <string name="vx_1823" formatted="false">両端揃え</string>
+    <string name="vx_1824" formatted="false">15分</string>
+    <string name="vx_1825" formatted="false">30分</string>
+    <string name="vx_1826" formatted="false">60分</string>
+    <string name="vx_1827">前回のDriveバックアップ: %1$s</string>
+    <string name="vx_1828" formatted="false">ワークスペース</string>
+    <string name="vx_1829" formatted="false">6〜12桁のPINを作成し、生体認証と自動ロックで秘密のノートを保護します。</string>
+    <string name="vx_1830" formatted="false">集中セッションを停止</string>
+    <string name="vx_1831" formatted="false">アプリにネット権限なしで暗号化バックアップをGoogleドライブへ保存・復元できます。</string>
+    <string name="vx_1832" formatted="false">アップデートとVÆLITHについて</string>
+    <string name="vx_1833" formatted="false">モーション・サウンド・集中</string>
+    <string name="vx_1834" formatted="false">新しいPINは6桁以上である必要があります。</string>
+    <string name="vx_1835" formatted="false">執筆・用紙・PDF</string>
+    <string name="vx_1836" formatted="false">バックアップとインポート</string>
+    <string name="vx_1837" formatted="false">ZIPを書き出す</string>
+    <string name="vx_1838" formatted="false">PDFからテキストを抽出できませんでした</string>
+    <string name="vx_1839">Driveバックアップの準備に失敗しました: %1$s</string>
+    <string name="vx_1840" formatted="false">画像を読み込めないか、移動されました</string>
+    <string name="vx_1841" formatted="false">共有シートを開けませんでした</string>
+    <string name="vx_1842" formatted="false">Googleドライブが開きました。「保存」をタップして暗号化バックアップを完了してください。</string>
+    <string name="vx_1843" formatted="false">共有メニューが開きました。Googleドライブなどのクラウドを選んで保存してください。</string>
+    <string name="vx_1844" formatted="false">別のキーワードをお試しください：ロック、フォント、テーマ、音、バックアップなど。</string>
+    <string name="vx_1845" formatted="false">集中セッション</string>
+    <string name="vx_1846" formatted="false">バックアップ保存</string>
+    <string name="vx_1847" formatted="false">概要 開発者 協力者 更新 バージョン about version update vaelith</string>
+    <string name="vx_1848" formatted="false">暗号化ローカルバックアップの書き出し、.vaelithファイルの取り込み、GoogleドライブやObsidian連携が可能です。</string>
+    <string name="vx_1849" formatted="false">集中セッションを開く</string>
+    <string name="vx_1850" formatted="false">ロック PIN 生体認証 指紋 セキュリティ プライバシー lock</string>
+    <string name="vx_1851" formatted="false">執筆 フォント 用紙 行間 pdf サウンド モーション 振動 タイマー</string>
+    <string name="vx_1852" formatted="false">バックアップまたはファイルの暗号化パスワード（任意）</string>
+    <string name="vx_1853" formatted="false">一致する設定がありません</string>
+    <string name="vx_1854" formatted="false">100%ローカル</string>
+    <string name="vx_1855" formatted="false">フォルダ同期</string>
+    <string name="vx_1856" formatted="false">連続再生</string>
+    <string name="vx_1857" formatted="false">検索をクリア</string>
+    <string name="vx_1858" formatted="false">テーマ 外観 色 ダーク ライト ガラス ワード アイボリー theme</string>
+    <string name="vx_1859" formatted="false">有効</string>
+    <string name="vx_1860">オン · %1$s分</string>
+    <string name="vx_1861" formatted="false">オン · 即時</string>
+    <string name="vx_1862" formatted="false">バックアップ 復元 エクスポート インポート 同期 ゴミ箱 フォルダ drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">保管庫と表示言語</string>
+    <string name="vx_1864" formatted="false">言語 保管庫 名前 シンプル 作家 学生 フル プロフィール language locale</string>
+    <string name="vx_1865">%1$s 後に停止</string>
+    <string name="vx_1866" formatted="false">❄️ 深夜の執筆</string>
+    <string name="vx_1867" formatted="false">🔥 暖炉と雨</string>
+    <string name="vx_1868" formatted="false">🚆 夜行列車</string>
+    <string name="vx_1869">%1$s 本のツリー・多彩なスタイル＆自由配置</string>
+    <string name="vx_1870">今日 %1$s 枚 · 全 %2$s 枚</string>
+    <string name="vx_1871" formatted="false">おすすめミックス</string>
+    <string name="vx_1872">最長連続記録: %1$s 日</string>
+    <string name="vx_1873">ステッカー帳 (%1$s)</string>
+    <string name="vx_1874">今日の目標達成（%1$s語）！連続 %2$s 日（+120 XP）%3$s</string>
+    <string name="vx_1875" formatted="false">お好みの用紙で新しいノートを作成</string>
+    <string name="vx_1876" formatted="false">継続マイルストーン</string>
+    <string name="vx_1877" formatted="false">執筆マイルストーン</string>
+    <string name="vx_1878" formatted="false">連続記録を保つ1日の目標語数を決め、アプリを離れた際に集中タイマーが表示する自分へのメッセージを書いてください：</string>
+    <string name="vx_1879" formatted="false">上の用紙テンプレートを選ぶと、手書き・暗記テープ・レーザーポインターをすぐ始められます。</string>
+    <string name="vx_1880" formatted="false">ドキュメントを取り込む</string>
+    <string name="vx_1881" formatted="false">1日の目標語数・自動ステップアップ・連続記録の設定、復帰メッセージの編集、またはガイドツアーの再実行ができます。</string>
+    <string name="vx_1882" formatted="false">任意のノートに次の形式で1行入力してください：</string>
+    <string name="vx_1883" formatted="false">環境音</string>
+    <string name="vx_1884" formatted="false">実績とアクティビティ</string>
+    <string name="vx_1885" formatted="false">質問 :: 答え</string>
+    <string name="vx_1886">連続 %1$s</string>
+    <string name="vx_1887">連続記録: %1$s 日</string>
+    <string name="vx_1888" formatted="false">日々の記録と思い出</string>
+    <string name="vx_1889" formatted="false">1日の目標</string>
+    <string name="vx_1890" formatted="false">1日の目標語数と連続記録</string>
+    <string name="vx_1891" formatted="false">暗記カード</string>
+    <string name="vx_1892" formatted="false">書籍・小説コンパイラ</string>
+    <string name="vx_1893" formatted="false">毎日の連続記録を守って続けましょう！</string>
+    <string name="vx_1894" formatted="false">2分</string>
+    <string name="vx_1895" formatted="false">手書きノートはまだありません</string>
+    <string name="vx_1896" formatted="false">集中タイマーがお呼びです—毎日の執筆記録を守りましょう！</string>
+    <string name="vx_1897" formatted="false">例：今すぐ執筆に戻って連続記録を守ろう！</string>
+    <string name="vx_1898" formatted="false">例：パレスチナの首都 :: エルサレム\nVÆLITH が自動的に間隔反復カードへ変換します。</string>
+    <string name="vx_1899" formatted="false">執筆アクティビティ（12週間）</string>
+    <string name="vx_1900" formatted="false">日</string>
+    <string name="vx_1901" formatted="false">方眼</string>
+    <string name="vx_1902" formatted="false">ドット</string>
+    <string name="vx_1903" formatted="false">バックアップ · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">5分の執筆は1時間のネット閲覧に勝る！</string>
+    <string name="vx_1905" formatted="false">今すぐ自分のページに戻ろう！</string>
+    <string name="vx_1906" formatted="false">連続記録: 1日</string>
+    <string name="vx_1907" formatted="false">毎日の連続記録を守ろう！</string>
+    <string name="vx_1908" formatted="false">語数と文字数</string>
+    <string name="vx_1909" formatted="false">例：パレスチナの首都 :: エルサレム\nVÆLITH が自動的に間隔反復カードへ変換します。</string>
 </resources>
