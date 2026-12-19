@@ -443,7 +443,7 @@ fun main(args: Array<String>) {
             onCloseRequest = ::handleWindowCloseRequest,
             state = windowState,
             title = MoriyumiReleaseInfo.DISPLAY_TAG_FULL,
-            undecorated = true,
+            undecorated = false,
             resizable = true,
         ) {
             LaunchedEffect(window) {
@@ -631,9 +631,6 @@ fun main(args: Array<String>) {
                         LockOverlay(
                             isPortableMode = config.mode == VaultStorageMode.PORTABLE,
                             errorMessage = active.errorMessage,
-                            windowScope = this,
-                            onMinimize = { windowState.isMinimized = true },
-                            onClose = ::exitAppCleanly,
                             onUnlock = { enteredPin ->
                                 when (val res = keyManager.unlockOrInitialize(pin = enteredPin)) {
                                     is UnlockResult.Success -> {

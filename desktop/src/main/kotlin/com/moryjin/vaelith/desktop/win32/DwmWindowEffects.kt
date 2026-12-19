@@ -36,6 +36,7 @@ object DwmWindowEffects {
     private const val DWMWA_WINDOW_CORNER_PREFERENCE: Int = 33
     private const val DWMWA_BORDER_COLOR: Int = 34
     private const val DWMWA_CAPTION_COLOR: Int = 35
+    private const val DWMWA_TEXT_COLOR: Int = 36
     private const val DWMWA_SYSTEMBACKDROP_TYPE: Int = 38
 
     private const val DWMWCP_ROUND: Int = 2
@@ -45,6 +46,8 @@ object DwmWindowEffects {
     private const val VAELITH_LIGHT_BORDER_BGR: Int = 0x00D8D4CC    // Soft Editorial Stone (#CCD4D8)
     private const val VAELITH_DARK_CAPTION_BGR: Int = 0x00140C0D    // Deep Obsidian (#0D0C14)
     private const val VAELITH_LIGHT_CAPTION_BGR: Int = 0x00EEF5F8   // Warm Ivory (#F8F5EE)
+    private const val VAELITH_DARK_TEXT_BGR: Int = 0x00FAF3F5       // Refined Ivory (#F5F3FA)
+    private const val VAELITH_LIGHT_TEXT_BGR: Int = 0x001F1819      // Deep Charcoal (#19181F)
 
     private const val PERSONALIZE_REG_PATH =
         "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
@@ -131,6 +134,13 @@ object DwmWindowEffects {
                 hwnd = hwnd,
                 dwAttribute = DWMWA_CAPTION_COLOR,
                 pvAttribute = captionColor.pointer,
+                cbAttribute = Int.SIZE_BYTES,
+            )
+            val textColor = IntByReference(if (isDark) VAELITH_DARK_TEXT_BGR else VAELITH_LIGHT_TEXT_BGR)
+            api.DwmSetWindowAttribute(
+                hwnd = hwnd,
+                dwAttribute = DWMWA_TEXT_COLOR,
+                pvAttribute = textColor.pointer,
                 cbAttribute = Int.SIZE_BYTES,
             )
 
