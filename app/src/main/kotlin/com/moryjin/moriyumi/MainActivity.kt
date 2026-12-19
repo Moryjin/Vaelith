@@ -916,6 +916,35 @@ private fun MoriyumiShell(
         )
     }
 
+    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsState()
+    val activeAmbientLayers by vm.ambientSounds.activeMixLayers.collectAsState()
+    val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
+    val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec) {
+        if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+            val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
+            val timerSuffix = sleepRemSec?.let { sec ->
+                val m = sec / 60
+                val s = sec % 60
+                String.format(java.util.Locale.US, "%02d:%02d", m, s)
+            } ?: "LIVE"
+            com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
+                subtitle = timerSuffix,
+                isSoundscapeActive = true,
+                canStop = true,
+            )
+        } else {
+            null
+        }
+    }
+    com.moryjin.moriyumi.ui.components.VaelithDynamicCapsule(
+        state = capsuleState,
+        enabled = settings.interactiveNotchEnabled,
+        reduceMotion = settings.reduceMotion,
+        onStopAction = { vm.ambientSounds.stop() },
+        onOpenHub = { showFocusGoalSheet = true },
+    )
+
     if (showFocusGoalSheet) {
         WritingFocusAndGoalSheet(
             vm = vm,

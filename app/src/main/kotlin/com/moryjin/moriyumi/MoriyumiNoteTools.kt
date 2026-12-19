@@ -283,7 +283,7 @@ object MoriyumiNoteTools {
         canvas.drawText("${diagram.title} · VÆLITH Studio", w / 2f, h - 32f, brandPaint)
 
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "moriyumi_diagram_${System.currentTimeMillis()}.png")
+        val file = File(dir, "vaelith_diagram_${System.currentTimeMillis()}.png")
         try {
             FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
         } finally {
@@ -316,7 +316,7 @@ object MoriyumiNoteTools {
             textSize = 10f
         }
 
-        val cleanTitle = title.trim().ifEmpty { tr("ملاحظة Moriyumi") }
+        val cleanTitle = title.trim().ifEmpty { tr("ملاحظة فاليث") }
         val paragraphs = content.replace("\r\n", "\n").split("\n")
 
         var pageNum = 1

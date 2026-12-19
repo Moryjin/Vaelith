@@ -1231,11 +1231,14 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        AtelierChip(label = tr("مروان ابلول (v7 رين)"), containerColor = c.primary.copy(alpha = 0.24f), contentColor = c.primary)
-                        AtelierChip(label = tr("morax21hp (v6 ريماي)"), containerColor = c.secondary.copy(alpha = 0.24f), contentColor = c.secondary)
-                        AtelierChip(label = tr("رانيا طلحان"), containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary)
-                        AtelierChip(label = tr("زياد مفرح"), containerColor = c.secondary.copy(alpha = 0.18f), contentColor = c.secondary)
-                        AtelierChip(label = tr("ريان فلكي"), containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary)
+                        com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR.forEachIndexed { idx, contributor ->
+                            val isHighlight = idx < 2
+                            AtelierChip(
+                                label = contributor,
+                                containerColor = if (isHighlight) c.primary.copy(alpha = 0.24f) else c.secondary.copy(alpha = 0.18f),
+                                contentColor = if (isHighlight) c.primary else c.secondary,
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(tr("مكتشفو الأخطاء وتحسين الجودة:"), style = MaterialTheme.typography.labelMedium, color = c.muted)

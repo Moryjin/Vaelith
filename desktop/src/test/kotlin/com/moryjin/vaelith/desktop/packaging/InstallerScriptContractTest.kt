@@ -23,6 +23,8 @@ class InstallerScriptContractTest {
         assertTrue("Must brand app as Vaelith / VÆLITH", script.contains("Vaelith") && script.contains("VÆLITH"))
         assertTrue("Must target Vaelith.exe binary", script.contains("Vaelith.exe"))
         assertTrue("Must register .mori file association in HKCU", script.contains(".mori") && script.contains("Vaelith.EncryptedVault"))
+        assertTrue("Must register .vaelith note package association in HKCU", script.contains(".vaelith") && script.contains("Vaelith.NotePackage"))
+        assertTrue("Must bump version to 1.2.0 Neon", script.contains("1.2.0") && script.contains("Neon"))
         assertTrue("Must support Arabic language", script.contains("Arabic") || script.contains("arabic"))
         assertTrue("Must allow user/admin install dialog", script.contains("PrivilegesRequiredOverridesAllowed=dialog"))
         assertTrue("Must detect and clean up legacy Moriyumi v6 installation", script.contains("Moriyumi") && script.contains("Uninstall\\Moriyumi"))

@@ -130,7 +130,10 @@ class MoriyumiPlanetWidget : AppWidgetProvider() {
         for (widgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_planet)
             views.setTextViewText(R.id.widget_planet_title, tr("كوكب المعرفة 3D"))
-            views.setTextViewText(R.id.widget_planet_badge, tr("v6 «ريماي»"))
+            views.setTextViewText(
+                R.id.widget_planet_badge,
+                if (isLocked) tr(WidgetRedactor.LOCKED_WIDGET_BADGE) else com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR,
+            )
             views.setTextViewText(
                 R.id.widget_planet_subtitle,
                 when {

@@ -22,6 +22,11 @@ enum class AmbientSoundKind {
     COZY_CAFE,
     MEDITATION_DRONE,
     BROWN_NOISE,
+    // VÆLITH 1.2 «NEON» nostalgic & focus soundscapes
+    VINTAGE_AC,
+    CEILING_FAN,
+    NIGHT_TRAIN,
+    QUIET_TYPEWRITER,
 }
 
 /**
@@ -251,30 +256,41 @@ class VaelithAmbientSynthesizer(
                 }
 
                 AmbientSoundKind.FIREPLACE -> {
+                    // VÆLITH 1.2 NEON Upgraded Fireplace: deep glowing hearth rumble + gentle chimney warmth + organic pine-log crackles
                     val pL = pinkL.next(rng)
                     val pR = pinkR.next(rng)
-                    // Deep warm hearth flame rumble (< 210 Hz)
-                    val flameFlicker = 0.76 + 0.24 * sin(TWO_PI * 1.3 * t) * sin(TWO_PI * 0.47 * t)
-                    val hearthL = subL.process(lpL1.process(pL, 0.045), 0.038) * 1.25 * flameFlicker
-                    val hearthR = subR.process(lpR1.process(pR, 0.045), 0.038) * 1.25 * flameFlicker
+                    val flameBreath = 0.72 + 0.18 * sin(TWO_PI * 0.62 * t) + 0.10 * sin(TWO_PI * 1.41 * t + 0.9)
+                    // Deep silky wood-ember bed (< 155 Hz, zero harsh mid buzz)
+                    val emberL = subL.process(lpL2.process(lpL1.process(pL, 0.036), 0.032), 0.028) * 1.55 * flameBreath
+                    val emberR = subR.process(lpR2.process(lpR1.process(pR, 0.036), 0.032), 0.028) * 1.55 * flameBreath
 
-                    // Soft airy chimney draft
-                    val draftL = svfL1.bandpass(pL, 340.0 / sampleRate, 1.8) * 0.16
-                    val draftR = svfR1.bandpass(pR, 360.0 / sampleRate, 1.8) * 0.16
+                    // Warm gentle flame convection swirl
+                    val swirl = 0.65 + 0.35 * sin(TWO_PI * 0.27 * t)
+                    val draftL = svfL1.bandpass(pL, 260.0 / sampleRate, 1.5) * 0.14 * swirl
+                    val draftR = svfR1.bandpass(pR, 285.0 / sampleRate, 1.5) * 0.14 * (1.3 - swirl * 0.3)
 
-                    // Cozy wood-ember pops (warm damped woody snaps, NEVER sharp static clicks)
-                    if (rng.nextDouble() < 6.5 * dt) {
+                    // Natural dual-character wood crackles (soft warm embers + occasional dry pine snap)
+                    if (rng.nextDouble() < 4.2 * dt) {
                         spawnDroplet(
-                            freqHz = 720.0 + rng.nextDouble() * 1350.0,
-                            pitchGlide = 0.74, // woody snap drops slightly in pitch
-                            decaySec = 0.006 + rng.nextDouble() * 0.012,
-                            amp = 0.10 + rng.nextDouble() * 0.18,
-                            pan = rng.nextDouble(-0.65, 0.65),
+                            freqHz = 520.0 + rng.nextDouble() * 680.0,
+                            pitchGlide = 0.62,
+                            decaySec = 0.008 + rng.nextDouble() * 0.014,
+                            amp = 0.07 + rng.nextDouble() * 0.11,
+                            pan = rng.nextDouble(-0.55, 0.55),
+                        )
+                    }
+                    if (rng.nextDouble() < 1.35 * dt) {
+                        spawnDroplet(
+                            freqHz = 1150.0 + rng.nextDouble() * 950.0,
+                            pitchGlide = 0.52,
+                            decaySec = 0.0045 + rng.nextDouble() * 0.006,
+                            amp = 0.09 + rng.nextDouble() * 0.12,
+                            pan = rng.nextDouble(-0.70, 0.70),
                         )
                     }
                     val (cL, cR) = mixDroplets(dt)
-                    outL = hearthL + draftL + cL
-                    outR = hearthR + draftR + cR
+                    outL = emberL + draftL + cL
+                    outR = emberR + draftR + cR
                 }
 
                 AmbientSoundKind.FOREST_NIGHT -> {
@@ -357,6 +373,97 @@ class VaelithAmbientSynthesizer(
                     val bR = lpR2.process(lpR1.process(pR, 0.042), 0.052) * 1.45
                     outL = bL
                     outR = bR
+                }
+
+                AmbientSoundKind.VINTAGE_AC -> {
+                    // Nostalgic Old Window AC Hum: warm 50/100Hz compressor purr + steady cool airflow duct
+                    val pL = pinkL.next(rng)
+                    val pR = pinkR.next(rng)
+                    val cycleMod = 0.92 + 0.08 * sin(TWO_PI * 0.18 * t)
+                    val compressorL = (
+                        sin(TWO_PI * 50.0 * t) * 0.14 +
+                            sin(TWO_PI * 100.0 * t + 0.35) * 0.085 +
+                            sin(TWO_PI * 150.0 * t + 0.7) * 0.030
+                        ) * cycleMod
+                    val compressorR = (
+                        sin(TWO_PI * 50.15 * t + 0.2) * 0.14 +
+                            sin(TWO_PI * 100.3 * t + 0.6) * 0.085 +
+                            sin(TWO_PI * 149.8 * t + 1.0) * 0.030
+                        ) * cycleMod
+                    // Smooth lowpassed air vent rush (~420 Hz warm body) + gentle louver flutter
+                    val flutter = 0.95 + 0.05 * sin(TWO_PI * 6.4 * t)
+                    val ductL = lpL2.process(lpL1.process(pL, 0.088), 0.11) * 0.92 * flutter
+                    val ductR = lpR2.process(lpR1.process(pR, 0.088), 0.11) * 0.92 * flutter
+                    val subBoxL = subL.process(pL, 0.024) * 0.55
+                    val subBoxR = subR.process(pR, 0.024) * 0.55
+                    outL = compressorL + ductL + subBoxL
+                    outR = compressorR + ductR + subBoxR
+                }
+
+                AmbientSoundKind.CEILING_FAN -> {
+                    // Cozy rhythmic ceiling fan blade sweep (~2.15 Hz soft whoosh) + gentle motor warmth
+                    val pL = pinkL.next(rng)
+                    val pR = pinkR.next(rng)
+                    val blade = 0.5 + 0.5 * sin(TWO_PI * 2.15 * t)
+                    val bladeShape = 0.55 + 0.45 * (blade * blade)
+                    val stereoSweep = 0.14 * sin(TWO_PI * 2.15 * t - 0.5)
+                    val airL = lpL2.process(lpL1.process(pL, 0.065 + blade * 0.045), 0.085) * 1.15 * bladeShape * (1.0 - stereoSweep)
+                    val airR = lpR2.process(lpR1.process(pR, 0.065 + blade * 0.045), 0.085) * 1.15 * bladeShape * (1.0 + stereoSweep)
+                    val motor = sin(TWO_PI * 60.0 * t) * 0.045 + sin(TWO_PI * 120.0 * t) * 0.018
+                    outL = airL + motor
+                    outR = airR + motor
+                }
+
+                AmbientSoundKind.NIGHT_TRAIN -> {
+                    // Midnight Sleeper Train: deep cabin rumble + rhythmic double-beat rail joints ("ta-dum ... ta-dum")
+                    val pL = pinkL.next(rng)
+                    val pR = pinkR.next(rng)
+                    val cabinL = subL.process(lpL1.process(pL, 0.055), 0.032) * 1.35
+                    val cabinR = subR.process(lpR1.process(pR, 0.055), 0.032) * 1.35
+                    // Periodic double-click track seam every ~1.85 seconds
+                    val bar = (t % 1.85)
+                    val hit1 = exp(-((bar - 0.18) * (bar - 0.18)) / 0.0014)
+                    val hit2 = exp(-((bar - 0.40) * (bar - 0.40)) / 0.0016) * 0.85
+                    val clackEnv = hit1 + hit2
+                    val railL = svfL1.bandpass(pL, 220.0 / sampleRate, 2.2) * (0.28 + clackEnv * 1.45)
+                    val railR = svfR1.bandpass(pR, 235.0 / sampleRate, 2.2) * (0.28 + clackEnv * 1.45)
+                    val windSwell = 0.72 + 0.28 * sin(TWO_PI * 0.14 * t)
+                    val glassL = lpL2.process(pL, 0.12) * 0.18 * windSwell
+                    val glassR = lpR2.process(pR, 0.12) * 0.18 * windSwell
+                    outL = cabinL + railL + glassL
+                    outR = cabinR + railR + glassR
+                }
+
+                AmbientSoundKind.QUIET_TYPEWRITER -> {
+                    // Cozy Studio Room Tone + gentle rhythmic vintage typewriter key taps + rare soft return bell
+                    val pL = pinkL.next(rng)
+                    val pR = pinkR.next(rng)
+                    val roomL = lpL2.process(lpL1.process(pL, 0.045), 0.055) * 0.36
+                    val roomR = lpR2.process(lpR1.process(pR, 0.045), 0.055) * 0.36
+                    // Natural typing bursts (~4.2 keys/sec modulated by phrase cadence)
+                    val typingBurst = if (sin(TWO_PI * 0.24 * t) > -0.35) 1.0 else 0.15
+                    if (rng.nextDouble() < 4.4 * typingBurst * dt) {
+                        spawnDroplet(
+                            freqHz = 1280.0 + rng.nextDouble() * 820.0,
+                            pitchGlide = 0.68,
+                            decaySec = 0.0055 + rng.nextDouble() * 0.0045,
+                            amp = 0.11 + rng.nextDouble() * 0.09,
+                            pan = rng.nextDouble(-0.35, 0.35),
+                        )
+                    }
+                    // Rare soft brass carriage return bell (~every 11s)
+                    if (rng.nextDouble() < 0.09 * dt) {
+                        spawnDroplet(
+                            freqHz = 2640.0,
+                            pitchGlide = 1.0,
+                            decaySec = 0.22,
+                            amp = 0.075,
+                            pan = 0.25,
+                        )
+                    }
+                    val (kL, kR) = mixDroplets(dt)
+                    outL = roomL + kL
+                    outR = roomR + kR
                 }
 
                 AmbientSoundKind.OFF -> {
@@ -516,5 +623,91 @@ class VaelithAmbientSynthesizer(
         const val DEFAULT_SAMPLE_RATE = 44_100
         private const val TWO_PI = 2.0 * PI
         private const val MASTER_HEADROOM = 0.68
+    }
+}
+
+/**
+ * VÆLITH 1.2 «NEON» Multi-Track Offline Soundscape Mixer (up to 3 simultaneous channels).
+ * Shared between Android (`AudioTrack` / ForegroundService) and Windows Desktop (`SourceDataLine`).
+ */
+data class SoundscapeLayer(
+    val kind: AmbientSoundKind,
+    val volume: Float = 0.7f,
+)
+
+class VaelithSoundscapeMixer(
+    private val sampleRate: Int = VaelithAmbientSynthesizer.DEFAULT_SAMPLE_RATE,
+) {
+    private val synths = Array(MAX_LAYERS) { idx ->
+        VaelithAmbientSynthesizer(
+            sampleRate = sampleRate,
+            seed = 0x5641454C495448L + idx * 7919L,
+        )
+    }
+    private val activeKinds = Array(MAX_LAYERS) { AmbientSoundKind.OFF }
+    private var scratch = ShortArray(0)
+
+    fun fillMixedStereoPcm16(
+        layers: List<SoundscapeLayer>,
+        out: ShortArray,
+        frameCount: Int,
+        masterVolume: Float = 0.85f,
+        fadeMultiplier: Float = 1.0f,
+    ) {
+        val totalSamples = (frameCount * 2).coerceAtMost(out.size)
+        if (totalSamples <= 0) return
+
+        val effectiveLayers = layers
+            .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.001f }
+            .take(MAX_LAYERS)
+
+        val masterGain = (masterVolume.coerceIn(0f, 1f) * fadeMultiplier.coerceIn(0f, 1f)).toDouble()
+        if (effectiveLayers.isEmpty() || masterGain <= 0.0001) {
+            for (i in 0 until totalSamples) out[i] = 0
+            return
+        }
+
+        if (scratch.size < totalSamples) {
+            scratch = ShortArray(totalSamples)
+        }
+        val accum = DoubleArray(totalSamples)
+
+        // Normalize multi-track gain gently so 3 layered tracks stay warm without clipping
+        val layerScale = when (effectiveLayers.size) {
+            1 -> 1.0
+            2 -> 0.78
+            else -> 0.66
+        }
+
+        for (slot in effectiveLayers.indices) {
+            val layer = effectiveLayers[slot]
+            if (activeKinds[slot] != layer.kind) {
+                activeKinds[slot] = layer.kind
+                synths[slot].reset(layer.kind)
+            }
+            synths[slot].fillStereoPcm16(
+                kind = layer.kind,
+                out = scratch,
+                frameCount = frameCount,
+                volume = layer.volume.coerceIn(0f, 1f),
+            )
+            for (i in 0 until totalSamples) {
+                accum[i] += (scratch[i].toDouble() / Short.MAX_VALUE.toDouble()) * layerScale
+            }
+        }
+        for (slot in effectiveLayers.size until MAX_LAYERS) {
+            activeKinds[slot] = AmbientSoundKind.OFF
+        }
+
+        for (i in 0 until totalSamples) {
+            val soft = tanh(accum[i] * 1.10) * masterGain
+            out[i] = (soft * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+    }
+
+    companion object {
+        const val MAX_LAYERS = 3
     }
 }

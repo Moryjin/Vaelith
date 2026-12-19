@@ -59,7 +59,9 @@ object WindowsSpeechToTextEngine {
             val outText = proc.inputStream.readBytes().toString(StandardCharsets.UTF_8).trim()
             val errText = proc.errorStream.readBytes().toString(StandardCharsets.UTF_8).trim()
             when {
-                outText.isNotEmpty() -> SpeechDictationResult(outText)
+                outText.isNotEmpty() -> SpeechDictationResult(
+                    com.moryjin.moriyumi.core.data.VoicePunctuationProcessor.process(outText),
+                )
                 proc.exitValue() != 0 -> SpeechDictationResult(
                     null,
                     "تعذّر تشغيل الإملاء المحلي (تأكد من وجود ميكروفون وحزمة التعرف الصوتي في ويندوز، أو استخدم Win + H)",

@@ -13,8 +13,8 @@ android {
         applicationId = "com.moryjin.moriyumi"
         minSdk = 24
         targetSdk = 36
-        versionCode = 80002
-        versionName = "1.1.0"
+        versionCode = 80003
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -38,6 +38,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

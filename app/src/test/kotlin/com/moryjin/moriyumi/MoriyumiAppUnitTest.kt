@@ -49,12 +49,12 @@ class MoriyumiAppUnitTest {
     }
 
     @Test
-    fun renV7ReleaseMetadataMoriGlassAndTreeVisualStylesAreConsistent() {
+    fun neonV12ReleaseMetadataMoriGlassAndTreeVisualStylesAreConsistent() {
         assertEquals("VÆLITH", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME)
-        assertEquals("1.0.0", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
-        assertEquals(80001, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
-        assertEquals("رين", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_AR)
-        assertEquals("Ren", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN)
+        assertEquals("1.2.0", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
+        assertEquals(80003, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
+        assertEquals("نيون", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("Neon", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN)
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DEVELOPER_AR.contains("عبدالعظيم الشريقي"))
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DEVELOPER_EN.contains("Abdelazim Al-Shuraiki"))
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiThemeMode.entries.contains(com.moryjin.moriyumi.core.model.MoriyumiThemeMode.MORI_GLASS))

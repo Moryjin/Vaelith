@@ -14,9 +14,10 @@ import org.junit.Test
 class CoreSharedWiringTest {
 
     @Test
-    fun releaseInfoMatchesVaelith100() {
-        assertEquals("1.0.0", MoriyumiReleaseInfo.VERSION_NAME)
+    fun releaseInfoMatchesVaelith120() {
+        assertEquals("1.2.0", MoriyumiReleaseInfo.VERSION_NAME)
         assertEquals("VÆLITH", MoriyumiReleaseInfo.BRAND_NAME)
+        assertEquals("نيون", MoriyumiReleaseInfo.CODENAME_AR)
     }
 
     @Test

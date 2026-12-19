@@ -8,7 +8,9 @@ import android.media.MediaPlayer
 import androidx.annotation.RawRes
 import com.moryjin.moriyumi.R
 import com.moryjin.moriyumi.core.data.AmbientSoundKind
+import com.moryjin.moriyumi.core.data.SoundscapeLayer
 import com.moryjin.moriyumi.core.data.VaelithAmbientSynthesizer
+import com.moryjin.moriyumi.core.data.VaelithSoundscapeMixer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,15 +28,19 @@ enum class AmbientSoundPreset(
     @RawRes val rawResId: Int? = null,
 ) {
     OFF("صامت", "🔇", AmbientSoundKind.OFF, null),
+    VINTAGE_AC("مكيف قديم", "❄️", AmbientSoundKind.VINTAGE_AC, null),
     SOFT_RAIN("مطر ناعم", "🌧️", AmbientSoundKind.SOFT_RAIN, R.raw.ambient_soft_rain),
     OCEAN_WAVES("أمواج البحر", "🌊", AmbientSoundKind.OCEAN_WAVES, R.raw.ambient_ocean_waves),
     NIGHT_WIND("رياح هادئة", "🍃", AmbientSoundKind.NIGHT_WIND, R.raw.ambient_night_wind),
     THUNDERSTORM("مطر ورعد بعيد", "⛈️", AmbientSoundKind.THUNDERSTORM, R.raw.ambient_thunderstorm),
-    FIREPLACE("موقد نار دافئ", "🔥", AmbientSoundKind.FIREPLACE, R.raw.ambient_fireplace),
+    FIREPLACE("موقد نار دافئ", "🔥", AmbientSoundKind.FIREPLACE, null),
     FOREST_NIGHT("غابة ليلية", "🌲", AmbientSoundKind.FOREST_NIGHT, R.raw.ambient_forest_night),
     COZY_CAFE("مقهى دافئ", "☕", AmbientSoundKind.COZY_CAFE, R.raw.ambient_cozy_cafe),
     MEDITATION_DRONE("أوتار تأمل هادئة", "🎵", AmbientSoundKind.MEDITATION_DRONE, R.raw.ambient_meditation_drone),
     BROWN_NOISE("ضوضاء بنية دافئة", "🟤", AmbientSoundKind.BROWN_NOISE, R.raw.ambient_brown_noise),
+    CEILING_FAN("مروحة سقف", "🌀", AmbientSoundKind.CEILING_FAN, null),
+    NIGHT_TRAIN("قطار ليلي", "🚆", AmbientSoundKind.NIGHT_TRAIN, null),
+    QUIET_TYPEWRITER("آلة كاتبة هادئة", "⌨️", AmbientSoundKind.QUIET_TYPEWRITER, null),
 }
 
 /**
@@ -53,6 +59,12 @@ class AmbientFocusSoundEngine(
     private val _activePreset = MutableStateFlow(AmbientSoundPreset.OFF)
     val activePreset: StateFlow<AmbientSoundPreset> = _activePreset.asStateFlow()
 
+    private val _activeMixLayers = MutableStateFlow<List<SoundscapeLayer>>(emptyList())
+    val activeMixLayers: StateFlow<List<SoundscapeLayer>> = _activeMixLayers.asStateFlow()
+
+    private val _sleepRemainingSec = MutableStateFlow<Int?>(null)
+    val sleepRemainingSec: StateFlow<Int?> = _sleepRemainingSec.asStateFlow()
+
     private val lock = Any()
     private var playJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
@@ -62,6 +74,7 @@ class AmbientFocusSoundEngine(
         stop()
         if (preset == AmbientSoundPreset.OFF) return
         _activePreset.value = preset
+        _activeMixLayers.value = listOf(SoundscapeLayer(preset.kind, 0.85f))
 
         val appCtx = context?.applicationContext
         val resId = preset.rawResId
@@ -69,6 +82,105 @@ class AmbientFocusSoundEngine(
             return
         }
         startSynthesizerFallback(scope, preset)
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON» — Starts up to 3 simultaneous offline soundscape layers with optional sleep fade-out timer.
+     */
+    fun setMixLayers(
+        scope: CoroutineScope,
+        layers: List<SoundscapeLayer>,
+        masterVolume: Float = 0.86f,
+        sleepTimerMinutes: Int? = null,
+    ) {
+        stop()
+        val effective = layers
+            .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.01f }
+            .take(VaelithSoundscapeMixer.MAX_LAYERS)
+        if (effective.isEmpty()) return
+
+        _activeMixLayers.value = effective
+        val primaryPreset = AmbientSoundPreset.entries.firstOrNull { it.kind == effective.first().kind }
+            ?: AmbientSoundPreset.VINTAGE_AC
+        _activePreset.value = primaryPreset
+
+        val sleepTotalSec = sleepTimerMinutes?.takeIf { it > 0 }?.times(60)
+        _sleepRemainingSec.value = sleepTotalSec
+
+        val sampleRate = VaelithAmbientSynthesizer.DEFAULT_SAMPLE_RATE
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_STEREO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(8192)
+        val bufferBytes = (minBuf * 3).coerceAtLeast(16_384)
+        val audioTrack = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .build(),
+                )
+                .setBufferSizeInBytes(bufferBytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        }.getOrNull() ?: run {
+            stop()
+            return
+        }
+
+        synchronized(lock) {
+            track = audioTrack
+            playJob = scope.launch(Dispatchers.IO) {
+                val mixer = VaelithSoundscapeMixer(sampleRate = sampleRate)
+                val framesPerBlock = 2048
+                val stereoBuf = ShortArray(framesPerBlock * 2)
+                val startMs = System.currentTimeMillis()
+                try {
+                    runCatching { audioTrack.play() }
+                    while (isActive && _activeMixLayers.value.isNotEmpty()) {
+                        var fade = 1.0f
+                        if (sleepTotalSec != null) {
+                            val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000L).toInt()
+                            val remSec = (sleepTotalSec - elapsedSec).coerceAtLeast(0)
+                            _sleepRemainingSec.value = remSec
+                            if (remSec <= 0) break
+                            if (remSec <= 30) {
+                                fade = (remSec / 30f).coerceIn(0f, 1f)
+                            }
+                        }
+                        mixer.fillMixedStereoPcm16(
+                            layers = _activeMixLayers.value,
+                            out = stereoBuf,
+                            frameCount = framesPerBlock,
+                            masterVolume = masterVolume,
+                            fadeMultiplier = fade,
+                        )
+                        val written = runCatching {
+                            audioTrack.write(stereoBuf, 0, stereoBuf.size, AudioTrack.WRITE_BLOCKING)
+                        }.getOrDefault(-1)
+                        if (written < 0) break
+                    }
+                } finally {
+                    _sleepRemainingSec.value = null
+                    runCatching { audioTrack.pause() }
+                    runCatching { audioTrack.flush() }
+                    runCatching { audioTrack.stop() }
+                    runCatching { audioTrack.release() }
+                    synchronized(lock) {
+                        if (track === audioTrack) track = null
+                    }
+                }
+            }
+        }
     }
 
     private fun startRealAudioLoop(
@@ -189,6 +301,8 @@ class AmbientFocusSoundEngine(
 
     fun stop() {
         _activePreset.value = AmbientSoundPreset.OFF
+        _activeMixLayers.value = emptyList()
+        _sleepRemainingSec.value = null
         val jobToCancel: Job?
         val playerToRelease: MediaPlayer?
         val trackToStop: AudioTrack?

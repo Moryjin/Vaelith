@@ -450,11 +450,26 @@ fun SettingsAndBackupStudio(
             }
         }
 
-        // 5. About VÆLITH 1.0.0
+        // 5. About VÆLITH 1.2.0 «NEON» & Contributors
         item {
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
-                Text("${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · Windows Native Edition", style = MaterialTheme.typography.titleMedium, color = c.foreground)
-                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} — مبني بالكامل بـ Kotlin + Compose Desktop (Skia GPU) مع تشفير SQLCipher وتوافق 1:1 مع أندرويد.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text("${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · Windows 11 Native Edition", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} — مبني بالكامل بـ Kotlin + Compose Desktop (Skia GPU + Win11 DWM Mica) مع تشفير SQLCipher وتوافق 1:1 مع أندرويد ودعم حزم .vaelith.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("المساهمون في الأفكار:", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR.forEach { contributor ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = c.primary.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, c.primary.copy(alpha = 0.38f)),
+                        ) {
+                            Text(contributor, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        }
+                    }
+                }
             }
         }
     }

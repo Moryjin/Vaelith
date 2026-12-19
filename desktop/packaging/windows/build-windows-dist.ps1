@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    Builds standalone Windows x64 Portable ZIP and brand-new Inno Setup 6 Installer
-    for VÆLITH 1.0.0 «رين» (Kotlin + Compose Multiplatform Desktop).
+    Builds standalone Windows x64 Portable ZIP and Inno Setup 6 Installer
+    for VÆLITH 1.2.0 «نيون» (Kotlin + Compose Multiplatform Desktop).
 #>
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.2.0",
     [switch]$SkipGradleBuild
 )
 
@@ -15,7 +15,7 @@ $repoRoot = (Resolve-Path (Join-Path $scriptDir "..\..\..")).Path
 $desktopDir = Join-Path $repoRoot "desktop"
 $appImageDir = Join-Path $desktopDir "build\compose\binaries\main\app\Vaelith"
 $releaseAssetsDir = Join-Path $desktopDir "build\release-assets"
-$portableStageDir = Join-Path $desktopDir "build\portable-stage\Vaelith-v$Version-Ren-Portable"
+$portableStageDir = Join-Path $desktopDir "build\portable-stage\Vaelith-v$Version-Neon-Portable"
 
 Push-Location $repoRoot
 try {
@@ -52,7 +52,7 @@ try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText(
         (Join-Path $portableStageDir "portable.flag"),
-        "VÆLITH $Version Ren Portable Mode — Vault stored in ./VaelithData`n",
+        "VÆLITH $Version Neon Portable Mode — Vault stored in ./VaelithData`n",
         $utf8NoBom
     )
     Copy-Item (Join-Path $scriptDir "README-Portable.txt") (Join-Path $portableStageDir "README-Portable.txt") -Force
@@ -77,7 +77,7 @@ try {
         & $isccPath "/DSourceAppDir=$appImageDir" "/DOutputDistDir=$releaseAssetsDir" $issFile
         if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
-        $setupExe = Join-Path $releaseAssetsDir "Vaelith-$Version-Ren-Setup.exe"
+        $setupExe = Join-Path $releaseAssetsDir "Vaelith-$Version-Neon-Setup.exe"
         if ($signCertPath -and (Test-Path $setupExe)) {
             $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
             if ($signtool) {

@@ -450,23 +450,25 @@ internal fun DrawScope.drawCinematicEarthWithContinents(
         drawPath(reusableSolarPath, color = VaelithPrimitives.Platinum200.copy(alpha = if (latDeg == 0f) 0.20f else 0.09f), style = Stroke(width = 1.2f))
     }
 
-    // 4. Offline Vector Continents & Coastlines (Back-hemisphere culled)
+    // 4. Offline Vector Continents & Coastlines — True 3D Spherical Horizon Clipping (zero rotation distortion!)
     WorldContinentPolygons.POLYGONS.forEach { poly ->
-        reusableSolarPath.rewind()
-        var started = false
-        var visibleCount = 0
-        poly.forEach { (lat, lon) ->
-            val p = projectGeo3D(lat, lon, camLatDeg, camLonDeg, center.x, center.y, radius)
-            if (p.z > -0.04f) {
-                visibleCount++
-                if (!started) { reusableSolarPath.moveTo(p.x, p.y); started = true } else reusableSolarPath.lineTo(p.x, p.y)
-            } else {
-                started = false
+        val clipped = com.moryjin.moriyumi.core.data.EarthGlobeClipper.projectAndClipPolygon(
+            latLonPolygon = poly,
+            camLatDeg = camLatDeg,
+            camLonDeg = camLonDeg,
+            cx = center.x,
+            cy = center.y,
+            radius = radius,
+        )
+        if (clipped.size >= 3) {
+            reusableSolarPath.rewind()
+            reusableSolarPath.moveTo(clipped[0].x, clipped[0].y)
+            for (i in 1 until clipped.size) {
+                reusableSolarPath.lineTo(clipped[i].x, clipped[i].y)
             }
-        }
-        if (visibleCount >= 3) {
-            drawPath(reusableSolarPath, color = Color(0xFF22A07B).copy(alpha = 0.42f))
-            drawPath(reusableSolarPath, color = Color(0xFF66E6B0).copy(alpha = 0.78f), style = Stroke(width = 2.2f))
+            reusableSolarPath.close()
+            drawPath(reusableSolarPath, color = Color(0xFF22A07B).copy(alpha = 0.46f))
+            drawPath(reusableSolarPath, color = Color(0xFF66E6B0).copy(alpha = 0.80f), style = Stroke(width = 2.0f))
         }
     }
 

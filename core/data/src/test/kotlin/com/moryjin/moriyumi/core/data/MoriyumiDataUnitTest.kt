@@ -502,7 +502,7 @@ class MoriyumiDataUnitTest {
         assertTrue("OFF must be silent", offBuf.all { it == 0.toShort() })
 
         val activeKinds = AmbientSoundKind.entries.filter { it != AmbientSoundKind.OFF }
-        assertEquals(9, activeKinds.size)
+        assertEquals(13, activeKinds.size)
         for (kind in activeKinds) {
             synth.reset(kind, seed = 99L)
             // Warm up past 220ms fade-in

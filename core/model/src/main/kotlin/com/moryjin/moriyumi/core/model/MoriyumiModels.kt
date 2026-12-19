@@ -3,7 +3,7 @@ package com.moryjin.moriyumi.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * VÆLITH 1.0.0 «رين» (Ren) — Official Release Registry & Brand Constants.
+ * VÆLITH 1.2.0 «نيون» (Neon) — Official Release Registry & Brand Constants.
  * Formerly known as Moriyumi (v1–v7); maintains full in-place upgrade compatibility.
  */
 object MoriyumiReleaseInfo {
@@ -13,14 +13,82 @@ object MoriyumiReleaseInfo {
     const val TAGLINE_EN: String = "Beyond the Ordinary."
     const val TAGLINE_AR: String = "ما وراء المألوف"
     const val LEGACY_NAME: String = "Moriyumi"
-    const val VERSION_NAME: String = "1.0.0"
-    const val VERSION_CODE: Int = 80001
-    const val CODENAME_AR: String = "رين"
-    const val CODENAME_EN: String = "Ren"
-    const val DISPLAY_TAG_AR: String = "VÆLITH v1.0.0 «رين»"
-    const val DISPLAY_TAG_FULL: String = "VÆLITH 1.0.0 — رين (Ren)"
+    const val VERSION_NAME: String = "1.2.0"
+    const val VERSION_CODE: Int = 80003
+    const val CODENAME_AR: String = "نيون"
+    const val CODENAME_EN: String = "Neon"
+    const val DISPLAY_TAG_AR: String = "VÆLITH v1.2.0 «نيون»"
+    const val DISPLAY_TAG_FULL: String = "VÆLITH 1.2.0 — نيون (Neon)"
     const val DEVELOPER_AR: String = "عبدالعظيم الشريقي / موري"
     const val DEVELOPER_EN: String = "Abdelazim Al-Shuraiki / Mory"
+    val IDEA_CONTRIBUTORS_AR: List<String> = listOf(
+        "بارنيس",
+        "علي السعداوي",
+        "مروان ابلول",
+        "morax21hp",
+        "رانيا طلحان",
+        "زياد مفرح",
+        "ريان فلكي",
+    )
+    val IDEA_CONTRIBUTORS_EN: List<String> = listOf(
+        "Barnes",
+        "Ali Al-Saadawi",
+        "Marwan Abloul",
+        "morax21hp",
+        "Rania Talhan",
+        "Ziyad Mufarreh",
+        "Rayan Falaki",
+    )
+}
+
+@Serializable
+enum class WorkspaceProfile(val labelAr: String, val subtitleAr: String) {
+    MINIMAL("صافي", "كتابة هادئة بلا أي تشتيت أو أزرار إضافية"),
+    NOVELIST("روائي", "الفصول وبناء العوالم والشعر العربي وتصدير الكتب"),
+    STUDENT("طالب", "دراسة PDF ودفاتر الحبر وبطاقات المراجعة SM-2"),
+    FULL_STUDIO("استوديو كامل", "كافة أدوات فاليث ومساحات المعرفة مفتوحة"),
+    ;
+
+    companion object {
+        fun fromStored(raw: String?): WorkspaceProfile =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: FULL_STUDIO
+    }
+}
+
+@Serializable
+enum class VaelithMotionPreset(val labelAr: String) {
+    FULL("كامل"),
+    REDUCED("خفيف"),
+    OFF("مغلق"),
+    ;
+
+    companion object {
+        fun fromStored(raw: String?): VaelithMotionPreset =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: FULL
+    }
+}
+
+@Serializable
+enum class VaelithHapticsPreset(val labelAr: String) {
+    SOFT("ناعم"),
+    CRISP("قوي"),
+    OFF("مغلق"),
+    ;
+
+    companion object {
+        fun fromStored(raw: String?): VaelithHapticsPreset =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: SOFT
+    }
+}
+
+@Serializable
+enum class SolarSpeedPreset(val label: String, val multiplier: Float) {
+    CINEMATIC_SLOW("0.15x", 0.15f),
+    GENTLE("0.3x", 0.30f),
+    CALM("0.5x", 0.50f),
+    NORMAL("1x", 1.0f),
+    FAST("3x", 3.0f),
+    HYPER("8x", 8.0f),
 }
 
 @Serializable
@@ -485,6 +553,12 @@ data class MoriyumiSettings(
     val pdfFlipHorizontal: Boolean = true,
     val writingFontFamily: String = WritingFontFamily.SANS.name,
     val focusParagraphMode: Boolean = false,
+    // v1.2 «نيون» (Neon) — Workspace Profiles, Motion/Haptics Presets, Interactive Notch & Solar Speeds
+    val workspaceProfile: String = WorkspaceProfile.FULL_STUDIO.name,
+    val motionPreset: String = VaelithMotionPreset.FULL.name,
+    val hapticsPreset: String = VaelithHapticsPreset.SOFT.name,
+    val interactiveNotchEnabled: Boolean = true,
+    val solarSpeedMultiplier: Float = 0.30f,
 ) {
     val resolvedCounterUnitMode: CounterUnitMode
         get() = runCatching { CounterUnitMode.valueOf(counterUnitMode) }.getOrDefault(CounterUnitMode.BOTH)
@@ -496,6 +570,12 @@ data class MoriyumiSettings(
         get() = runCatching { WritingTextAlign.valueOf(writingTextAlign) }.getOrDefault(WritingTextAlign.START)
     val resolvedWritingFontFamily: WritingFontFamily
         get() = runCatching { WritingFontFamily.valueOf(writingFontFamily) }.getOrDefault(WritingFontFamily.SANS)
+    val resolvedWorkspaceProfile: WorkspaceProfile
+        get() = WorkspaceProfile.fromStored(workspaceProfile)
+    val resolvedMotionPreset: VaelithMotionPreset
+        get() = if (reduceMotion) VaelithMotionPreset.OFF else VaelithMotionPreset.fromStored(motionPreset)
+    val resolvedHapticsPreset: VaelithHapticsPreset
+        get() = VaelithHapticsPreset.fromStored(hapticsPreset)
 }
 
 @Serializable

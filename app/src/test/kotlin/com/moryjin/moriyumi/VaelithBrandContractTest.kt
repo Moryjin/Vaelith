@@ -19,17 +19,20 @@ class VaelithBrandContractTest {
     }
 
     @Test
-    fun brandConstantsMatchVaelith100RenIdentity() {
+    fun brandConstantsMatchVaelith120NeonIdentity() {
         assertEquals("VÆLITH", MoriyumiReleaseInfo.BRAND_NAME)
         assertEquals("Vaelith", MoriyumiReleaseInfo.BRAND_ASCII)
         assertEquals("فاليث", MoriyumiReleaseInfo.BRAND_AR)
         assertEquals("Beyond the Ordinary.", MoriyumiReleaseInfo.TAGLINE_EN)
         assertEquals("Moriyumi", MoriyumiReleaseInfo.LEGACY_NAME)
-        assertEquals("1.0.0", MoriyumiReleaseInfo.VERSION_NAME)
-        assertEquals("رين", MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("1.2.0", MoriyumiReleaseInfo.VERSION_NAME)
+        assertEquals("نيون", MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("Neon", MoriyumiReleaseInfo.CODENAME_EN)
+        assertTrue("Barnes must be listed in Idea Contributors", "بارنيس" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Ali Al-Saadawi must be listed in Idea Contributors", "علي السعداوي" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
         assertTrue(
-            "versionCode must strictly exceed legacy 70001 for in-place upgrades",
-            MoriyumiReleaseInfo.VERSION_CODE > 70001,
+            "versionCode must strictly exceed v1.1.0 (80002) for in-place upgrades",
+            MoriyumiReleaseInfo.VERSION_CODE > 80002,
         )
     }
 
@@ -76,7 +79,7 @@ class VaelithBrandContractTest {
     @Test
     fun noInternalDeveloperJargonInUserFacingUiText() {
         val root = repoRoot()
-        val forbiddenTokens = listOf("AES-256-GCM", "Android Keystore", "Liquid Glass", "Syncthing", "(Build ")
+        val forbiddenTokens = listOf("AES-256-GCM", "Android Keystore", "Liquid Glass", "Syncthing", "(Build ", "v6 «ريماي»", "v6 ريماي")
         val uiDir = File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui")
         val leaks = mutableListOf<String>()
         uiDir.walkTopDown()

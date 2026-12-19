@@ -134,6 +134,18 @@ internal fun extractMoriPathFromArgs(args: List<String>): Path? {
     return null
 }
 
+internal fun extractVaelithPackagePathFromArgs(args: List<String>): Path? {
+    for (raw in args) {
+        val cleaned = raw.trim().trim('"').trim()
+        if (cleaned.isEmpty() || cleaned.startsWith("-")) continue
+        if (cleaned.lowercase(Locale.ROOT).endsWith(".vaelith")) {
+            val path = runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
+            if (path != null) return path
+        }
+    }
+    return null
+}
+
 private fun openUnlockedSession(
     config: VaultLaunchConfig,
     keyManager: VaultKeyManager,
@@ -245,6 +257,7 @@ fun main(args: Array<String>) {
 
     val startMinimized = launchArgs.any { it.equals("--minimized", ignoreCase = true) }
     val initialMoriPath = extractMoriPathFromArgs(launchArgs)
+    val initialVaelithPkgPath = extractVaelithPackagePathFromArgs(launchArgs)
 
     application {
         val keyManager = remember(config) { VaultKeyManager(config.vaultDir, config.mode) }
@@ -260,6 +273,7 @@ fun main(args: Array<String>) {
         var isWindowVisible by remember { mutableStateOf(true) }
         var showWindowSignal by remember { mutableStateOf(0L) }
         var pendingMoriPath by remember { mutableStateOf(initialMoriPath) }
+        var pendingVaelithPkgPath by remember { mutableStateOf(initialVaelithPkgPath) }
         var session by remember { mutableStateOf<VaultAppSession>(VaultAppSession.Locked()) }
 
         fun bringWindowToFront() {
@@ -358,13 +372,17 @@ fun main(args: Array<String>) {
             }
         }
 
-        // Listen for forwarded arguments from secondary instances (including Arabic Unicode .mori paths)
+        // Listen for forwarded arguments from secondary instances (including Arabic Unicode .mori & .vaelith paths)
         LaunchedEffect(Unit) {
             for (forwardedArgs in incomingArgsChannel) {
                 bringWindowToFront()
                 val forwardedMori = extractMoriPathFromArgs(forwardedArgs)
                 if (forwardedMori != null) {
                     pendingMoriPath = forwardedMori
+                }
+                val forwardedPkg = extractVaelithPackagePathFromArgs(forwardedArgs)
+                if (forwardedPkg != null) {
+                    pendingVaelithPkgPath = forwardedPkg
                 }
             }
         }
@@ -376,6 +394,33 @@ fun main(args: Array<String>) {
             pendingMoriPath = null
             bringWindowToFront()
             active.controller.enqueueMoriRestore(moriPath)
+        }
+
+        // Hand off pending .vaelith portable note package import as soon as the vault is unlocked
+        LaunchedEffect(session, pendingVaelithPkgPath) {
+            val active = session as? VaultAppSession.Unlocked ?: return@LaunchedEffect
+            val pkgPath = pendingVaelithPkgPath ?: return@LaunchedEffect
+            pendingVaelithPkgPath = null
+            bringWindowToFront()
+            active.scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val raw = Files.readAllBytes(pkgPath)
+                    if (com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.isEncryptedPackage(raw)) {
+                        active.controller.postStatusMessage("حزمة .vaelith مشفّرة بكلمة مرور — افتحها من قسم النسخ والاستعادة بالإعدادات")
+                        return@runCatching
+                    }
+                    val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.decodePackage(raw).getOrThrow()
+                    val imported = decoded.payload.note.copy(
+                        id = java.util.UUID.randomUUID().toString(),
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                    active.repo.upsertNote(imported)
+                    active.controller.openNote(imported.id)
+                    active.controller.postStatusMessage("تم استيراد ملاحظة .vaelith بنجاح: ${imported.title.ifBlank { "ملاحظة فاليث" }}")
+                }.onFailure { err ->
+                    active.controller.postStatusMessage("تعذّر فتح حزمة .vaelith: ${err.message ?: "ملف غير صالح"}")
+                }
+            }
         }
 
         fun handleWindowCloseRequest() {
@@ -403,6 +448,12 @@ fun main(args: Array<String>) {
         ) {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(960, 620)
+                runCatching {
+                    val iconStream = object {}.javaClass.classLoader?.getResourceAsStream("icons/vaelith_a1_256.png")
+                    if (iconStream != null) {
+                        window.iconImage = javax.imageio.ImageIO.read(iconStream)
+                    }
+                }
                 DwmWindowEffects.applyWindowsBackdrop(window, isDark = true)
             }
 

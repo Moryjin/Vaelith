@@ -590,16 +590,17 @@ fun SolarSystemAndEarthScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(trf("سرعة الدورة الفلكية: %1\$sx", "%.1f".format(timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0.5f, 1f, 3f, 8f).forEach { spd ->
+                        Text(trf("سرعة الدورة الفلكية: %1\$sx", "%.2f".format(timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(com.moryjin.moriyumi.core.model.SolarSpeedPreset.entries) { preset ->
+                                val active = kotlin.math.abs(timeSpeed - preset.multiplier) < 0.02f
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (timeSpeed == spd) VaelithPrimitives.Violet400.copy(alpha = 0.24f) else VaelithPrimitives.Midnight800,
-                                    border = BorderStroke(1.dp, if (timeSpeed == spd) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { timeSpeed = spd },
+                                    color = if (active) VaelithPrimitives.Violet400.copy(alpha = 0.24f) else VaelithPrimitives.Midnight800,
+                                    border = BorderStroke(1.dp, if (active) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { timeSpeed = preset.multiplier },
                                 ) {
-                                    Text("${spd}x", fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Text(preset.label, fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                 }
                             }
                         }

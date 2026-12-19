@@ -273,7 +273,7 @@ fun QuoteCardStudioDialog(
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("— $authorFooter", color = accCol, style = MaterialTheme.typography.labelSmall)
-                            Text(tr("VÆLITH · فاليث «رين»"), color = txtCol.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
+                            Text(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR, color = txtCol.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -391,7 +391,8 @@ private fun renderQuoteCardPng(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     val textWidth = w - 260
-    val layout = StaticLayout.Builder.obtain(quote.ifBlank { "Moriyumi" }, 0, quote.ifBlank { "Moriyumi" }.length, bodyPaint, textWidth)
+    val safeQuote = quote.ifBlank { com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME }
+    val layout = StaticLayout.Builder.obtain(safeQuote, 0, safeQuote.length, bodyPaint, textWidth)
         .setAlignment(Layout.Alignment.ALIGN_CENTER)
         .setLineSpacing(16f, 1.12f)
         .build()
@@ -413,10 +414,10 @@ private fun renderQuoteCardPng(
         textSize = 30f
         textAlign = Paint.Align.LEFT
     }
-    canvas.drawText(tr("VÆLITH 1.0 «رين»"), 130f, h - 205f, brandPaint)
+    canvas.drawText(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR, 130f, h - 205f, brandPaint)
 
     val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-    val outFile = File(exportDir, "moriyumi_quote_${System.currentTimeMillis()}.png")
+    val outFile = File(exportDir, "vaelith_quote_${System.currentTimeMillis()}.png")
     outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 96, it) }
     bmp.recycle()
     return outFile
