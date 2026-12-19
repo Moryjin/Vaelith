@@ -116,7 +116,7 @@ fun EditorNeonPowerSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = c.primary)
                     Text(
-                        text = tr("أدوات الكتابة الاحترافية — 1.2 NEON"),
+                        text = tr("أدوات التنسيق والكتابة"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = c.foreground,
                     )
@@ -147,7 +147,7 @@ fun EditorNeonPowerSheet(
                 ) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = c.primary)
                     Text(
-                        text = tr("فتح استوديو أصوات التركيز المستقل (مكيف قديم + خلاط 3 أصوات)"),
+                        text = tr("فتح أصوات التركيز والمزاج"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = c.primary,
                     )
@@ -157,7 +157,7 @@ fun EditorNeonPowerSheet(
             // 1. Word-Style Lists (Roman, Arabic, Western, Emoji)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, tint = c.secondary, modifier = Modifier.size(18.dp))
-                Text(tr("الترقيم والتعداد مثل وورد"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
+                Text(tr("القوائم والترقيم"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -329,13 +329,13 @@ fun EditorNeonPowerSheet(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(tr("مشاركة الملاحظة بصيغة .vaelith الرسمية"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
+                        Text(tr("مشاركة الملاحظة كملف فاليث"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
                         OutlinedTextField(
                             value = packagePassphrase,
                             onValueChange = { packagePassphrase = it },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            label = { Text(tr("كلمة مرور اختيارية للتشفير المحلي")) },
+                            label = { Text(tr("كلمة مرور اختيارية لحماية الملف")) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val exportScope = rememberCoroutineScope()
@@ -383,7 +383,7 @@ fun EditorNeonPowerSheet(
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.size(6.dp))
-                            Text(tr("تصدير ومشاركة .vaelith"), fontWeight = FontWeight.Bold)
+                            Text(tr("مشاركة كملف فاليث"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }

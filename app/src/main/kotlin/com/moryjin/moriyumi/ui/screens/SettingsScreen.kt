@@ -156,10 +156,10 @@ fun SettingsScreen(
                 }
                 vm.importVaelithPackageBytes(rawBytes, backupPass.ifBlank { null }).getOrThrow()
             }.onSuccess {
-                backupFeedback = tr("تم استيراد حزمة .vaelith وإضافتها إلى ملاحظاتك بنجاح!")
-                Toast.makeText(context, tr("تم استيراد ملاحظة .vaelith بنجاح"), Toast.LENGTH_SHORT).show()
+                backupFeedback = tr("تم استيراد الملاحظة وإضافتها إلى خزنتك بنجاح.")
+                Toast.makeText(context, tr("تم استيراد الملاحظة بنجاح"), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                backupFeedback = err.message ?: tr("تعذر فتح ملف .vaelith — تأكد من كلمة المرور إن كان مشفّراً")
+                backupFeedback = err.message ?: tr("تعذر فتح الملف — تأكد من كلمة المرور إن كان محمياً")
             }
         }
     }
@@ -381,7 +381,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Description, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(tr("استيراد ملاحظة بصيغة .vaelith"), color = c.primary, fontWeight = FontWeight.Bold)
+                        Text(tr("استيراد ملاحظة من ملف فاليث"), color = c.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -911,7 +911,7 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (settings.securityEnabled) trf("القفل مفعّل — رمزك محمي بـ PBKDF2 600k ومفتاح Keystore، والقفل التلقائي بعد %1\$s دقيقة.", autoLockMin) else tr("احمِ ملاحظاتك الخاصة برمز سري (6 أرقام على الأقل) وبصمة جهازك."),
+                            text = if (settings.securityEnabled) trf("القفل مفعّل — ملاحظاتك محمية بتشفير كامل على جهازك، والقفل التلقائي بعد %1\$s دقيقة.", autoLockMin) else tr("احمِ ملاحظاتك الخاصة برمز سري (6 أرقام على الأقل) وبصمة جهازك."),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.muted,
                         )

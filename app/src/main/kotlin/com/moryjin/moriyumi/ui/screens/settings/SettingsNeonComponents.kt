@@ -49,11 +49,11 @@ import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
  */
 enum class SettingsHubCategory(val labelAr: String, val keywords: String) {
     ALL("الكل", ""),
-    WORKSPACE("العمل والواجهة", "وضع صافي روائي طالب استوديو نوتش واجهة لغة minimal novelist student notch language profile"),
-    APPEARANCE("المظهر والخطوط", "ثيم مظهر خط خطوط ورق ألوان داكن فاتح theme font paper dark light amoled"),
+    WORKSPACE("الواجهة", "وضع بسيط كاتب طالب كامل شريط عائم واجهة لغة minimal novelist student language profile"),
+    APPEARANCE("المظهر", "ثيم مظهر خط خطوط ورق ألوان داكن فاتح theme font paper dark light amoled"),
     WRITING_SOUND("الكتابة والصوت", "كتابة صوت مكيف مطر نار تركيز اهتزاز حركة إملاء sound ambient ac motion haptics focus"),
-    PRIVACY("الخصوصية والقفل", "قفل سر بصمة أمان رمز استرداد خصوصية lock pin biometric privacy security"),
-    BACKUP("النسخ والبيانات", "نسخ احتياطي استعادة تصدير استيراد سلة مجلدات drive obsidian backup export import vaelith"),
+    PRIVACY("القفل والخصوصية", "قفل سر بصمة أمان رمز استرداد خصوصية lock pin biometric privacy security"),
+    BACKUP("النسخ الاحتياطي", "نسخ احتياطي استعادة تصدير استيراد سلة مجلدات drive obsidian backup export import vaelith"),
     ABOUT("حول التطبيق", "حول مطور مساهمين بارنيس علي تحديث إصدار about credits version update"),
 }
 
@@ -80,7 +80,7 @@ fun SettingsCalmSearchAndCategoriesBar(
                     }
                 }
             },
-            placeholder = { Text(tr("ابحث في الإعدادات (مكيف، قفل، خط، نسخ، نوتش…)")) },
+            placeholder = { Text(tr("ابحث في الإعدادات (قفل، خط، مظهر، صوت…)")) },
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -148,7 +148,7 @@ fun SettingsNeonWorkspaceAndMotionCard(
     AtelierCard(containerColor = c.surfaceTint.copy(alpha = 0.68f), borderColor = c.primary.copy(alpha = 0.35f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
-            Text(tr("أوضاع العمل الأربعة والنوتش التفاعلي (1.2 NEON)"), style = MaterialTheme.typography.titleSmall, color = c.primary)
+            Text(tr("أسلوب المساحة والحركة"), style = MaterialTheme.typography.titleSmall, color = c.primary)
         }
         Spacer(modifier = Modifier.height(8.dp))
         FlowRow(
@@ -191,8 +191,8 @@ fun SettingsNeonWorkspaceAndMotionCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(tr("الكبسولة التفاعلية حول النوتش"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
-                Text(tr("عرض أصوات التركيز والمؤقت بهدوء حول ثقب الكاميرا"), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                Text(tr("شريط الصوت العائم"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
+                Text(tr("يُظهر الصوت الشغّال أعلى الشاشة لإيقافه بلمسة واحدة"), style = MaterialTheme.typography.labelSmall, color = c.muted)
             }
             Switch(
                 checked = settings.interactiveNotchEnabled,
@@ -207,7 +207,7 @@ fun SettingsNeonWorkspaceAndMotionCard(
         Spacer(modifier = Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Rounded.Vibration, contentDescription = null, tint = c.secondary, modifier = Modifier.size(16.dp))
-            Text(tr("شدة الحركة والتفاعل اللمسي:"), style = MaterialTheme.typography.labelMedium, color = c.muted)
+            Text(tr("سلاسة الحركة واهتزاز اللمس"), style = MaterialTheme.typography.labelMedium, color = c.muted)
         }
         Spacer(modifier = Modifier.height(6.dp))
         FlowRow(

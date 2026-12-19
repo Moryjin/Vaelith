@@ -431,7 +431,7 @@ fun NotesStudioScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = tr("استوديو VÆLITH 1.2 نيون"),
+                                contentDescription = tr("أدوات فاليث"),
                                 tint = c.primary,
                                 modifier = Modifier.size(18.dp),
                             )

@@ -2899,7 +2899,7 @@ private fun NoteEditorUnifiedTopToolbar(
                     item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Undo, label = tr("تراجع"), highlight = canUndo, onClick = onUndo) }
                     item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Redo, label = tr("إعادة"), highlight = canRedo, onClick = onRedo) }
                 }
-                item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("أدوات نيون"), highlight = true, onClick = onOpenNeonTools) }
+                item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("التنسيق"), highlight = true, onClick = onOpenNeonTools) }
                 item { RibbonActionChip(icon = Icons.Rounded.FormatColorFill, label = tr("الورقة"), highlight = hasCustomPaperTint, onClick = onOpenPageStyle) }
                 if (!isReadingMode) {
                     item { RibbonActionChip(icon = Icons.Rounded.RecordVoiceOver, label = tr("إملاء"), highlight = true, onClick = onVoiceDictation) }

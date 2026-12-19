@@ -940,7 +940,7 @@ private fun MoriyumiShell(
                 val m = sec / 60
                 val s = sec % 60
                 String.format(java.util.Locale.US, "%02d:%02d", m, s)
-            } ?: "LIVE"
+            } ?: tr("شغّال")
             com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
                 title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
                 subtitle = timerSuffix,

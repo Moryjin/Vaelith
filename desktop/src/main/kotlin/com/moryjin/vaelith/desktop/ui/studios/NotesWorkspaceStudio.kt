@@ -1122,7 +1122,7 @@ private fun CenterNoteEditorArea(
         LockedNoteGateCard(
             icon = Icons.Rounded.EnhancedEncryption,
             title = "ملاحظة سرّية مشفّرة",
-            subtitle = "تمت حماية عنوان ومحتوى ومرفقات هذه الملاحظة بتشفير AES-256-GCM. اضغط لفتحها مؤقتاً داخل الجلسة الحالية.",
+            subtitle = "تمت حماية عنوان ومحتوى ومرفقات هذه الملاحظة بتشفير كامل. اضغط لفتحها مؤقتاً داخل الجلسة الحالية.",
             actionLabel = "فتح الملاحظة السرّية",
             actionIcon = Icons.Rounded.LockOpen,
             onAction = { uiScope.launch { controller.openNote(note.id, unlockSecret = true) } },

@@ -134,12 +134,12 @@ fun NeonStudiosDialog(
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
                         Column {
                             Text(
-                                "استوديو VÆLITH 1.2 «نيون» — Windows",
+                                "أدوات فاليث",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = c.foreground,
                             )
                             Text(
-                                "EPUB 3 · الاستيراد الشامل · .vaelith وQR · أدوات PDF أوفلاين · الرياضيات وLaTeX",
+                                "الكتب وملخصك · الاستيراد والمشاركة · دمج وقص PDF · الحاسبة والمعادلات",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.muted,
                             )
@@ -161,10 +161,10 @@ fun NeonStudiosDialog(
                 ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            0 to "الكتب وWrapped",
-                            1 to "الاستيراد و.vaelith",
-                            2 to "دمج/قص PDF",
-                            3 to "الرياضيات وLaTeX",
+                            0 to "الكتب وملخصك",
+                            1 to "الاستيراد والمشاركة",
+                            2 to "دمج وقص PDF",
+                            3 to "الحاسبة والمعادلات",
                         ).forEach { (idx, title) ->
                             val sel = activeTab == idx
                             Surface(
@@ -197,12 +197,12 @@ fun NeonStudiosDialog(
                     when (activeTab) {
                         0 -> {
                             Text(
-                                "حصاد VÆLITH Wrapped: ${wrapped.totalNotes} ملاحظة · ${wrapped.totalWords} كلمة · أطول ملاحظة: ${wrapped.longestNoteTitle ?: "—"}",
+                                "ملخص كتاباتك: ${wrapped.totalNotes} ملاحظة · ${wrapped.totalWords} كلمة · أطول ملاحظة: ${wrapped.longestNoteTitle ?: "—"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.foreground,
                             )
                             Text(
-                                "رادار النثر (الملاحظة المفتوحة): ${proseRadar.wordCount} كلمة · ${proseRadar.sentenceCount} جملة · جمل طويلة (>35 كلمة): ${proseRadar.longSentenceCount}",
+                                "الملاحظة المفتوحة: ${proseRadar.wordCount} كلمة · ${proseRadar.sentenceCount} جملة · جمل طويلة: ${proseRadar.longSentenceCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.muted,
                             )
@@ -224,20 +224,20 @@ fun NeonStudiosDialog(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 VaelithPrimaryButton(
-                                    text = "تصدير كتاب EPUB 3",
+                                    text = "تصدير كتاب إلكتروني (EPUB)",
                                     onClick = {
                                         scope.launch {
                                             val savePath = withContext(Dispatchers.IO) {
                                                 WindowsFileDialogs.pickSaveFile(
-                                                    title = "حفظ كتاب EPUB 3",
+                                                    title = "حفظ الكتاب الإلكتروني",
                                                     defaultFileName = "Vaelith_Book.epub",
                                                     allowedExtensions = listOf("epub"),
                                                 )
                                             } ?: return@launch
                                             val res = controller.exportEpub3Book(bookTitle, bookAuthor, savePath)
                                             feedback = res.fold(
-                                                onSuccess = { "تم تصدير EPUB 3 ($it فصول) إلى: $savePath ✨" },
-                                                onFailure = { it.message ?: "فشل تصدير EPUB 3." },
+                                                onSuccess = { "تم تصدير الكتاب ($it فصول) بنجاح ✨" },
+                                                onFailure = { it.message ?: "تعذّر تصدير الكتاب." },
                                             )
                                         }
                                     },
@@ -260,7 +260,7 @@ fun NeonStudiosDialog(
 
                         1 -> {
                             Text(
-                                "استورد ملفات Google Keep (JSON/HTML) أو Obsidian / Notion (Markdown/CSV) أو أرشيفات ZIP كاملة أوفلاين.",
+                                "انقل ملاحظاتك بسهولة من Google Keep أو Notion أو Obsidian أو أي ملف نصي مباشرة على جهازك.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.muted,
                             )
@@ -301,13 +301,13 @@ fun NeonStudiosDialog(
                                         }
                                     },
                                 ) {
-                                    Text("تصدير الملاحظة الحالية (.vaelith)")
+                                    Text("مشاركة كملف فاليث")
                                 }
                             }
                             OutlinedTextField(
                                 value = vaelithPass,
                                 onValueChange = { vaelithPass = it },
-                                label = { Text("كلمة مرور اختيارية لحزمة .vaelith") },
+                                label = { Text("كلمة مرور اختيارية لحماية الملف") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -318,32 +318,32 @@ fun NeonStudiosDialog(
                                     onClick = {
                                         val note = activeEditor?.note
                                         if (note == null) {
-                                            feedback = "افتح ملاحظة لتوليد رمز VQ1 لها."
+                                            feedback = "افتح ملاحظة لتوليد رمز مشاركة لها."
                                         } else {
                                             OfflineQrNoteCodec.encode(note.title, note.content).onSuccess { code ->
                                                 qrGenerated = code
-                                                feedback = "تم توليد رمز VQ1 أوفلاين (${code.length} حرف) ✨"
+                                                feedback = "تم توليد رمز المشاركة بنجاح ✨"
                                             }.onFailure { feedback = it.message }
                                         }
                                     },
-                                ) { Text("توليد رمز QR (VQ1)") }
+                                ) { Text("توليد رمز مشاركة") }
                                 OutlinedButton(
                                     onClick = {
                                         OfflineQrNoteCodec.decode(qrInput).onSuccess { payload ->
                                             scope.launch {
                                                 val imported = NoteItem(
                                                     id = UUID.randomUUID().toString(),
-                                                    title = payload.title.ifBlank { "ملاحظة QR" },
+                                                    title = payload.title.ifBlank { "ملاحظة مستوردة" },
                                                     content = payload.content,
                                                 )
                                                 controller.repo.upsertNote(imported)
                                                 controller.openNote(imported.id)
                                                 qrInput = ""
-                                                feedback = "تم استيراد الملاحظة من رمز QR بنجاح ✨"
+                                                feedback = "تم استيراد الملاحظة بنجاح ✨"
                                             }
                                         }.onFailure { feedback = it.message }
                                     },
-                                ) { Text("استيراد من رمز VQ1") }
+                                ) { Text("استيراد من الرمز") }
                             }
                             qrGenerated?.let { code ->
                                 Text(code.take(140) + if (code.length > 140) "…" else "", style = MaterialTheme.typography.labelSmall, color = c.primary)
@@ -351,7 +351,7 @@ fun NeonStudiosDialog(
                             OutlinedTextField(
                                 value = qrInput,
                                 onValueChange = { qrInput = it },
-                                label = { Text("الصق رمز VQ1:... هنا للاستيراد") },
+                                label = { Text("الصق رمز المشاركة هنا") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -359,7 +359,7 @@ fun NeonStudiosDialog(
 
                         2 -> {
                             Text(
-                                "أدوات PDF أوفلاين 100% مدعومة بـ Apache PDFBox المدمج محلياً:",
+                                "ادمج ملفي PDF معاً أو استخرج الصفحات التي تريدها مباشرة على جهازك:",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.muted,
                             )
@@ -431,7 +431,7 @@ fun NeonStudiosDialog(
                                 OutlinedTextField(
                                     value = mathExpr,
                                     onValueChange = { mathExpr = it },
-                                    label = { Text("تعبير حسابي ذكي") },
+                                    label = { Text("اكتب عملية حسابية") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -446,7 +446,7 @@ fun NeonStudiosDialog(
                                 OutlinedTextField(
                                     value = latexExpr,
                                     onValueChange = { latexExpr = it },
-                                    label = { Text("معادلة LaTeX أوفلاين") },
+                                    label = { Text("اكتب معادلة رياضية") },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Surface(

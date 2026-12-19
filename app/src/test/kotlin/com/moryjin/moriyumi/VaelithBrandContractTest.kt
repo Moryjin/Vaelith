@@ -79,23 +79,44 @@ class VaelithBrandContractTest {
     @Test
     fun noInternalDeveloperJargonInUserFacingUiText() {
         val root = repoRoot()
-        val forbiddenTokens = listOf("AES-256-GCM", "Android Keystore", "Liquid Glass", "Syncthing", "(Build ", "v6 «ريماي»", "v6 ريماي")
-        val uiDir = File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui")
+        val forbiddenTokens = listOf(
+            "AES-256-GCM",
+            "Android Keystore",
+            "PBKDF2",
+            "Liquid Glass",
+            "Syncthing",
+            "(Build ",
+            "v6 «ريماي»",
+            "v6 ريماي",
+            "1.2 NEON",
+            "1.2 نيون",
+            "أوضاع العمل الأربعة",
+            "النوتش التفاعلي",
+            "VQ1",
+            "Apache PDFBox",
+            "Skia GPU",
+        )
+        val uiDirs = listOf(
+            File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui"),
+            File(root, "desktop/src/main/kotlin/com/moryjin/vaelith/desktop/ui"),
+        )
         val leaks = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                file.readLines().forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
-                        forbiddenTokens.forEach { token ->
-                            if (line.contains(token)) {
-                                leaks += "${file.relativeTo(root).path}:${idx + 1} ($token)"
+        uiDirs.filter { it.exists() }.forEach { uiDir ->
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    file.readLines().forEachIndexed { idx, line ->
+                        val trimmed = line.trim()
+                        if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                            forbiddenTokens.forEach { token ->
+                                if (line.contains(token)) {
+                                    leaks += "${file.relativeTo(root).path}:${idx + 1} ($token)"
+                                }
                             }
                         }
                     }
                 }
-            }
+        }
         assertTrue(
             "Internal developer jargon must not appear in user-facing UI: $leaks",
             leaks.isEmpty(),

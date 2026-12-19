@@ -43,10 +43,10 @@ object MoriyumiReleaseInfo {
 
 @Serializable
 enum class WorkspaceProfile(val labelAr: String, val subtitleAr: String) {
-    MINIMAL("صافي", "كتابة هادئة بلا أي تشتيت أو أزرار إضافية"),
-    NOVELIST("روائي", "الفصول وبناء العوالم والشعر العربي وتصدير الكتب"),
-    STUDENT("طالب", "دراسة PDF ودفاتر الحبر وبطاقات المراجعة SM-2"),
-    FULL_STUDIO("استوديو كامل", "كافة أدوات فاليث ومساحات المعرفة مفتوحة"),
+    MINIMAL("بسيط", "واجهة هادئة للتركيز على الكتابة فقط"),
+    NOVELIST("كاتب", "أدوات الفصول والروايات والشعر وتصدير الكتب"),
+    STUDENT("طالب", "مذاكرة المستندات ودفاتر الحبر وبطاقات المراجعة"),
+    FULL_STUDIO("كامل", "جميع أدوات ومساحات فاليث مفتوحة"),
     ;
 
     companion object {

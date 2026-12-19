@@ -249,12 +249,12 @@ fun VaelithNeonStudiosHubSheet(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = c.primary)
                     Column {
                         Text(
-                            tr("استوديو VÆLITH 1.2 نيون"),
+                            tr("أدوات فاليث"),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = c.foreground,
                         )
                         Text(
-                            tr("الكتب وEPUB 3 · PDF والخطوط · الاستيراد الشامل · الرياضيات وLaTeX"),
+                            tr("الكتب · الطباعة والخطوط · الاستيراد · الحاسبة"),
                             style = MaterialTheme.typography.labelSmall,
                             color = c.muted,
                         )
@@ -271,10 +271,10 @@ fun VaelithNeonStudiosHubSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
-                    0 to tr("الكتب وWrapped"),
-                    1 to tr("PDF والخطوط"),
-                    2 to tr("الاستيراد وQR"),
-                    3 to tr("الرياضيات وLaTeX"),
+                    0 to tr("الكتب وملخصك"),
+                    1 to tr("الطباعة والخطوط"),
+                    2 to tr("الاستيراد والمشاركة"),
+                    3 to tr("الحاسبة والمعادلات"),
                 ).forEach { (idx, title) ->
                     val selected = activeTab == idx
                     Surface(
@@ -327,7 +327,7 @@ fun VaelithNeonStudiosHubSheet(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                tr("حصاد VÆLITH Wrapped"),
+                                tr("ملخص كتاباتك"),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = c.primary,
                             )
@@ -372,7 +372,7 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("تجميع كتاب EPUB 3 أوفلاين"),
+                                    tr("تصدير كتاب إلكتروني (EPUB)"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -397,7 +397,7 @@ fun VaelithNeonStudiosHubSheet(
                                     scope.launch {
                                         val fullNotes = vm.loadFirstActiveNotesForExport(limit = 30)
                                         if (fullNotes.isEmpty()) {
-                                            statusMessage = tr("أنشئ ملاحظة واحدة على الأقل لتجميع كتاب EPUB 3.")
+                                            statusMessage = tr("أنشئ ملاحظة واحدة على الأقل لتصدير الكتاب.")
                                             return@launch
                                         }
                                         val file = withContext(Dispatchers.IO) {
@@ -417,14 +417,14 @@ fun VaelithNeonStudiosHubSheet(
                                             }
                                         }
                                         val radar = ProseRadarAnalyzer.analyze(fullNotes.first().content)
-                                        statusMessage = tr("تم تجميع EPUB 3 (${fullNotes.size} فصول · رادار النثر: ${radar.wordCount} كلمة في الفصل الأول) ✨")
-                                        MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة كتاب EPUB 3"))
+                                        statusMessage = tr("تم تجهيز الكتاب بنجاح (${fullNotes.size} فصول · ${radar.wordCount} كلمة في الفصل الأول) ✨")
+                                        MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("تصدير كتاب EPUB 3 الآن"))
+                                Text(tr("تصدير الكتاب الآن"))
                             }
                         }
                     }
@@ -442,7 +442,7 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("تصدير PDF انتقائي بإطار وعلامة مائية"),
+                                    tr("تصدير PDF بتصميمك الخاص"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -533,7 +533,7 @@ fun VaelithNeonStudiosHubSheet(
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("تصدير آخر ملاحظة كـ PDF انتقائي"))
+                                Text(tr("تصدير آخر ملاحظة كملف PDF"))
                             }
                         }
                     }
@@ -547,7 +547,7 @@ fun VaelithNeonStudiosHubSheet(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                tr("أدوات PDF أوفلاين (دمج وتقسيم)"),
+                                tr("دمج وقص ملفات PDF"),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = c.foreground,
                             )
@@ -595,7 +595,7 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("استيراد الخطوط المخصّصة (.ttf / .otf / .zip)"),
+                                    tr("خطوطك المخصّصة"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -659,13 +659,13 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("الاستيراد الشامل أوفلاين"),
+                                    tr("استيراد من تطبيقات أخرى"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
                             }
                             Text(
-                                tr("استورد ملفات Google Keep (JSON/HTML) وObsidian وNotion (Markdown/CSV) وملفات TXT أو أرشيفات ZIP كاملة بلا إنترنت."),
+                                tr("انقل ملاحظاتك بسهولة من Google Keep أو Notion أو Obsidian أو أي ملف نصي مباشرة على جهازك."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.muted,
                             )
@@ -674,7 +674,7 @@ fun VaelithNeonStudiosHubSheet(
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("اختر ملفاً أو أرشيف ZIP للاستيراد"))
+                                Text(tr("اختيار ملف للاستيراد"))
                             }
                         }
                     }
@@ -690,7 +690,7 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("مشاركة واستيراد رمز QR أوفلاين (VQ1)"),
+                                    tr("مشاركة الملاحظة برمز سريع"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -706,14 +706,14 @@ fun VaelithNeonStudiosHubSheet(
                                         OfflineQrNoteCodec.encode(note.title, note.content).onSuccess { code ->
                                             qrGeneratedCode = code
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("VaelithQR", code))
-                                            Toast.makeText(context, tr("تم نسخ رمز VÆLITH QR ✨"), Toast.LENGTH_SHORT).show()
+                                            cm?.setPrimaryClip(ClipData.newPlainText("VaelithNoteCode", code))
+                                            Toast.makeText(context, tr("تم نسخ رمز المشاركة ✨"), Toast.LENGTH_SHORT).show()
                                         }.onFailure { err -> statusMessage = err.message }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("توليد ونسخ رمز QR لآخر ملاحظة"))
+                                Text(tr("نسخ رمز لآخر ملاحظة"))
                             }
                             qrGeneratedCode?.let { code ->
                                 Text(
@@ -725,7 +725,7 @@ fun VaelithNeonStudiosHubSheet(
                             OutlinedTextField(
                                 value = qrInputCode,
                                 onValueChange = { qrInputCode = it },
-                                label = { Text(tr("الصق رمز VQ1:... هنا للاستيراد")) },
+                                label = { Text(tr("الصق رمز المشاركة هنا")) },
                                 maxLines = 3,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -735,20 +735,20 @@ fun VaelithNeonStudiosHubSheet(
                                         scope.launch {
                                             val note = NoteItem(
                                                 id = UUID.randomUUID().toString(),
-                                                title = payload.title.ifBlank { "ملاحظة QR" },
+                                                title = payload.title.ifBlank { "ملاحظة مستوردة" },
                                                 content = payload.content,
                                             )
                                             vm.importUniversalNotes(listOf(note))
                                             qrInputCode = ""
-                                            statusMessage = tr("تم استيراد الملاحظة من رمز QR بنجاح ✨")
+                                            statusMessage = tr("تم استيراد الملاحظة بنجاح ✨")
                                         }
                                     }.onFailure { err ->
-                                        statusMessage = err.message ?: tr("رمز QR غير صالح.")
+                                        statusMessage = err.message ?: tr("الرمز غير صالح.")
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("استيراد ملاحظة من رمز VQ1"))
+                                Text(tr("استيراد الملاحظة من الرمز"))
                             }
                         }
                     }
@@ -769,7 +769,7 @@ fun VaelithNeonStudiosHubSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Calculate, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tr("الرياضيات الذكية وLaTeX أوفلاين"),
+                                    tr("الحاسبة والمعادلات"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.foreground,
                                 )
@@ -778,7 +778,7 @@ fun VaelithNeonStudiosHubSheet(
                                 OutlinedTextField(
                                     value = mathExpr,
                                     onValueChange = { mathExpr = it },
-                                    label = { Text(tr("تعبير حسابي (مثال: (125*4)+sqrt(144))")) },
+                                    label = { Text(tr("اكتب عملية حسابية")) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -794,7 +794,7 @@ fun VaelithNeonStudiosHubSheet(
                                 OutlinedTextField(
                                     value = latexExpr,
                                     onValueChange = { latexExpr = it },
-                                    label = { Text(tr("معادلة LaTeX أوفلاين")) },
+                                    label = { Text(tr("اكتب معادلة رياضية")) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Surface(

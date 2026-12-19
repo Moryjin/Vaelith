@@ -259,9 +259,9 @@ fun SettingsAndBackupStudio(
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Lock, contentDescription = null, tint = c.primary)
-                    Text("قفل الخزنة والتشفير الكامل (SQLCipher · PIN فقط)", style = MaterialTheme.typography.titleLarge, color = c.foreground)
+                    Text("قفل الخزنة والخصوصية", style = MaterialTheme.typography.titleLarge, color = c.foreground)
                 }
-                Text("الوضع الحالي: ${if (controller.storageMode == VaultStorageMode.PORTABLE) "بورتابل (مفتاح PBKDF2-PIN متنقّل)" else "قياسي (SQLCipher + DPAPI/PIN)"}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text("الوضع الحالي: ${if (controller.storageMode == VaultStorageMode.PORTABLE) "محمول (مشفّر برمز الدخول)" else "قياسي (مشفّر بالكامل على جهازك)"}", style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("مهلة القفل التلقائي عند الخمول (مع تفعيل PIN):", style = MaterialTheme.typography.labelMedium, color = c.muted)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -453,9 +453,9 @@ fun SettingsAndBackupStudio(
         // 5. About VÆLITH 1.2.0 «NEON» & Contributors
         item {
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
-                Text("${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · Windows 11 Native Edition", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                Text("${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · نسخة ويندوز", style = MaterialTheme.typography.titleMedium, color = c.foreground)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} — مبني بالكامل بـ Kotlin + Compose Desktop (Skia GPU + Win11 DWM Mica) مع تشفير SQLCipher وتوافق 1:1 مع أندرويد ودعم حزم .vaelith.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} — مساحة كتابة ومعرفة محلية بالكامل دون إنترنت، متوافقة مع نسختك على الهاتف ومشاركة ملفات فاليث.", style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("المساهمون في الأفكار:", style = MaterialTheme.typography.labelMedium, color = c.secondary)
                 Spacer(modifier = Modifier.height(6.dp))

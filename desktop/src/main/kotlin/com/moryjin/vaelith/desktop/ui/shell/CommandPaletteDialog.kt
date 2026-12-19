@@ -136,9 +136,9 @@ fun CommandPaletteDialog(
             add(
                 PaletteEntry(
                     id = "action:neon_studios",
-                    title = "استوديو VÆLITH 1.2 نيون (EPUB 3 / استيراد / PDF / LaTeX)",
-                    subtitle = "تجميع الكتب، الاستيراد من Keep/Notion/Obsidian، دمج PDF، وLaTeX أوفلاين",
-                    categoryLabel = "نيون 1.2",
+                    title = "أدوات فاليث (الكتب · الاستيراد · PDF · الحاسبة)",
+                    subtitle = "تصدير كتاب إلكتروني، الاستيراد من التطبيقات الأخرى، دمج PDF، والحاسبة والمعادلات",
+                    categoryLabel = "أدوات",
                     shortcutHint = "Ctrl+Shift+U",
                     icon = Icons.Rounded.AutoAwesome,
                     onExecute = {

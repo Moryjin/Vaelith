@@ -99,7 +99,7 @@ fun PdfViewerStudio(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = c.primary)
                     Column {
-                        Text("عارض ومعلّق PDF المحلي (Apache PDFBox)", style = MaterialTheme.typography.titleLarge, color = c.foreground)
+                        Text("قارئ ومعلّق PDF", style = MaterialTheme.typography.titleLarge, color = c.foreground)
                         Text(currentPdfPath?.fileName?.toString() ?: "افتح أي ملف PDF للقراءة والتعليق بالحبر وربط الصفحات بالملاحظات", style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }

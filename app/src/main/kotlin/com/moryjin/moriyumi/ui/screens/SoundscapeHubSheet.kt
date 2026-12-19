@@ -117,16 +117,16 @@ fun SoundscapeHubSheet(
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = c.primary)
                     Column {
                         Text(
-                            text = tr("استوديو أصوات التركيز"),
+                            text = tr("أصوات التركيز"),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = c.foreground,
                         )
                         Text(
                             text = if (sleepRemSec != null) {
                                 val sec = sleepRemSec ?: 0
-                                String.format(Locale.US, "خفوت تلقائي · %02d:%02d", sec / 60, sec % 60)
+                                String.format(Locale.US, "يتوقّف بعد %02d:%02d", sec / 60, sec % 60)
                             } else {
-                                tr("خلاط مستقل حتى 3 أصوات معاً · أوفلاين 100%")
+                                tr("امزج حتى 3 أصوات هادئة معاً · بدون إنترنت")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = c.muted,
