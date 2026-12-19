@@ -1241,6 +1241,59 @@ class DesktopVaultController(
         repo.updateGamification { it.copy(unseenAchievementsCount = 0) }
     }
 
+    /**
+     * VÆLITH 1.2 «NEON»: Universal offline importer (Google Keep JSON/HTML, Obsidian MD, Notion MD/CSV, ZIP, TXT).
+     */
+    suspend fun importUniversalFile(sourcePath: Path): Result<Int> = runCatching {
+        val bytes = Files.readAllBytes(sourcePath)
+        val res = com.moryjin.moriyumi.core.data.UniversalImporterEngine.importFile(
+            fileName = sourcePath.fileName.toString(),
+            bytes = bytes,
+        )
+        require(res.notes.isNotEmpty()) { "لم يُعثر على ملاحظات صالحة في الملف." }
+        res.notes.forEach { note -> repo.upsertNote(note) }
+        postStatusMessage("تم استيراد ${res.notes.size} ملاحظة (${res.sourceFormat}) ✨")
+        res.notes.size
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Compiles active non-secret notes into an EPUB 3 file offline.
+     */
+    suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = runCatching {
+        val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
+            .filter { !it.isSecretLocked }
+            .take(50)
+        require(notes.isNotEmpty()) { "لا توجد ملاحظات متاحة لتصدير كتاب EPUB 3." }
+        val project = com.moryjin.moriyumi.core.model.BookProjectRecord(
+            id = UUID.randomUUID().toString(),
+            title = bookTitle.ifBlank { "مخطوطة VÆLITH" },
+            author = authorName.ifBlank { "VÆLITH Author" },
+            languageTag = "ar",
+            chapters = notes.mapIndexed { i, n ->
+                com.moryjin.moriyumi.core.model.BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
+            },
+        )
+        val epubBytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(project, notes)
+        outputPath.parent?.let { Files.createDirectories(it) }
+        Files.write(outputPath, epubBytes)
+        postStatusMessage("تم تصدير كتاب EPUB 3 (${notes.size} فصول) بنجاح ✨")
+        notes.size
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Exports the currently active note as a portable `.vaelith` package.
+     */
+    suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = runCatching {
+        val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
+        val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
+            note = note,
+            passphrase = passphrase?.takeIf { it.isNotBlank() },
+        )
+        outputPath.parent?.let { Files.createDirectories(it) }
+        Files.write(outputPath, bytes)
+        postStatusMessage("تم تصدير حزمة .vaelith بنجاح ✨")
+    }
+
     private fun isTimeCapsuleCurrentlyLocked(note: NoteItem): Boolean =
         note.timeCapsuleUnlockAtMs?.let { it > nowProvider() } == true
 

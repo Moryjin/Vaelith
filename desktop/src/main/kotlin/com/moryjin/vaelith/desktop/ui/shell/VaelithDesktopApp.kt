@@ -151,6 +151,7 @@ fun VaelithDesktopApp(
 
     val uiScope = rememberCoroutineScope()
     var commandPaletteVisible by remember { mutableStateOf(false) }
+    var neonStudiosVisible by remember { mutableStateOf(false) }
 
     // Apply native Windows DWM dark mode + rounded corners + Mica backdrop on theme changes
     LaunchedEffect(settings.themeMode) {
@@ -235,6 +236,10 @@ fun VaelithDesktopApp(
                         }
                         ctrl && event.key == Key.K -> {
                             commandPaletteVisible = !commandPaletteVisible
+                            true
+                        }
+                        ctrl && shift && event.key == Key.U -> {
+                            neonStudiosVisible = !neonStudiosVisible
                             true
                         }
                         ctrl && shift && event.key == Key.N -> {
@@ -482,6 +487,7 @@ fun VaelithDesktopApp(
                         )
                     }
                 },
+                onOpenNeonStudios = { neonStudiosVisible = true },
                 onToggleTheme = { uiScope.launch { controller.cycleTheme() } },
                 onLockNow = {
                     uiScope.launch {
@@ -489,6 +495,12 @@ fun VaelithDesktopApp(
                         onLockNow()
                     }
                 },
+            )
+
+            com.moryjin.vaelith.desktop.ui.studios.NeonStudiosDialog(
+                visible = neonStudiosVisible,
+                controller = controller,
+                onDismiss = { neonStudiosVisible = false },
             )
 
             OnboardingTourOverlay(

@@ -1,0 +1,492 @@
+package com.moryjin.moriyumi.core.data
+
+import com.moryjin.moriyumi.core.model.ChecklistItem
+import com.moryjin.moriyumi.core.model.NoteItem
+import com.moryjin.moriyumi.core.model.NoteKind
+import com.moryjin.moriyumi.core.model.PersistentUndoEntry
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import java.util.zip.ZipInputStream
+
+/**
+ * VÆLITH 1.2 «NEON» — Wave W4 Shared Pure-Kotlin Engines.
+ * 1. UniversalImporterEngine: Google Keep JSON, Obsidian MD (YAML frontmatter + #tags),
+ *    Notion MD/CSV, plain .txt, and ZIP export archives with Zip-Slip & Zip-Bomb guards.
+ * 2. PersistentUndoJournalEngine: Bounded 30-step crash-safe Undo/Redo journal.
+ * 3. DecoyAndFolderLockPolicy: Decoy Vault PIN isolation & per-folder lock / widget redaction.
+ */
+
+data class UniversalImportResult(
+    val sourceFormat: String,
+    val notes: List<NoteItem>,
+    val skippedFiles: Int = 0,
+    val warnings: List<String> = emptyList(),
+)
+
+object UniversalImporterEngine {
+    private const val MAX_ZIP_ENTRIES = 1_500
+    private const val MAX_TOTAL_BYTES = 32L * 1024L * 1024L // 32 MB uncompressed cap
+    private const val MAX_SINGLE_FILE_BYTES = 2 * 1024 * 1024 // 2 MB per note
+
+    private val lenientJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun importFile(fileName: String, bytes: ByteArray): UniversalImportResult {
+        val lower = fileName.lowercase()
+        return when {
+            lower.endsWith(".zip") -> importZipBundle(bytes)
+            lower.endsWith(".json") -> importGoogleKeepJson(fileName, bytes.toString(Charsets.UTF_8))
+            lower.endsWith(".csv") -> importCsvTable(fileName, bytes.toString(Charsets.UTF_8))
+            lower.endsWith(".md") || lower.endsWith(".markdown") ->
+                importMarkdownNote(fileName, bytes.toString(Charsets.UTF_8))
+            lower.endsWith(".html") || lower.endsWith(".htm") ->
+                importHtmlNote(fileName, bytes.toString(Charsets.UTF_8))
+            else -> importPlainTextNote(fileName, bytes.toString(Charsets.UTF_8))
+        }
+    }
+
+    fun importGoogleKeepJson(fileName: String, jsonText: String): UniversalImportResult {
+        val parsed = runCatching { lenientJson.parseToJsonElement(jsonText) }.getOrNull()
+            ?: return UniversalImportResult("Keep JSON", emptyList(), 1, listOf("ملف JSON غير صالح: $fileName"))
+
+        val notes = mutableListOf<NoteItem>()
+        when (parsed) {
+            is JsonObject -> parseSingleKeepObject(fileName, parsed)?.let(notes::add)
+            is JsonArray -> {
+                parsed.forEachIndexed { idx, el ->
+                    (el as? JsonObject)?.let { parseSingleKeepObject("$fileName#$idx", it) }?.let(notes::add)
+                }
+            }
+            else -> Unit
+        }
+        return UniversalImportResult(
+            sourceFormat = "Google Keep JSON",
+            notes = notes,
+            skippedFiles = if (notes.isEmpty()) 1 else 0,
+        )
+    }
+
+    private fun parseSingleKeepObject(fallbackName: String, obj: JsonObject): NoteItem? {
+        val isTrashed = obj["isTrashed"]?.jsonPrimitive?.booleanOrNull == true
+        if (isTrashed) return null
+        val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            .ifBlank { fallbackName.substringBeforeLast('.') }
+        val textContent = obj["textContent"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val isPinned = obj["isPinned"]?.jsonPrimitive?.booleanOrNull == true
+        val createdUsec = obj["createdTimestampUsec"]?.jsonPrimitive?.longOrNull
+        val updatedUsec = obj["userEditedTimestampUsec"]?.jsonPrimitive?.longOrNull
+        val now = System.currentTimeMillis()
+        val createdMs = createdUsec?.div(1000L)?.takeIf { it > 0L } ?: now
+        val updatedMs = updatedUsec?.div(1000L)?.takeIf { it > 0L } ?: createdMs
+
+        val labels = (obj["labels"] as? JsonArray)?.mapNotNull {
+            (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.trim()
+        }.orEmpty().filter { it.isNotBlank() }
+
+        val checklist = (obj["listContent"] as? JsonArray)?.mapNotNull { item ->
+            val io = item as? JsonObject ?: return@mapNotNull null
+            val text = io["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            val checked = io["isChecked"]?.jsonPrimitive?.booleanOrNull == true
+            ChecklistItem(id = UUID.randomUUID().toString(), text = text, isDone = checked)
+        }.orEmpty()
+
+        val tagLine = if (labels.isNotEmpty()) {
+            "\n\n" + labels.joinToString(" ") { "#${it.replace(' ', '_')}" }
+        } else {
+            ""
+        }
+        val body = buildString {
+            append(textContent.trim())
+            if (checklist.isNotEmpty() && textContent.isBlank()) {
+                append(checklist.joinToString("\n") { c ->
+                    if (c.isDone) "- [x] ${c.text}" else "- [ ] ${c.text}"
+                })
+            }
+            append(tagLine)
+        }.trim()
+
+        return NoteItem(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            content = body,
+            isPinned = isPinned,
+            noteKind = if (checklist.isNotEmpty()) NoteKind.CHECKLIST else NoteKind.TEXT,
+            checklistItems = checklist,
+            createdAtMs = createdMs,
+            updatedAtMs = updatedMs,
+        )
+    }
+
+    /**
+     * Parses Obsidian / Notion / Bear / Standard Markdown files,
+     * extracting YAML frontmatter (`title`, `tags`, `aliases`) cleanly.
+     */
+    fun importMarkdownNote(fileName: String, rawMarkdown: String): UniversalImportResult {
+        val normalized = rawMarkdown.replace("\r\n", "\n").replace("\r", "\n")
+        var body = normalized
+        var fmTitle: String? = null
+        val fmTags = mutableListOf<String>()
+
+        if (normalized.startsWith("---\n")) {
+            val endIdx = normalized.indexOf("\n---\n", startIndex = 4)
+            if (endIdx > 4) {
+                val yaml = normalized.substring(4, endIdx)
+                body = normalized.substring(endIdx + 5).trimStart('\n')
+                yaml.lines().forEach { line ->
+                    val trimmed = line.trim()
+                    when {
+                        trimmed.startsWith("title:", ignoreCase = true) -> {
+                            fmTitle = trimmed.substringAfter(':').trim().trim('"', '\'')
+                        }
+                        trimmed.startsWith("tags:", ignoreCase = true) -> {
+                            val rawTags = trimmed.substringAfter(':').trim().trim('[', ']')
+                            rawTags.split(',', ' ').map { it.trim().trim('"', '\'', '#') }
+                                .filter { it.isNotBlank() }
+                                .forEach(fmTags::add)
+                        }
+                        trimmed.startsWith("- ") && fmTags.isNotEmpty() -> {
+                            trimmed.removePrefix("- ").trim().trim('"', '\'', '#')
+                                .takeIf { it.isNotBlank() }?.let(fmTags::add)
+                        }
+                    }
+                }
+            }
+        }
+
+        val h1Title = body.lines().firstOrNull { it.trimStart().startsWith("# ") }
+            ?.trimStart()?.removePrefix("# ")?.trim()
+        val cleanFileName = fileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.')
+            .replace(Regex("""\s+[0-9a-fA-F]{32}$"""), "") // Strip Notion UUID suffix
+            .trim()
+        val finalTitle = fmTitle?.takeIf { it.isNotBlank() }
+            ?: h1Title?.takeIf { it.isNotBlank() }
+            ?: cleanFileName.ifBlank { "ملاحظة مستوردة" }
+
+        val tagsSuffix = if (fmTags.isNotEmpty()) {
+            val existingLower = body.lowercase()
+            val missing = fmTags.distinct().filterNot { existingLower.contains("#${it.lowercase()}") }
+            if (missing.isNotEmpty()) "\n\n" + missing.joinToString(" ") { "#$it" } else ""
+        } else ""
+
+        val checklist = parseMarkdownChecklists(body)
+        val now = System.currentTimeMillis()
+        val note = NoteItem(
+            id = UUID.randomUUID().toString(),
+            title = finalTitle,
+            content = (body.trim() + tagsSuffix).trim(),
+            noteKind = if (checklist.size >= 2) NoteKind.CHECKLIST else NoteKind.TEXT,
+            checklistItems = checklist,
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+        return UniversalImportResult(sourceFormat = "Obsidian / Notion Markdown", notes = listOf(note))
+    }
+
+    fun importCsvTable(fileName: String, csvText: String): UniversalImportResult {
+        val lines = csvText.replace("\r\n", "\n").lines().filter { it.isNotBlank() }
+        if (lines.isEmpty()) return UniversalImportResult("CSV", emptyList(), 1)
+        val rows = lines.map { parseCsvRow(it) }
+        val header = rows.first()
+        val mdTable = buildString {
+            append("| ").append(header.joinToString(" | ")).append(" |\n")
+            append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
+            rows.drop(1).forEach { r ->
+                val padded = (0 until header.size).map { i -> r.getOrElse(i) { "" } }
+                append("| ").append(padded.joinToString(" | ")).append(" |\n")
+            }
+        }.trim()
+        val title = fileName.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
+        val now = System.currentTimeMillis()
+        return UniversalImportResult(
+            sourceFormat = "Notion / CSV Table",
+            notes = listOf(
+                NoteItem(
+                    id = UUID.randomUUID().toString(),
+                    title = title.ifBlank { "جدول مستورد" },
+                    content = mdTable,
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            ),
+        )
+    }
+
+    fun importHtmlNote(fileName: String, html: String): UniversalImportResult {
+        val titleMatch = Regex("""<title>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+        val plain = html
+            .replace(Regex("""<script[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""<style[\s\S]*?</style>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""</(p|div|li|h[1-6])>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<[^>]+>"""), "")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+        val now = System.currentTimeMillis()
+        val title = titleMatch?.takeIf { it.isNotBlank() }
+            ?: fileName.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
+        return UniversalImportResult(
+            sourceFormat = "HTML / Keep Note",
+            notes = listOf(
+                NoteItem(
+                    id = UUID.randomUUID().toString(),
+                    title = title.ifBlank { "ملاحظة مستوردة" },
+                    content = plain,
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            ),
+        )
+    }
+
+    fun importPlainTextNote(fileName: String, text: String): UniversalImportResult {
+        val title = fileName.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
+            .ifBlank { "ملاحظة نصية" }
+        val now = System.currentTimeMillis()
+        return UniversalImportResult(
+            sourceFormat = "Plain Text",
+            notes = listOf(
+                NoteItem(
+                    id = UUID.randomUUID().toString(),
+                    title = title,
+                    content = text.replace("\r\n", "\n").trim(),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            ),
+        )
+    }
+
+    fun importZipBundle(zipBytes: ByteArray): UniversalImportResult {
+        val importedNotes = mutableListOf<NoteItem>()
+        val warnings = mutableListOf<String>()
+        var skipped = 0
+        var totalBytes = 0L
+        var entryCount = 0
+
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_ZIP_ENTRIES) {
+                    warnings += "تم إيقاف الاستيراد عند الحد الآمن ($MAX_ZIP_ENTRIES ملف)."
+                    break
+                }
+                val name = entry.name
+                // Strict Zip-Slip check
+                if (name.contains("..") || name.startsWith("/") || name.startsWith("\\") || name.contains(':')) {
+                    skipped++
+                    warnings += "تم رفض مسار غير آمن داخل الأرشيف: $name"
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                    continue
+                }
+                if (!entry.isDirectory) {
+                    val lower = name.lowercase()
+                    val supported = lower.endsWith(".md") || lower.endsWith(".markdown") ||
+                        lower.endsWith(".txt") || lower.endsWith(".json") ||
+                        lower.endsWith(".csv") || lower.endsWith(".html") || lower.endsWith(".htm")
+                    if (supported && !lower.contains("__macosx/")) {
+                        val contentBytes = readBounded(zis, MAX_SINGLE_FILE_BYTES)
+                        if (contentBytes == null) {
+                            skipped++
+                            warnings += "تم تجاوز ملف كبير جداً: $name"
+                        } else {
+                            totalBytes += contentBytes.size
+                            if (totalBytes > MAX_TOTAL_BYTES) {
+                                warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
+                                break
+                            }
+                            val sub = importFile(name, contentBytes)
+                            importedNotes += sub.notes
+                            skipped += sub.skippedFiles
+                        }
+                    } else {
+                        skipped++
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        return UniversalImportResult(
+            sourceFormat = "ZIP Archive (Obsidian / Notion / Keep)",
+            notes = importedNotes,
+            skippedFiles = skipped,
+            warnings = warnings,
+        )
+    }
+
+    private fun parseMarkdownChecklists(body: String): List<ChecklistItem> {
+        val regex = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.+)$""")
+        return body.lines().mapNotNull { line ->
+            val m = regex.matchEntire(line) ?: return@mapNotNull null
+            ChecklistItem(
+                id = UUID.randomUUID().toString(),
+                text = m.groupValues[2].trim(),
+                isDone = m.groupValues[1].equals("x", ignoreCase = true),
+            )
+        }
+    }
+
+    private fun parseCsvRow(line: String): List<String> {
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                ch == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                    cur.append('"')
+                    i++
+                }
+                ch == '"' -> inQuotes = !inQuotes
+                ch == ',' && !inQuotes -> {
+                    out += cur.toString().trim()
+                    cur.clear()
+                }
+                else -> cur.append(ch)
+            }
+            i++
+        }
+        out += cur.toString().trim()
+        return out
+    }
+
+    private fun readBounded(zis: ZipInputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+}
+
+/**
+ * Bounded 30-step crash-safe Undo / Redo Journal persisted per note.
+ */
+class PersistentUndoJournalEngine(
+    private val maxEntries: Int = 30,
+) {
+    private val undoStack = ArrayDeque<PersistentUndoEntry>()
+    private val redoStack = ArrayDeque<PersistentUndoEntry>()
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun pushState(content: String, summary: String = "", timestampMs: Long = System.currentTimeMillis()) {
+        if (undoStack.lastOrNull()?.content == content) return
+        undoStack.addLast(PersistentUndoEntry(timestampMs = timestampMs, content = content, summary = summary))
+        while (undoStack.size > maxEntries) undoStack.removeFirst()
+        redoStack.clear()
+    }
+
+    fun canUndo(): Boolean = undoStack.size > 1
+    fun canRedo(): Boolean = redoStack.isNotEmpty()
+    fun undoCount(): Int = (undoStack.size - 1).coerceAtLeast(0)
+    fun redoCount(): Int = redoStack.size
+
+    fun undo(): PersistentUndoEntry? {
+        if (undoStack.size <= 1) return null
+        val popped = undoStack.removeLast()
+        redoStack.addLast(popped)
+        return undoStack.lastOrNull()
+    }
+
+    fun redo(): PersistentUndoEntry? {
+        if (redoStack.isEmpty()) return null
+        val restored = redoStack.removeLast()
+        undoStack.addLast(restored)
+        return restored
+    }
+
+    fun snapshotEntries(): List<PersistentUndoEntry> = undoStack.toList()
+
+    fun serialize(): String = json.encodeToString(undoStack.toList())
+
+    fun restoreFromJson(serialized: String) {
+        undoStack.clear()
+        redoStack.clear()
+        val decoded = runCatching { json.decodeFromString<List<PersistentUndoEntry>>(serialized) }
+            .getOrDefault(emptyList())
+        decoded.takeLast(maxEntries).forEach(undoStack::addLast)
+    }
+}
+
+/**
+ * Security & privacy policy for Decoy Vault PIN isolation, per-folder locks, and widget redaction.
+ */
+object DecoyAndFolderLockPolicy {
+    const val PRIMARY_VAULT_DB = "vaelith_vault.db"
+    const val DECOY_VAULT_DB = "vaelith_decoy.db"
+
+    sealed interface VaultUnlockRoute {
+        data object PrimaryVault : VaultUnlockRoute
+        data object DecoyVault : VaultUnlockRoute
+        data object Rejected : VaultUnlockRoute
+    }
+
+    fun validateDecoyPinSetup(primaryPin: String, decoyPin: String): String? {
+        val p = primaryPin.trim()
+        val d = decoyPin.trim()
+        if (d.length < 4) return "يجب أن يكون رمز الخزنة البديلة 4 أرقام على الأقل."
+        if (!d.all { it.isDigit() }) return "رمز الخزنة البديلة يجب أن يحتوي على أرقام فقط."
+        if (d == p) return "لا يمكن أن يطابق رمز الخزنة البديلة الرمز الأساسي."
+        return null
+    }
+
+    fun resolveUnlockRoute(
+        enteredPin: String,
+        primaryPinMatches: Boolean,
+        decoyPinEnabled: Boolean,
+        decoyPinMatches: Boolean,
+    ): VaultUnlockRoute {
+        if (enteredPin.isBlank()) return VaultUnlockRoute.Rejected
+        if (primaryPinMatches) return VaultUnlockRoute.PrimaryVault
+        if (decoyPinEnabled && decoyPinMatches) return VaultUnlockRoute.DecoyVault
+        return VaultUnlockRoute.Rejected
+    }
+
+    fun shouldRedactWidgetSnippet(
+        isVaultLocked: Boolean,
+        isSecretNote: Boolean,
+        isFolderLocked: Boolean,
+    ): Boolean = isVaultLocked || isSecretNote || isFolderLocked
+
+    fun safeWidgetPreview(
+        rawTitle: String,
+        rawSnippet: String,
+        isVaultLocked: Boolean,
+        isSecretNote: Boolean,
+        isFolderLocked: Boolean,
+    ): Pair<String, String> {
+        if (shouldRedactWidgetSnippet(isVaultLocked, isSecretNote, isFolderLocked)) {
+            return "🔒 ملاحظة محمية" to "افتح VÆLITH لعرض المحتوى المحمي"
+        }
+        return rawTitle.ifBlank { "ملاحظة بدون عنوان" } to rawSnippet.take(120)
+    }
+}

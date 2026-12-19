@@ -267,6 +267,7 @@ fun NotesStudioScreen(
     onOpenTrash: () -> Unit,
     onOpenFocusTimer: () -> Unit = {},
     onOpenSoundscapes: () -> Unit = {},
+    onOpenNeonStudios: () -> Unit = {},
     onOpenInkNotebooks: () -> Unit = {},
     enableSharedTransitions: Boolean = true,
 ) {
@@ -310,10 +311,16 @@ fun NotesStudioScreen(
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val folderCounts = remember(notes) { notes.groupingBy { it.folderId }.eachCount() }
 
-    val filtered = remember(notes, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
+    val filtered = remember(notes, folders, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
         val q = searchQuery.trim()
         val sqlHits = sqlSearchMatchedIds
-        notes.filter { note ->
+        val usesPowerOps = q.contains(':') || q.contains('#') || q.contains('"') || q.startsWith('-') || q.contains(" -")
+        val baseList = if (usesPowerOps) {
+            com.moryjin.moriyumi.core.data.PowerSearchQueryParser.filterSummaries(notes, q, folders)
+        } else {
+            notes
+        }
+        baseList.filter { note ->
             val matchFolder = drawerFolderFilter == null || note.folderId == drawerFolderFilter
             val matchColor = selectedColorFilter == null || note.colorHex.equals(selectedColorFilter, ignoreCase = true)
             val matchTag = drawerTagFilter == null ||
@@ -324,7 +331,7 @@ fun NotesStudioScreen(
                 VaultNotesFilter.FAVORITES -> note.isFavorite
                 VaultNotesFilter.LINKED -> note.cachedLinkCount > 0
             }
-            val matchQuery = q.isBlank() ||
+            val matchQuery = q.isBlank() || usesPowerOps ||
                 (!note.isSecretLocked && (
                     note.title.contains(q, ignoreCase = true) ||
                         note.excerpt.contains(q, ignoreCase = true) ||
@@ -411,6 +418,24 @@ fun NotesStudioScreen(
                             tint = if (hasActiveSoundscape) c.primary else c.foreground,
                             modifier = Modifier.size(19.dp),
                         )
+                    }
+                }
+                if (!settings.simpleModeEnabled) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = c.surface,
+                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(40.dp),
+                        onClick = onOpenNeonStudios,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = tr("استوديو VÆLITH 1.2 نيون"),
+                                tint = c.primary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
                 }
                 // Filter & Color Tray Toggle (keeps filter/swatch controls out of sight until needed)

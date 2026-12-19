@@ -7,6 +7,8 @@ import com.moryjin.moriyumi.core.model.InkPage
 import com.moryjin.moriyumi.core.model.InkToolType
 import com.moryjin.moriyumi.core.model.PaperTemplate
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.multipdf.PDFMergerUtility
+import org.apache.pdfbox.multipdf.Splitter
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
@@ -212,4 +214,45 @@ object DesktopPdfEngine {
         val rgb = clean.toInt(16)
         Color((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
     }.getOrDefault(fallback)
+
+    /**
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF merge using Apache PDFBox 3.0.4.
+     */
+    fun mergePdfFiles(inputs: List<Path>, outputPdf: Path) {
+        require(inputs.size >= 2) { "اختر ملفّين PDF أو أكثر للدمج." }
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        val merger = PDFMergerUtility()
+        merger.destinationFileName = outputPdf.toAbsolutePath().toString()
+        inputs.forEach { p ->
+            require(Files.isRegularFile(p)) { "الملف غير موجود: $p" }
+            merger.addSource(p.toFile())
+        }
+        merger.mergeDocuments(null)
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF page-range split using Apache PDFBox 3.0.4.
+     */
+    fun splitPdfRange(sourcePdf: Path, fromPage: Int, toPage: Int, outputPdf: Path) {
+        require(Files.isRegularFile(sourcePdf)) { "ملف PDF غير موجود: $sourcePdf" }
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        Loader.loadPDF(sourcePdf.toFile()).use { sourceDoc ->
+            val total = sourceDoc.numberOfPages
+            require(total > 0) { "ملف PDF فارغ." }
+            val start = fromPage.coerceIn(1, total)
+            val end = toPage.coerceIn(start, total)
+            val splitter = Splitter().apply {
+                setStartPage(start)
+                setEndPage(end)
+                setSplitAtPage(end - start + 1)
+            }
+            val docs = splitter.split(sourceDoc)
+            require(docs.isNotEmpty()) { "تعذّر استخراج الصفحات المحددة." }
+            try {
+                docs.first().save(outputPdf.toFile())
+            } finally {
+                docs.forEach { runCatching { it.close() } }
+            }
+        }
+    }
 }

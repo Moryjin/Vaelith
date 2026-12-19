@@ -287,6 +287,29 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         imported.id
     }
 
+    suspend fun importUniversalNotes(notes: List<NoteItem>): Int {
+        var importedCount = 0
+        notes.forEach { n ->
+            val sanitized = n.copy(
+                id = UUID.randomUUID().toString(),
+                isTrashed = false,
+                trashedAtMs = null,
+            )
+            storage.saveNote(sanitized)
+            importedCount++
+        }
+        if (importedCount > 0) refreshStickyWidgetAsync()
+        return importedCount
+    }
+
+    suspend fun loadFirstActiveNotesForExport(limit: Int = 20): List<NoteItem> {
+        val ids = activeSummaries.value
+            .filter { !it.isSecretLocked }
+            .take(limit)
+            .map { it.id }
+        return ids.mapNotNull { id -> storage.getNoteById(id) }
+    }
+
     fun setThemeMode(mode: MoriyumiThemeMode) {
         viewModelScope.launch { storage.updateSettings { it.copy(themeMode = mode) } }
     }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -89,6 +90,7 @@ fun CommandPaletteDialog(
     onSelectStudio: (DesktopStudio) -> Unit,
     onNewNote: () -> Unit,
     onNewChecklist: () -> Unit,
+    onOpenNeonStudios: () -> Unit = {},
     onToggleTheme: () -> Unit,
     onLockNow: () -> Unit,
 ) {
@@ -100,7 +102,7 @@ fun CommandPaletteDialog(
     val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
-    val allEntries = remember(notes, onOpenNote, onSelectStudio, onNewNote, onNewChecklist, onToggleTheme, onLockNow) {
+    val allEntries = remember(notes, onOpenNote, onSelectStudio, onNewNote, onNewChecklist, onOpenNeonStudios, onToggleTheme, onLockNow) {
         buildList {
             // Quick actions
             add(
@@ -128,6 +130,20 @@ fun CommandPaletteDialog(
                     onExecute = {
                         onDismiss()
                         onNewChecklist()
+                    },
+                ),
+            )
+            add(
+                PaletteEntry(
+                    id = "action:neon_studios",
+                    title = "استوديو VÆLITH 1.2 نيون (EPUB 3 / استيراد / PDF / LaTeX)",
+                    subtitle = "تجميع الكتب، الاستيراد من Keep/Notion/Obsidian، دمج PDF، وLaTeX أوفلاين",
+                    categoryLabel = "نيون 1.2",
+                    shortcutHint = "Ctrl+Shift+U",
+                    icon = Icons.Rounded.AutoAwesome,
+                    onExecute = {
+                        onDismiss()
+                        onOpenNeonStudios()
                     },
                 ),
             )

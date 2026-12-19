@@ -431,6 +431,7 @@ private fun MoriyumiShell(
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var showFocusGoalSheet by remember { mutableStateOf(false) }
     var showSoundscapeHubSheet by remember { mutableStateOf(false) }
+    var showNeonStudiosHubSheet by remember { mutableStateOf(false) }
     var showTitleFirstNewNoteDialog by remember { mutableStateOf(false) }
     var showBookCompilerDialog by remember { mutableStateOf(false) }
     var tabletSelectedNoteId by remember { mutableStateOf<String?>(null) }
@@ -649,6 +650,7 @@ private fun MoriyumiShell(
                                             onOpenTrash = { navController.navigate("trash") },
                                             onOpenFocusTimer = { showFocusGoalSheet = true },
                                             onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                            onOpenNeonStudios = { showNeonStudiosHubSheet = true },
                                             onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                             enableSharedTransitions = false,
                                         )
@@ -688,6 +690,7 @@ private fun MoriyumiShell(
                                     onOpenTrash = { navController.navigate("trash") },
                                     onOpenFocusTimer = { showFocusGoalSheet = true },
                                     onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                    onOpenNeonStudios = { showNeonStudiosHubSheet = true },
                                     onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                 )
                             }
@@ -955,6 +958,14 @@ private fun MoriyumiShell(
         com.moryjin.moriyumi.ui.screens.SoundscapeHubSheet(
             vm = vm,
             onDismiss = { showSoundscapeHubSheet = false },
+        )
+    }
+
+    if (showNeonStudiosHubSheet) {
+        com.moryjin.moriyumi.ui.screens.VaelithNeonStudiosHubSheet(
+            vm = vm,
+            onOpenNote = { id -> openNoteRoute(id) },
+            onDismiss = { showNeonStudiosHubSheet = false },
         )
     }
 
