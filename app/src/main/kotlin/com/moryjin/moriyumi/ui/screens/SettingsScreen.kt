@@ -122,6 +122,7 @@ fun SettingsScreen(
     onOpenFolders: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenFocusTimer: () -> Unit = {},
+    onOpenSoundscapes: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val context = LocalContext.current
@@ -139,6 +140,28 @@ fun SettingsScreen(
 
     var backupPass by remember { mutableStateOf("") }
     var backupFeedback by remember { mutableStateOf("") }
+    var settingsSearchQuery by remember { mutableStateOf("") }
+    var settingsCategory by remember { mutableStateOf(com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL) }
+
+    val importVaelithPackageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val rawBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error(tr("الملف فارغ"))
+                }
+                vm.importVaelithPackageBytes(rawBytes, backupPass.ifBlank { null }).getOrThrow()
+            }.onSuccess {
+                backupFeedback = tr("تم استيراد حزمة .vaelith وإضافتها إلى ملاحظاتك بنجاح!")
+                Toast.makeText(context, tr("تم استيراد ملاحظة .vaelith بنجاح"), Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                backupFeedback = err.message ?: tr("تعذر فتح ملف .vaelith — تأكد من كلمة المرور إن كان مشفّراً")
+            }
+        }
+    }
 
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -217,6 +240,52 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // W1.2 Calm Settings Instant Search & 6 Category Quick Pills
+            item {
+                com.moryjin.moriyumi.ui.screens.settings.SettingsCalmSearchAndCategoriesBar(
+                    query = settingsSearchQuery,
+                    onQueryChange = { settingsSearchQuery = it },
+                    selectedCategory = settingsCategory,
+                    onSelectCategory = { settingsCategory = it },
+                    onOpenSoundscapes = onOpenSoundscapes,
+                )
+            }
+
+            // W1.1 & W1.3 Workspace Profiles (4), Interactive Notch & Motion/Haptics Presets
+            if (settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL ||
+                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WORKSPACE ||
+                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WRITING_SOUND ||
+                settingsSearchQuery.isNotBlank()
+            ) {
+                item {
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsNeonWorkspaceAndMotionCard(
+                        settings = settings,
+                        onSelectProfile = { vm.setWorkspaceProfile(it) },
+                        onSelectMotion = { vm.setMotionPreset(it) },
+                        onSelectHaptics = { vm.setHapticsPreset(it) },
+                        onToggleInteractiveNotch = { vm.setInteractiveNotchEnabled(it) },
+                    )
+                }
+            }
+
+            // W4.1 Quick .vaelith Package Import shortcut when viewing Backup / All
+            if (settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL ||
+                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.BACKUP
+            ) {
+                item {
+                    OutlinedButton(
+                        onClick = { importVaelithPackageLauncher.launch(arrayOf("*/*")) },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.48f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(tr("استيراد ملاحظة بصيغة .vaelith"), color = c.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             // 100% Pure Offline Privacy Badge
             item {
                 StaggeredReveal(index = 0) {

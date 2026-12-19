@@ -287,6 +287,7 @@ fun NoteEditorScreen(
     onBack: () -> Unit,
     onOpenNote: (String) -> Unit,
     onOpenFocusTimer: () -> Unit = {},
+    onOpenSoundscapes: () -> Unit = {},
     enableSharedTransitions: Boolean = true,
 ) {
     val c = MoriyumiTheme.colors
@@ -326,6 +327,7 @@ fun NoteEditorScreen(
     var showBookCompiler by remember(noteId) { mutableStateOf(false) }
     var showPowerProperties by remember(noteId) { mutableStateOf(false) }
     var showQuoteCardStudio by remember(noteId) { mutableStateOf(false) }
+    var showNeonPowerSheet by remember(noteId) { mutableStateOf(false) }
     var showTableBuilder by remember(noteId) { mutableStateOf(false) }
     var showProofreadDialog by remember(noteId) { mutableStateOf(false) }
     var showPageStyleDialog by remember(noteId) { mutableStateOf(false) }
@@ -363,7 +365,8 @@ fun NoteEditorScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            val rawSpoken = matches?.firstOrNull()?.trim().orEmpty()
+            val spoken = com.moryjin.moriyumi.core.data.VoicePunctuationProcessor.process(rawSpoken)
             if (spoken.isNotEmpty()) {
                 if (useSectionedMode) {
                     val prefix = if (activeSectionDraft.isNotEmpty() && !activeSectionDraft.last().isWhitespace()) " " else ""
@@ -1125,6 +1128,7 @@ fun NoteEditorScreen(
             onOpenPowerProperties = { showPowerProperties = true },
             onToggleChecklist = { noteKind = if (noteKind == NoteKind.CHECKLIST) NoteKind.TEXT else NoteKind.CHECKLIST },
             onOpenQuoteCard = { showQuoteCardStudio = true },
+            onOpenNeonTools = { showNeonPowerSheet = true },
             onOpenFocusTimer = onOpenFocusTimer,
             onOpenLocalGraph = { showLocalGraphSheet = true },
             onOpenSnapshots = { showSnapshotsSheet = true },
@@ -2335,6 +2339,23 @@ fun NoteEditorScreen(
         )
     }
 
+    if (showNeonPowerSheet) {
+        EditorNeonPowerSheet(
+            currentNote = loadedNote?.copy(title = title, content = bodyField.text, noteKind = noteKind, checklistItems = checklistItems),
+            currentText = bodyField.text,
+            hapticsPreset = settings.resolvedHapticsPreset,
+            onInsertSnippet = { snippet -> insertAtCursor(snippet) },
+            onReplaceWholeText = { replaced ->
+                undoStack.add(bodyField.text)
+                redoStack.clear()
+                lastRecordedUndoText = replaced
+                bodyField = TextFieldValue(replaced, TextRange(replaced.length))
+            },
+            onOpenSoundscapes = onOpenSoundscapes,
+            onDismiss = { showNeonPowerSheet = false },
+        )
+    }
+
     if (showQuoteCardStudio) {
         val selStart = bodyField.selection.min.coerceIn(0, bodyField.text.length)
         val selEnd = bodyField.selection.max.coerceIn(0, bodyField.text.length)
@@ -2840,6 +2861,7 @@ private fun NoteEditorUnifiedTopToolbar(
     onOpenPowerProperties: () -> Unit,
     onToggleChecklist: () -> Unit,
     onOpenQuoteCard: () -> Unit,
+    onOpenNeonTools: () -> Unit,
     onOpenFocusTimer: () -> Unit,
     onOpenLocalGraph: () -> Unit,
     onOpenSnapshots: () -> Unit,
@@ -2877,6 +2899,7 @@ private fun NoteEditorUnifiedTopToolbar(
                     item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Undo, label = tr("تراجع"), highlight = canUndo, onClick = onUndo) }
                     item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Redo, label = tr("إعادة"), highlight = canRedo, onClick = onRedo) }
                 }
+                item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("أدوات نيون"), highlight = true, onClick = onOpenNeonTools) }
                 item { RibbonActionChip(icon = Icons.Rounded.FormatColorFill, label = tr("الورقة"), highlight = hasCustomPaperTint, onClick = onOpenPageStyle) }
                 if (!isReadingMode) {
                     item { RibbonActionChip(icon = Icons.Rounded.RecordVoiceOver, label = tr("إملاء"), highlight = true, onClick = onVoiceDictation) }

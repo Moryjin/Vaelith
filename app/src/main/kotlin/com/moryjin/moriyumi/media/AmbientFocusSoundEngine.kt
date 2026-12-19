@@ -299,6 +299,17 @@ class AmbientFocusSoundEngine(
         }
     }
 
+    /** Smoothly updates per-track mix gains live without restarting the AudioTrack stream. */
+    fun updateLayerVolumes(layers: List<SoundscapeLayer>) {
+        if (_activeMixLayers.value.isEmpty()) return
+        val effective = layers
+            .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.005f }
+            .take(VaelithSoundscapeMixer.MAX_LAYERS)
+        if (effective.isNotEmpty()) {
+            _activeMixLayers.value = effective
+        }
+    }
+
     fun stop() {
         _activePreset.value = AmbientSoundPreset.OFF
         _activeMixLayers.value = emptyList()

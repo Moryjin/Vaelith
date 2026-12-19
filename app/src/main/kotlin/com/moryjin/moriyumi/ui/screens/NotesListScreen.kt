@@ -67,6 +67,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
@@ -265,6 +266,7 @@ fun NotesStudioScreen(
     onOpenFolders: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenFocusTimer: () -> Unit = {},
+    onOpenSoundscapes: () -> Unit = {},
     onOpenInkNotebooks: () -> Unit = {},
     enableSharedTransitions: Boolean = true,
 ) {
@@ -333,6 +335,8 @@ fun NotesStudioScreen(
     }
     val kanbanGrouped = remember(filtered) { filtered.groupBy { it.kanbanStatus } }
 
+    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsStateWithLifecycle()
+    val hasActiveSoundscape = activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF
     val hasActiveFilter = filter != VaultNotesFilter.ALL || selectedColorFilter != null
 
     Box(modifier = Modifier.fillMaxSize().background(c.background)) {
@@ -390,6 +394,23 @@ fun NotesStudioScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(currentViewIcon, contentDescription = currentViewDesc, tint = c.foreground, modifier = Modifier.size(19.dp))
                         }
+                    }
+                }
+                // Dedicated Standalone Soundscape Hub button (W1.6 — independent from note properties)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasActiveSoundscape) c.primary.copy(alpha = 0.22f) else c.surface,
+                    border = BorderStroke(1.dp, if (hasActiveSoundscape) c.primary else c.border),
+                    modifier = Modifier.size(40.dp),
+                    onClick = onOpenSoundscapes,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = tr("أصوات التركيز"),
+                            tint = if (hasActiveSoundscape) c.primary else c.foreground,
+                            modifier = Modifier.size(19.dp),
+                        )
                     }
                 }
                 // Filter & Color Tray Toggle (keeps filter/swatch controls out of sight until needed)

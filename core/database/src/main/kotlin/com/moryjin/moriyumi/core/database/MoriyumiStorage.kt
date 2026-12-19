@@ -111,6 +111,11 @@ class MoriyumiStorage(context: Context) {
             pdfFlipHorizontal = p[KEY_PDF_FLIP_HORIZONTAL] ?: true,
             writingFontFamily = p[KEY_WRITING_FONT_FAMILY] ?: com.moryjin.moriyumi.core.model.WritingFontFamily.SANS.name,
             focusParagraphMode = p[KEY_FOCUS_PARAGRAPH_MODE] ?: false,
+            workspaceProfile = p[KEY_WORKSPACE_PROFILE] ?: com.moryjin.moriyumi.core.model.WorkspaceProfile.FULL_STUDIO.name,
+            motionPreset = p[KEY_MOTION_PRESET] ?: com.moryjin.moriyumi.core.model.VaelithMotionPreset.FULL.name,
+            hapticsPreset = p[KEY_HAPTICS_PRESET] ?: com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT.name,
+            interactiveNotchEnabled = p[KEY_INTERACTIVE_NOTCH] ?: true,
+            solarSpeedMultiplier = (p[KEY_SOLAR_SPEED] ?: 0.30f).coerceIn(0.10f, 10f),
         )
     }
 
@@ -282,6 +287,11 @@ class MoriyumiStorage(context: Context) {
             p[KEY_PDF_FLIP_HORIZONTAL] = next.pdfFlipHorizontal
             p[KEY_WRITING_FONT_FAMILY] = next.writingFontFamily
             p[KEY_FOCUS_PARAGRAPH_MODE] = next.focusParagraphMode
+            p[KEY_WORKSPACE_PROFILE] = next.workspaceProfile
+            p[KEY_MOTION_PRESET] = next.motionPreset
+            p[KEY_HAPTICS_PRESET] = next.hapticsPreset
+            p[KEY_INTERACTIVE_NOTCH] = next.interactiveNotchEnabled
+            p[KEY_SOLAR_SPEED] = next.solarSpeedMultiplier.coerceIn(0.10f, 10f)
         }
     }
 
@@ -869,6 +879,11 @@ class MoriyumiStorage(context: Context) {
         private val KEY_PDF_FLIP_HORIZONTAL = booleanPreferencesKey("pdf_flip_horizontal")
         private val KEY_WRITING_FONT_FAMILY = stringPreferencesKey("ui_writing_font_family")
         private val KEY_FOCUS_PARAGRAPH_MODE = booleanPreferencesKey("ui_focus_paragraph_mode")
+        private val KEY_WORKSPACE_PROFILE = stringPreferencesKey("neon_workspace_profile")
+        private val KEY_MOTION_PRESET = stringPreferencesKey("neon_motion_preset")
+        private val KEY_HAPTICS_PRESET = stringPreferencesKey("neon_haptics_preset")
+        private val KEY_INTERACTIVE_NOTCH = booleanPreferencesKey("neon_interactive_notch")
+        private val KEY_SOLAR_SPEED = floatPreferencesKey("neon_solar_speed_multiplier")
 
         private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)]]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")

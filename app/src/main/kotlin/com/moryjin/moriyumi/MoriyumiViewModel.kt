@@ -233,6 +233,60 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         _selectedColorFilter.value = null
     }
 
+    // ==================== VÆLITH 1.2 «NEON» Wave W1 Preferences & .vaelith Import ====================
+
+    fun setWorkspaceProfile(profile: com.moryjin.moriyumi.core.model.WorkspaceProfile) {
+        viewModelScope.launch {
+            storage.updateSettings { s ->
+                s.copy(
+                    workspaceProfile = profile.name,
+                    simpleModeEnabled = profile == com.moryjin.moriyumi.core.model.WorkspaceProfile.MINIMAL,
+                )
+            }
+        }
+    }
+
+    fun setMotionPreset(preset: com.moryjin.moriyumi.core.model.VaelithMotionPreset) {
+        viewModelScope.launch {
+            storage.updateSettings { s ->
+                s.copy(
+                    motionPreset = preset.name,
+                    reduceMotion = preset == com.moryjin.moriyumi.core.model.VaelithMotionPreset.OFF,
+                )
+            }
+        }
+    }
+
+    fun setHapticsPreset(preset: com.moryjin.moriyumi.core.model.VaelithHapticsPreset) {
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(hapticsPreset = preset.name) }
+        }
+    }
+
+    fun setInteractiveNotchEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(interactiveNotchEnabled = enabled) }
+        }
+    }
+
+    suspend fun importVaelithPackageBytes(bytes: ByteArray, passphrase: String? = null): Result<String> = runCatching {
+        val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
+            .decodePackage(bytes, passphrase)
+            .getOrThrow()
+        val now = System.currentTimeMillis()
+        val imported = decoded.payload.note.copy(
+            id = UUID.randomUUID().toString(),
+            createdAtMs = now,
+            updatedAtMs = now,
+            isTrashed = false,
+            trashedAtMs = null,
+        )
+        storage.saveNote(imported)
+        openTab(imported.id)
+        refreshStickyWidgetAsync()
+        imported.id
+    }
+
     fun setThemeMode(mode: MoriyumiThemeMode) {
         viewModelScope.launch { storage.updateSettings { it.copy(themeMode = mode) } }
     }

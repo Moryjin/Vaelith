@@ -430,6 +430,7 @@ private fun MoriyumiShell(
     var showQuickSwitcher by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var showFocusGoalSheet by remember { mutableStateOf(false) }
+    var showSoundscapeHubSheet by remember { mutableStateOf(false) }
     var showTitleFirstNewNoteDialog by remember { mutableStateOf(false) }
     var showBookCompilerDialog by remember { mutableStateOf(false) }
     var tabletSelectedNoteId by remember { mutableStateOf<String?>(null) }
@@ -647,6 +648,7 @@ private fun MoriyumiShell(
                                             onOpenFolders = { navController.navigate("folders") },
                                             onOpenTrash = { navController.navigate("trash") },
                                             onOpenFocusTimer = { showFocusGoalSheet = true },
+                                            onOpenSoundscapes = { showSoundscapeHubSheet = true },
                                             onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                             enableSharedTransitions = false,
                                         )
@@ -662,6 +664,7 @@ private fun MoriyumiShell(
                                                 onBack = { tabletSelectedNoteId = null },
                                                 onOpenNote = { targetId -> tabletSelectedNoteId = targetId },
                                                 onOpenFocusTimer = { showFocusGoalSheet = true },
+                                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
                                                 enableSharedTransitions = false,
                                             )
                                         } else {
@@ -684,6 +687,7 @@ private fun MoriyumiShell(
                                     onOpenFolders = { navController.navigate("folders") },
                                     onOpenTrash = { navController.navigate("trash") },
                                     onOpenFocusTimer = { showFocusGoalSheet = true },
+                                    onOpenSoundscapes = { showSoundscapeHubSheet = true },
                                     onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                 )
                             }
@@ -729,6 +733,7 @@ private fun MoriyumiShell(
                                 onOpenFolders = { navController.navigate("folders") },
                                 onOpenTrash = { navController.navigate("trash") },
                                 onOpenFocusTimer = { showFocusGoalSheet = true },
+                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
                             )
                         }
 
@@ -745,6 +750,7 @@ private fun MoriyumiShell(
                                 onBack = { navController.popBackStack() },
                                 onOpenNote = { targetId -> openNoteRoute(targetId) },
                                 onOpenFocusTimer = { showFocusGoalSheet = true },
+                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
                             )
                         }
 
@@ -942,8 +948,15 @@ private fun MoriyumiShell(
         enabled = settings.interactiveNotchEnabled,
         reduceMotion = settings.reduceMotion,
         onStopAction = { vm.ambientSounds.stop() },
-        onOpenHub = { showFocusGoalSheet = true },
+        onOpenHub = { showSoundscapeHubSheet = true },
     )
+
+    if (showSoundscapeHubSheet) {
+        com.moryjin.moriyumi.ui.screens.SoundscapeHubSheet(
+            vm = vm,
+            onDismiss = { showSoundscapeHubSheet = false },
+        )
+    }
 
     if (showFocusGoalSheet) {
         WritingFocusAndGoalSheet(
