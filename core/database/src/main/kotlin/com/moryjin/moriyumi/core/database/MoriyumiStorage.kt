@@ -894,7 +894,7 @@ class MoriyumiStorage(context: Context) {
         private val KEY_DECOY_PIN_SALT = stringPreferencesKey("neon_decoy_pin_salt")
         private val KEY_DECOY_PIN_HASH = stringPreferencesKey("neon_decoy_pin_hash")
 
-        private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)]]")
+        private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)\\]\\]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")
     }
 }

@@ -232,7 +232,8 @@ fun InkNotebookEditorView(
     var activePreset by remember { mutableStateOf(notebook.penPresets.firstOrNull() ?: DefaultPenCase.PRESETS.first()) }
     var activeTool by remember { mutableStateOf(InkToolType.FOUNTAIN_PEN) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
-    var smartShapesEnabled by remember { mutableStateOf(true) }
+    // Opt-in Smart Shapes so Arabic handwriting & diacritics are never snapped unexpectedly
+    var smartShapesEnabled by remember { mutableStateOf(false) }
 
     val pageData = currentNb.pages.firstOrNull { it.pageIndex == currentPageIndex } ?: InkPage(currentPageIndex)
     val isBookmarked = currentPageIndex in currentNb.bookmarkedPages
@@ -469,7 +470,7 @@ fun InkAnnotationCanvasOverlay(
     activeTool: InkToolType,
     activePreset: PenPreset,
     stylusOnlyLock: Boolean,
-    smartShapesEnabled: Boolean = true,
+    smartShapesEnabled: Boolean = false,
     onStrokeCommitted: (InkStroke) -> Unit,
     onEraseAt: (Float, Float) -> Unit,
     onAddStudyTape: (StudyTapeStrip) -> Unit,
@@ -588,8 +589,29 @@ fun InkAnnotationCanvasOverlay(
                                 )
                             }
                             if (!moved) {
-                                // Allow tapping a Study Tape even while holding a pen for instant active-recall check!
-                                currentOnToggleStudyTapeAt(startNx, startNy)
+                                // Only intercept tap for Study Tape if a tape actually sits under the tap;
+                                // otherwise commit a crisp ink dot so Arabic dotted letters (ب ت ث ن ي ق) write naturally!
+                                val hitTape = page.studyTapes.any { strip ->
+                                    startNx in strip.x..(strip.x + strip.width) &&
+                                        startNy in strip.y..(strip.y + strip.height)
+                                }
+                                if (hitTape) {
+                                    currentOnToggleStudyTapeAt(startNx, startNy)
+                                } else {
+                                    currentOnStrokeCommitted(
+                                        InkStroke(
+                                            id = UUID.randomUUID().toString(),
+                                            tool = activePreset.tool,
+                                            colorHex = activePreset.colorHex,
+                                            widthNorm = activePreset.widthNorm,
+                                            alpha = activePreset.alpha,
+                                            points = listOf(
+                                                InkPoint(startNx, startNy, firstChange.pressure.coerceIn(0.6f, 1.5f)),
+                                                InkPoint((startNx + 0.0015f).coerceAtMost(1f), (startNy + 0.0015f).coerceAtMost(1f), firstChange.pressure.coerceIn(0.6f, 1.5f)),
+                                            ),
+                                        ),
+                                    )
+                                }
                             } else if (livePoints.size >= 2) {
                                 val rawPoints = livePoints.toList()
                                 val finalPoints = if (smartShapesEnabled && activePreset.tool != InkToolType.HIGHLIGHTER && rawPoints.size >= 4) {

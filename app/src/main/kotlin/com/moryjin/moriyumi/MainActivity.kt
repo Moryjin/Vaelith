@@ -505,11 +505,13 @@ private fun MoriyumiShell(
     }
 
     LaunchedEffect(directNoteOpenTrigger) {
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val targetId = directNoteOpenTrigger?.second ?: return@LaunchedEffect
         openNoteRoute(targetId)
     }
 
     LaunchedEffect(pendingSharedTextTrigger) {
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val payload = pendingSharedTextTrigger?.second ?: return@LaunchedEffect
         val id = vm.createNoteFromSharedText(payload.first, payload.second)
         Toast.makeText(shellContext, tr("تم التقاط النص المشترك داخل فاليث"), Toast.LENGTH_SHORT).show()
@@ -517,6 +519,7 @@ private fun MoriyumiShell(
     }
 
     LaunchedEffect(pendingSharedImageTrigger) {
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val imgUri = pendingSharedImageTrigger?.second ?: return@LaunchedEffect
         val id = vm.createOrAttachSharedImage(imgUri)
         if (id != null) {
@@ -643,7 +646,7 @@ private fun MoriyumiShell(
                                 val activeSplitId = tabletSelectedNoteId
                                     ?.takeIf { id -> allSummaries.any { it.id == id } }
                                     ?: allSummaries.firstOrNull()?.id
-                                Row(modifier = Modifier.fillMaxSize().padding(top = capsuleTopReserve)) {
+                                Row(modifier = Modifier.fillMaxSize()) {
                                     Box(modifier = Modifier.width(360.dp).fillMaxHeight().clipToBounds()) {
                                         NotesStudioScreen(
                                             vm = vm,
@@ -666,17 +669,19 @@ private fun MoriyumiShell(
                                     VerticalDivider(color = c.border)
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                         if (activeSplitId != null) {
-                                            NoteEditorScreen(
-                                                noteId = activeSplitId,
-                                                vm = vm,
-                                                sharedTransitionScope = sharedScope,
-                                                animatedVisibilityScope = this@composable,
-                                                onBack = { tabletSelectedNoteId = null },
-                                                onOpenNote = { targetId -> tabletSelectedNoteId = targetId },
-                                                onOpenFocusTimer = { showFocusGoalSheet = true },
-                                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
-                                                enableSharedTransitions = false,
-                                            )
+                                            androidx.compose.runtime.key(activeSplitId) {
+                                                NoteEditorScreen(
+                                                    noteId = activeSplitId,
+                                                    vm = vm,
+                                                    sharedTransitionScope = sharedScope,
+                                                    animatedVisibilityScope = this@composable,
+                                                    onBack = { tabletSelectedNoteId = null },
+                                                    onOpenNote = { targetId -> tabletSelectedNoteId = targetId },
+                                                    onOpenFocusTimer = { showFocusGoalSheet = true },
+                                                    onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                                    enableSharedTransitions = false,
+                                                )
+                                            }
                                         } else {
                                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                 Text(tr("اختر ملاحظة من القائمة أو أنشئ ملاحظة جديدة"), style = MaterialTheme.typography.titleMedium, color = c.muted)

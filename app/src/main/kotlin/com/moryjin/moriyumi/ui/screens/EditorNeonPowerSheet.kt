@@ -305,12 +305,16 @@ fun EditorNeonPowerSheet(
                     ) {
                         Text(tr("معاينة الشعر العمودي بشطرين"), style = MaterialTheme.typography.labelSmall, color = c.primary)
                         poetryVerses.take(6).forEach { verse ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl,
                             ) {
-                                Text(verse.sadr, style = MaterialTheme.typography.bodyMedium, color = c.foreground, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                                Text(verse.ajuz, style = MaterialTheme.typography.bodyMedium, color = c.foreground, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(verse.sadr, style = MaterialTheme.typography.bodyMedium, color = c.foreground, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                    Text(verse.ajuz, style = MaterialTheme.typography.bodyMedium, color = c.foreground, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }

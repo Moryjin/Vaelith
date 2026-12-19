@@ -99,26 +99,36 @@ object VaelithCustomFontManager {
                 "الملف لا يحتوي على خط TTF أو OTF صالح (أو تجاوز الحد الآمن 15 MB)."
             }
             val dir = fontsDir(context)
+            val canonicalDir = dir.canonicalFile
             val saved = mutableListOf<CustomFontRecord>()
             extracted.forEach { font ->
-                val target = File(dir, font.fileName)
-                target.writeBytes(font.bytes)
-                // Validate Android can parse the font before committing
-                val tf = runCatching { Typeface.createFromFile(target) }.getOrNull()
-                if (tf == null) {
-                    target.delete()
-                } else {
-                    synchronized(typefaceCache) {
-                        typefaceCache[target.name] = tf
-                        trimCacheLocked()
+                val target = File(dir, File(font.fileName).name)
+                require(target.canonicalFile.parentFile == canonicalDir) { "مسار ملف خط غير آمن" }
+                // Validate into a temporary file first so corrupt imports never overwrite an existing valid font
+                val tmp = File(dir, ".tmp_${System.nanoTime()}_${target.name}")
+                try {
+                    tmp.writeBytes(font.bytes)
+                    val tf = runCatching { Typeface.createFromFile(tmp) }.getOrNull()
+                    if (tf != null) {
+                        if (target.exists()) target.delete()
+                        if (!tmp.renameTo(target)) {
+                            tmp.copyTo(target, overwrite = true)
+                            tmp.delete()
+                        }
+                        synchronized(typefaceCache) {
+                            typefaceCache[target.name] = tf
+                            trimCacheLocked()
+                        }
+                        saved += CustomFontRecord(
+                            id = target.name,
+                            displayName = font.displayName,
+                            fileName = target.name,
+                            format = font.format,
+                            sizeBytes = target.length(),
+                        )
                     }
-                    saved += CustomFontRecord(
-                        id = target.name,
-                        displayName = font.displayName,
-                        fileName = target.name,
-                        format = font.format,
-                        sizeBytes = target.length(),
-                    )
+                } finally {
+                    if (tmp.exists()) runCatching { tmp.delete() }
                 }
             }
             require(saved.isNotEmpty()) { "تعذّر تحميل الخط داخل النظام، قد يكون الملف تالفاً." }
@@ -126,7 +136,11 @@ object VaelithCustomFontManager {
         }
 
     fun deleteFont(context: Context, fontId: String): Boolean {
-        val target = File(fontsDir(context), File(fontId).name)
+        val dir = fontsDir(context)
+        val safeName = File(fontId).name
+        if (safeName == "." || safeName == ".." || safeName.isBlank()) return false
+        val target = File(dir, safeName)
+        if (target.canonicalFile.parentFile != dir.canonicalFile) return false
         synchronized(typefaceCache) { typefaceCache.remove(target.name) }
         return runCatching { target.delete() }.getOrDefault(false)
     }
@@ -134,10 +148,13 @@ object VaelithCustomFontManager {
     fun loadTypefaceOrNull(context: Context, fontId: String?): Typeface? {
         if (fontId.isNullOrBlank()) return null
         val safeName = File(fontId).name
+        if (safeName == "." || safeName == ".." || safeName.isBlank()) return null
         synchronized(typefaceCache) {
             typefaceCache[safeName]?.let { return it }
         }
-        val file = File(fontsDir(context), safeName)
+        val dir = fontsDir(context)
+        val file = File(dir, safeName)
+        if (file.canonicalFile.parentFile != dir.canonicalFile) return null
         if (!file.exists() || !file.isFile) return null
         val loaded = runCatching { Typeface.createFromFile(file) }.getOrNull() ?: return null
         synchronized(typefaceCache) {
@@ -357,24 +374,35 @@ object SelectivePdfExportEngine {
 }
 
 object OfflinePdfToolkitAndroid {
+    private const val MAX_MERGE_FILES = 25
+    private const val MAX_SINGLE_PDF_BYTES = 40 * 1024 * 1024
+
     fun mergePdfUris(context: Context, uris: List<Uri>): Result<File> = runCatching {
-        require(uris.size >= 2) { "اختر ملفَّي PDF أو أكثر للدمج." }
+        require(uris.size in 2..MAX_MERGE_FILES) { "اختر ملفَّي PDF أو أكثر للدمج (الحد الأقصى $MAX_MERGE_FILES)." }
         PDFBoxResourceLoader.init(context.applicationContext)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val scratchDir = File(context.cacheDir, "pdf_tmp").apply { mkdirs() }
         val outFile = File(exportsDir, "Vaelith_Merged_${System.currentTimeMillis()}.pdf")
         val merger = PDFMergerUtility()
         merger.destinationFileName = outFile.absolutePath
         val tempFiles = mutableListOf<File>()
         try {
             uris.forEachIndexed { idx, uri ->
-                val tmp = File(exportsDir, "tmp_merge_${idx}_${System.nanoTime()}.pdf")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(tmp).use { output -> input.copyTo(output) }
-                } ?: error("تعذّر فتح أحد ملفات PDF المحددة.")
+                val tmp = File(scratchDir, "tmp_merge_${idx}_${System.nanoTime()}.pdf")
                 tempFiles += tmp
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    VaelithCustomFontManager.readStreamBounded(input, MAX_SINGLE_PDF_BYTES)
+                } ?: error("تعذّر فتح أحد ملفات PDF المحددة.")
+                require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
+                    "أحد الملفات المختارة ليس ملف PDF صالحاً."
+                }
+                FileOutputStream(tmp).use { output -> output.write(bytes) }
                 merger.addSource(tmp)
             }
-            merger.mergeDocuments(null)
+            merger.mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
+        } catch (t: Throwable) {
+            runCatching { outFile.delete() }
+            throw t
         } finally {
             tempFiles.forEach { runCatching { it.delete() } }
         }
@@ -385,27 +413,37 @@ object OfflinePdfToolkitAndroid {
         PDFBoxResourceLoader.init(context.applicationContext)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val outFile = File(exportsDir, "Vaelith_Split_${fromPage}_to_${toPage}_${System.currentTimeMillis()}.pdf")
-        val inputStream = context.contentResolver.openInputStream(uri)
-            ?: error("تعذّر قراءة ملف PDF المحدد.")
-        inputStream.use { stream ->
-            PDDocument.load(stream).use { sourceDoc ->
-                val total = sourceDoc.numberOfPages
-                require(total > 0) { "ملف PDF فارغ." }
-                val start = fromPage.coerceIn(1, total)
-                val end = toPage.coerceIn(start, total)
-                val splitter = Splitter().apply {
-                    setStartPage(start)
-                    setEndPage(end)
-                    setSplitAtPage(end - start + 1)
-                }
-                val parts = splitter.split(sourceDoc)
-                require(parts.isNotEmpty()) { "لم يتم العثور على صفحات في النطاق المحدد." }
-                try {
-                    parts.first().save(outFile)
-                } finally {
-                    parts.forEach { runCatching { it.close() } }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+            VaelithCustomFontManager.readStreamBounded(stream, MAX_SINGLE_PDF_BYTES)
+        } ?: error("تعذّر قراءة ملف PDF المحدد.")
+        require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
+            "الملف المختار ليس ملف PDF صالحاً."
+        }
+        try {
+            java.io.ByteArrayInputStream(bytes).use { stream ->
+                PDDocument.load(stream).use { sourceDoc ->
+                    require(!sourceDoc.isEncrypted) { "ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه." }
+                    val total = sourceDoc.numberOfPages
+                    require(total > 0) { "ملف PDF فارغ." }
+                    val start = fromPage.coerceIn(1, total)
+                    val end = toPage.coerceIn(start, total)
+                    val splitter = Splitter().apply {
+                        setStartPage(start)
+                        setEndPage(end)
+                        setSplitAtPage(end - start + 1)
+                    }
+                    val parts = splitter.split(sourceDoc)
+                    require(parts.isNotEmpty()) { "لم يتم العثور على صفحات في النطاق المحدد." }
+                    try {
+                        parts.first().save(outFile)
+                    } finally {
+                        parts.forEach { runCatching { it.close() } }
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            runCatching { outFile.delete() }
+            throw t
         }
         outFile
     }

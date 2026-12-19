@@ -131,7 +131,7 @@ object EarthGlobeClipper {
         cy: Float,
         radius: Float,
     ): List<ProjectedPoint> {
-        if (latLonPolygon.size < 3 || radius <= 1f) return emptyList()
+        if (latLonPolygon.size < 3 || !radius.isFinite() || radius <= 1f) return emptyList()
 
         // Remove duplicate closing point if present
         val raw = if (

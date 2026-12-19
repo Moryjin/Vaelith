@@ -137,19 +137,28 @@ class AmbientFocusSoundEngine(
             return
         }
 
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun releaseTrackOnce() {
+            if (released.compareAndSet(false, true)) {
+                runCatching { audioTrack.pause() }
+                runCatching { audioTrack.flush() }
+                runCatching { audioTrack.stop() }
+                runCatching { audioTrack.release() }
+            }
+        }
         synchronized(lock) {
             track = audioTrack
-            playJob = scope.launch(Dispatchers.IO) {
+            val job = scope.launch(Dispatchers.IO) {
                 val mixer = VaelithSoundscapeMixer(sampleRate = sampleRate)
                 val framesPerBlock = 2048
                 val stereoBuf = ShortArray(framesPerBlock * 2)
-                val startMs = System.currentTimeMillis()
+                val startElapsedMs = android.os.SystemClock.elapsedRealtime()
                 try {
                     runCatching { audioTrack.play() }
                     while (isActive && _activeMixLayers.value.isNotEmpty()) {
                         var fade = 1.0f
                         if (sleepTotalSec != null) {
-                            val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000L).toInt()
+                            val elapsedSec = ((android.os.SystemClock.elapsedRealtime() - startElapsedMs) / 1000L).toInt()
                             val remSec = (sleepTotalSec - elapsedSec).coerceAtLeast(0)
                             _sleepRemainingSec.value = remSec
                             if (remSec <= 0) break
@@ -170,10 +179,7 @@ class AmbientFocusSoundEngine(
                         if (written < 0) break
                     }
                 } finally {
-                    runCatching { audioTrack.pause() }
-                    runCatching { audioTrack.flush() }
-                    runCatching { audioTrack.stop() }
-                    runCatching { audioTrack.release() }
+                    releaseTrackOnce()
                     synchronized(lock) {
                         if (track === audioTrack) {
                             track = null
@@ -184,6 +190,8 @@ class AmbientFocusSoundEngine(
                     }
                 }
             }
+            job.invokeOnCompletion { releaseTrackOnce() }
+            playJob = job
         }
     }
 
@@ -193,8 +201,10 @@ class AmbientFocusSoundEngine(
         preset: AmbientSoundPreset,
         @RawRes resId: Int,
     ): Boolean {
+        var createdMp: MediaPlayer? = null
         val player = runCatching {
             val mp = MediaPlayer()
+            createdMp = mp
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -208,7 +218,10 @@ class AmbientFocusSoundEngine(
             mp.prepare()
             mp.setVolume(0f, 0f)
             mp
-        }.getOrNull() ?: return false
+        }.getOrElse {
+            runCatching { createdMp?.release() }
+            return false
+        }
 
         synchronized(lock) {
             mediaPlayer = player
@@ -305,12 +318,16 @@ class AmbientFocusSoundEngine(
 
     /** Smoothly updates per-track mix gains live without restarting the AudioTrack stream. */
     fun updateLayerVolumes(layers: List<SoundscapeLayer>) {
-        if (_activeMixLayers.value.isEmpty()) return
+        if (_activeMixLayers.value.isEmpty() && _activePreset.value == AmbientSoundPreset.OFF) return
         val effective = layers
             .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.005f }
             .take(VaelithSoundscapeMixer.MAX_LAYERS)
         if (effective.isNotEmpty()) {
             _activeMixLayers.value = effective
+            val singleVol = effective.first().volume.coerceIn(0f, 1f)
+            synchronized(lock) {
+                runCatching { mediaPlayer?.setVolume(singleVol, singleVol) }
+            }
         }
     }
 

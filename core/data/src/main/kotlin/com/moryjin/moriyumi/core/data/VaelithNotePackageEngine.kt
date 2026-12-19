@@ -123,14 +123,16 @@ object VaelithNotePackageEngine {
         passphrase: String? = null,
     ): Result<DecodedVaelithPackage> = runCatching {
         require(bytes.size <= MAX_DECOMPRESSED_BYTES) { "حجم حزمة .vaelith يتجاوز الحد الآمن" }
+        val isEncryptedPkg = startsWith(bytes, MAGIC_ENCRYPTED)
         val zipBytes = when {
             startsWith(bytes, MAGIC_PLAIN) -> {
                 bytes.copyOfRange(MAGIC_PLAIN.size, bytes.size)
             }
-            startsWith(bytes, MAGIC_ENCRYPTED) -> {
+            isEncryptedPkg -> {
                 val pass = passphrase?.trim().orEmpty()
                 require(pass.isNotEmpty()) { "هذه الحزمة محمية بكلمة مرور — أدخل كلمة المرور لفتحها" }
                 val envelope = String(bytes, MAGIC_ENCRYPTED.size, bytes.size - MAGIC_ENCRYPTED.size, Charsets.UTF_8)
+                require(envelope.startsWith("MYV3:")) { "صيغة تشفير حزمة .vaelith غير مدعومة" }
                 val b64Zip = MoriyumiSecurityEngine.decryptAesGcmHex(envelope, pass).getOrThrow()
                 java.util.Base64.getDecoder().decode(b64Zip)
             }
@@ -143,11 +145,11 @@ object VaelithNotePackageEngine {
 
         val manifest = json.decodeFromString<VaelithPackageManifest>(String(manifestBytes, Charsets.UTF_8))
         require(manifest.format == VaelithPackageManifest.FORMAT_ID) { "معرّف صيغة حزمة .vaelith غير معروف" }
-        if (manifest.payloadSha256.isNotBlank()) {
-            val actualHash = sha256Hex(noteBytes)
-            require(actualHash.equals(manifest.payloadSha256, ignoreCase = true)) {
-                "فشل التحقق من سلامة ملف الملاحظة داخل .vaelith"
-            }
+        require(manifest.encrypted == isEncryptedPkg) { "تعارض في حالة تشفير حزمة .vaelith" }
+        require(manifest.payloadSha256.isNotBlank()) { "بصمة التحقق مفقودة داخل حزمة .vaelith" }
+        val actualHash = sha256Hex(noteBytes)
+        require(actualHash.equals(manifest.payloadSha256, ignoreCase = true)) {
+            "فشل التحقق من سلامة ملف الملاحظة داخل .vaelith"
         }
         val payload = json.decodeFromString<VaelithNotePayload>(String(noteBytes, Charsets.UTF_8))
         DecodedVaelithPackage(manifest = manifest, payload = payload)

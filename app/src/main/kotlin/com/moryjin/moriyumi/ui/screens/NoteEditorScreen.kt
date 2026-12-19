@@ -418,9 +418,11 @@ fun NoteEditorScreen(
     val readingListState = rememberLazyListState()
     val editScrollState = rememberScrollState()
 
+    var isTrashedOut by remember(noteId) { mutableStateOf(false) }
+
     LaunchedEffect(noteId) {
         vm.openTab(noteId)
-        val n = vm.storage.getNoteById(noteId)
+        val n = vm.loadNoteById(noteId)
         if (n != null) {
             loadedNote = n
             title = n.title
@@ -512,6 +514,7 @@ fun NoteEditorScreen(
     }
 
     fun persistCurrent(recordVersionSnapshot: Boolean = false) {
+        if (isTrashedOut) return
         val base = loadedNote ?: return
         // SEC-03: Never overwrite encrypted secret note payload while locked or unverified!
         if (base.isSecretLocked && (!isSecretUnlockedInSession || base.isLockedContentUnavailable)) return
@@ -581,7 +584,9 @@ fun NoteEditorScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            persistCurrent(recordVersionSnapshot = true)
+            if (!isTrashedOut) {
+                persistCurrent(recordVersionSnapshot = hasUnsavedChanges)
+            }
             if (isSpeaking) vm.ttsEngine.stop()
             if (isRecording) vm.voiceRecorder.stopRecording()
         }
@@ -900,12 +905,18 @@ fun NoteEditorScreen(
     val attachedPdfBooks = remember(attachments) { attachments.filter { it.type == AttachmentType.PDF } }
     val attachedVoiceNotes = remember(attachments) { attachments.filter { it.type == AttachmentType.AUDIO } }
     val attachedImages = remember(attachments) { attachments.filter { it.type == AttachmentType.IMAGE } }
-    val customEditorTypeface = remember(settings.activeCustomFontId) {
-        com.moryjin.moriyumi.media.VaelithCustomFontManager.loadTypefaceOrNull(context, settings.activeCustomFontId)
+    val customEditorTypeface by androidx.compose.runtime.produceState<Typeface?>(
+        initialValue = null,
+        key1 = settings.activeCustomFontId,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            com.moryjin.moriyumi.media.VaelithCustomFontManager.loadTypefaceOrNull(context, settings.activeCustomFontId)
+        }
     }
     val editorFontFamily = remember(customEditorTypeface, settings.resolvedWritingFontFamily) {
-        if (customEditorTypeface != null) {
-            FontFamily(customEditorTypeface)
+        val customTf = customEditorTypeface
+        if (customTf != null) {
+            FontFamily(customTf)
         } else {
             when (settings.resolvedWritingFontFamily) {
                 WritingFontFamily.SERIF -> FontFamily.Serif
@@ -1097,6 +1108,7 @@ fun NoteEditorScreen(
                     redoStack.add(bodyField.text)
                     lastRecordedUndoText = prev
                     bodyField = TextFieldValue(prev, TextRange(prev.length))
+                    externalEditVersion += 1
                 }
             },
             onRedo = {
@@ -1105,6 +1117,7 @@ fun NoteEditorScreen(
                     undoStack.add(bodyField.text)
                     lastRecordedUndoText = next
                     bodyField = TextFieldValue(next, TextRange(next.length))
+                    externalEditVersion += 1
                 }
             },
             onInsert = { insertAtCursor(it) },
@@ -1695,7 +1708,11 @@ fun NoteEditorScreen(
                 }
                 context.startActivity(Intent.createChooser(send, tr("مشاركة الملاحظة")))
             },
-            onTrash = { loadedNote?.let { vm.moveToTrash(it); onBack() } },
+            onTrash = {
+                isTrashedOut = true
+                loadedNote?.let { vm.moveToTrash(it) }
+                onBack()
+            },
         )
 
         // Smart Chapter/Section Selector Strip for Ultra-Massive Documents
@@ -1962,6 +1979,7 @@ fun NoteEditorScreen(
                             fontSize = settings.fontSizeSp.sp,
                             lineHeight = editorLineHeightSp.sp,
                             textAlign = editorTextAlign,
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
                         cursorBrush = SolidColor(c.primary),
@@ -2081,6 +2099,7 @@ fun NoteEditorScreen(
                             fontSize = settings.fontSizeSp.sp,
                             lineHeight = editorLineHeightSp.sp,
                             textAlign = editorTextAlign,
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
                         cursorBrush = SolidColor(c.primary),
@@ -2250,6 +2269,7 @@ fun NoteEditorScreen(
             onConfirm = {
                 val current = loadedNote
                 showDeleteConfirm = false
+                isTrashedOut = true
                 if (current != null) {
                     vm.moveToTrash(current)
                     Toast.makeText(context, tr("تم نقل الملاحظة إلى سلة المحذوفات"), Toast.LENGTH_SHORT).show()
@@ -2376,10 +2396,7 @@ fun NoteEditorScreen(
             hapticsPreset = settings.resolvedHapticsPreset,
             onInsertSnippet = { snippet -> insertAtCursor(snippet) },
             onReplaceWholeText = { replaced ->
-                undoStack.add(bodyField.text)
-                redoStack.clear()
-                lastRecordedUndoText = replaced
-                bodyField = TextFieldValue(replaced, TextRange(replaced.length))
+                applyTextMutation(replaced, replaced.length)
             },
             onOpenSoundscapes = onOpenSoundscapes,
             onDismiss = { showNeonPowerSheet = false },
@@ -2420,10 +2437,7 @@ fun NoteEditorScreen(
                         activeSectionDraft = fixed
                         activeSectionDirty = true
                     } else {
-                        undoStack.add(currentText)
-                        redoStack.clear()
-                        lastRecordedUndoText = fixed
-                        bodyField = TextFieldValue(fixed, TextRange(fixed.length.coerceAtMost(issue.start + issue.suggestion.length)))
+                        applyTextMutation(fixed, fixed.length.coerceAtMost(issue.start + issue.suggestion.length))
                     }
                 }
             },
@@ -2434,10 +2448,7 @@ fun NoteEditorScreen(
                         activeSectionDraft = fixed
                         activeSectionDirty = true
                     } else {
-                        undoStack.add(currentText)
-                        redoStack.clear()
-                        lastRecordedUndoText = fixed
-                        bodyField = TextFieldValue(fixed, TextRange(fixed.length))
+                        applyTextMutation(fixed, fixed.length)
                     }
                     Toast.makeText(context, tr("تم تصحيح جميع الأخطاء اللغوية بنجاح"), Toast.LENGTH_SHORT).show()
                 }

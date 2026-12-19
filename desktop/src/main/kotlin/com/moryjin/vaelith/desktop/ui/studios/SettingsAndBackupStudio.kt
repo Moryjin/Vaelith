@@ -455,7 +455,7 @@ fun SettingsAndBackupStudio(
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
                 Text("${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · نسخة ويندوز", style = MaterialTheme.typography.titleMedium, color = c.foreground)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} — مساحة كتابة ومعرفة محلية بالكامل دون إنترنت، متوافقة مع نسختك على الهاتف ومشاركة ملفات فاليث.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text("تطوير ${MoriyumiReleaseInfo.DEVELOPER_AR} (${MoriyumiReleaseInfo.DEVELOPER_EN}) — مساحة كتابة ومعرفة محلية بالكامل دون إنترنت، متوافقة مع نسختك على الهاتف ومشاركة ملفات فاليث.", style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("المساهمون في الأفكار:", style = MaterialTheme.typography.labelMedium, color = c.secondary)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -467,6 +467,20 @@ fun SettingsAndBackupStudio(
                             border = BorderStroke(1.dp, c.primary.copy(alpha = 0.38f)),
                         ) {
                             Text(contributor, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("مكتشفو الأخطاء وتحسين الجودة:", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("محمد أمين", "موسى علي").forEach { qa ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = c.secondary.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, c.secondary.copy(alpha = 0.38f)),
+                        ) {
+                            Text(qa, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
                     }
                 }

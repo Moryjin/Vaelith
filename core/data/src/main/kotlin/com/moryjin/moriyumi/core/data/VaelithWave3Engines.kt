@@ -108,23 +108,35 @@ object ProjectFindReplaceEngine {
  */
 object VaelithEpub3Compiler {
 
-    private fun escapeXml(s: String): String = s
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&apos;")
+    private fun escapeXml(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            val code = ch.code
+            // Strip illegal XML 1.0 control chars while preserving \t (0x09), \n (0x0A), \r (0x0D)
+            if (code < 0x20 && code != 0x09 && code != 0x0A && code != 0x0D) continue
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&apos;")
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
 
     fun compileToBytes(
         book: BookProjectRecord,
         chapterNotes: List<NoteItem>,
     ): ByteArray {
-        val isRtl = book.languageTag.startsWith("ar", ignoreCase = true)
+        val safeLang = book.languageTag.trim().ifBlank { "ar" }
+        val isRtl = safeLang.startsWith("ar", ignoreCase = true)
         val dirAttr = if (isRtl) "rtl" else "ltr"
         val pageProgression = if (isRtl) "rtl" else "ltr"
         val safeTitle = escapeXml(book.title.ifBlank { "VÆLITH Book" })
         val safeAuthor = escapeXml(book.author.ifBlank { "VÆLITH Author" })
-        val bookUid = "urn:uuid:${book.id.ifBlank { "vaelith-book" }}"
+        val bookUid = "urn:uuid:${escapeXml(book.id.ifBlank { "vaelith-book" })}"
 
         return ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
@@ -185,7 +197,7 @@ p { margin: 0.6em 0; text-align: justify; }""",
                         "OEBPS/$fileName",
                         """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(book.languageTag)}" dir="$dirAttr">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(safeLang)}" dir="$dirAttr">
 <head><title>$chTitle</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body>
 <h1>$chTitle</h1>
@@ -204,7 +216,7 @@ $paragraphsHtml
                     "OEBPS/nav.xhtml",
                     """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${escapeXml(book.languageTag)}" dir="$dirAttr">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${escapeXml(safeLang)}" dir="$dirAttr">
 <head><title>$safeTitle</title></head>
 <body>
   <nav epub:type="toc" id="toc">
@@ -226,7 +238,7 @@ $navItems    </ol>
     <dc:identifier id="pub-id">$bookUid</dc:identifier>
     <dc:title>$safeTitle</dc:title>
     <dc:creator>$safeAuthor</dc:creator>
-    <dc:language>${escapeXml(book.languageTag)}</dc:language>
+    <dc:language>${escapeXml(safeLang)}</dc:language>
     <meta property="dcterms:modified">2026-12-19T12:00:00Z</meta>
   </metadata>
   <manifest>

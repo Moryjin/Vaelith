@@ -1244,57 +1244,100 @@ class DesktopVaultController(
     /**
      * VÆLITH 1.2 «NEON»: Universal offline importer (Google Keep JSON/HTML, Obsidian MD, Notion MD/CSV, ZIP, TXT).
      */
-    suspend fun importUniversalFile(sourcePath: Path): Result<Int> = runCatching {
-        require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
-        val fileSize = Files.size(sourcePath)
-        require(fileSize <= 32L * 1024L * 1024L) { "حجم الملف يتجاوز الحد الآمن للاستيراد (32 MB)." }
-        val bytes = Files.readAllBytes(sourcePath)
-        val res = com.moryjin.moriyumi.core.data.UniversalImporterEngine.importFile(
-            fileName = sourcePath.fileName.toString(),
-            bytes = bytes,
-        )
-        require(res.notes.isNotEmpty()) { "لم يُعثر على ملاحظات صالحة في الملف." }
-        res.notes.forEach { note -> repo.upsertNote(note) }
-        postStatusMessage("تم استيراد ${res.notes.size} ملاحظة (${res.sourceFormat}) ✨")
-        res.notes.size
+    suspend fun importUniversalFile(sourcePath: Path): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            val fileSize = Files.size(sourcePath)
+            require(fileSize <= 32L * 1024L * 1024L) { "حجم الملف يتجاوز الحد الآمن للاستيراد (32 MB)." }
+            val bytes = Files.readAllBytes(sourcePath)
+            val res = com.moryjin.moriyumi.core.data.UniversalImporterEngine.importFile(
+                fileName = sourcePath.fileName.toString(),
+                bytes = bytes,
+            )
+            require(res.notes.isNotEmpty()) { "لم يُعثر على ملاحظات صالحة في الملف." }
+            res.notes.forEach { note -> repo.upsertNote(note) }
+            postStatusMessage("تم استيراد ${res.notes.size} ملاحظة (${res.sourceFormat}) ✨")
+            res.notes.size
+        }
     }
 
     /**
      * VÆLITH 1.2 «NEON»: Compiles active non-secret notes into an EPUB 3 file offline.
      */
-    suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = runCatching {
-        val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
-            .filter { !it.isSecretLocked }
-            .take(50)
-        require(notes.isNotEmpty()) { "لا توجد ملاحظات متاحة لتصدير كتاب EPUB 3." }
-        val project = com.moryjin.moriyumi.core.model.BookProjectRecord(
-            id = UUID.randomUUID().toString(),
-            title = bookTitle.ifBlank { "مخطوطة VÆLITH" },
-            author = authorName.ifBlank { "VÆLITH Author" },
-            languageTag = "ar",
-            chapters = notes.mapIndexed { i, n ->
-                com.moryjin.moriyumi.core.model.BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
-            },
-        )
-        val epubBytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(project, notes)
-        outputPath.parent?.let { Files.createDirectories(it) }
-        Files.write(outputPath, epubBytes)
-        postStatusMessage("تم تصدير كتاب EPUB 3 (${notes.size} فصول) بنجاح ✨")
-        notes.size
+    suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
+                .filter { !it.isSecretLocked }
+                .take(50)
+            require(notes.isNotEmpty()) { "لا توجد ملاحظات متاحة لتصدير كتاب EPUB 3." }
+            val project = com.moryjin.moriyumi.core.model.BookProjectRecord(
+                id = UUID.randomUUID().toString(),
+                title = bookTitle.ifBlank { "مخطوطة VÆLITH" },
+                author = authorName.ifBlank { "VÆLITH Author" },
+                languageTag = "ar",
+                chapters = notes.mapIndexed { i, n ->
+                    com.moryjin.moriyumi.core.model.BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
+                },
+            )
+            val epubBytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(project, notes)
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, epubBytes)
+            postStatusMessage("تم تصدير كتاب EPUB 3 (${notes.size} فصول) بنجاح ✨")
+            notes.size
+        }
     }
 
     /**
      * VÆLITH 1.2 «NEON»: Exports the currently active note as a portable `.vaelith` package.
      */
-    suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = runCatching {
-        val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
-        val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
-            note = note,
-            passphrase = passphrase?.takeIf { it.isNotBlank() },
-        )
-        outputPath.parent?.let { Files.createDirectories(it) }
-        Files.write(outputPath, bytes)
-        postStatusMessage("تم تصدير حزمة .vaelith بنجاح ✨")
+    suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
+            val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
+                note = note,
+                passphrase = passphrase?.takeIf { it.isNotBlank() },
+            )
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, bytes)
+            postStatusMessage("تم تصدير حزمة .vaelith بنجاح ✨")
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Imports a plain or password-protected `.vaelith` portable note package safely off-EDT.
+     */
+    suspend fun importVaelithPackage(sourcePath: Path, passphrase: String? = null): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            require(Files.size(sourcePath) <= 20L * 1024L * 1024L) { "حجم حزمة .vaelith يتجاوز الحد الآمن (20 MB)." }
+            val raw = Files.readAllBytes(sourcePath)
+            val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
+                .decodePackage(raw, passphrase?.takeIf { it.isNotBlank() })
+                .getOrThrow()
+            val now = System.currentTimeMillis()
+            val imported = decoded.payload.note.copy(
+                id = UUID.randomUUID().toString(),
+                folderId = null,
+                treeId = null,
+                parentNoteId = null,
+                attachments = emptyList(),
+                sourcePdfUri = null,
+                sourcePdfPage = null,
+                treeNodeImageUri = null,
+                isSecretLocked = false,
+                isLockedContentUnavailable = false,
+                reminderAtMs = null,
+                isStatusBarPinned = false,
+                createdAtMs = now,
+                updatedAtMs = now,
+                isTrashed = false,
+                trashedAtMs = null,
+            )
+            repo.upsertNote(imported)
+            openNote(imported.id)
+            postStatusMessage("تم استيراد ملاحظة فاليث بنجاح: ${imported.title.ifBlank { "ملاحظة فاليث" }} ✨")
+            imported.id
+        }
     }
 
     private fun isTimeCapsuleCurrentlyLocked(note: NoteItem): Boolean =

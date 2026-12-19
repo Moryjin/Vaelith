@@ -318,11 +318,17 @@ object SmartMathAndLatexEngine {
     }
 
     fun formatNumber(value: Double): String {
-        val rounded = value.toLong()
-        return if (abs(value - rounded.toDouble()) < 1e-9) {
-            rounded.toString()
+        if (!value.isFinite()) return value.toString()
+        val clean = if (abs(value) < 1e-12) 0.0 else value
+        if (abs(clean) >= 1e15) {
+            return String.format(java.util.Locale.US, "%.6g", clean)
+        }
+        val rounded = kotlin.math.round(clean)
+        return if (abs(clean - rounded) < 1e-9) {
+            rounded.toLong().toString()
         } else {
-            String.format(java.util.Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
+            val formatted = String.format(java.util.Locale.US, "%.4f", clean).trimEnd('0').trimEnd('.')
+            if (formatted == "-0") "0" else formatted
         }
     }
 
@@ -370,23 +376,27 @@ object SmartMathAndLatexEngine {
         repeat(4) {
             s = fracRegex.replace(s) { m -> "(${m.groupValues[1]})/(${m.groupValues[2]})" }
         }
-        // Replace \sqrt{x} -> √(x)
+        // Replace \sqrt{x} -> √(x) (multi-pass for nested radicals)
         val sqrtRegex = Regex("""\\sqrt\{([^{}]+)\}""")
-        s = sqrtRegex.replace(s) { m -> "√(${m.groupValues[1]})" }
+        repeat(4) {
+            s = sqrtRegex.replace(s) { m -> "√(${m.groupValues[1]})" }
+        }
 
-        // Common LaTeX symbols & Greek letters
+        // Common LaTeX symbols & Greek letters (word-boundary guarded so \in never corrupts \inf or \index)
         val symbolMap = listOf(
-            "\\alpha" to "α", "\\beta" to "β", "\\gamma" to "γ", "\\delta" to "δ",
-            "\\epsilon" to "ε", "\\theta" to "θ", "\\lambda" to "λ", "\\mu" to "μ",
-            "\\pi" to "π", "\\sigma" to "σ", "\\phi" to "φ", "\\omega" to "ω",
-            "\\Delta" to "Δ", "\\Sigma" to "Σ", "\\Omega" to "Ω", "\\Pi" to "Π",
-            "\\sum" to "∑", "\\prod" to "∏", "\\int" to "∫", "\\infty" to "∞",
-            "\\pm" to "±", "\\times" to "×", "\\cdot" to "·", "\\div" to "÷",
-            "\\leq" to "≤", "\\geq" to "≥", "\\neq" to "≠", "\\approx" to "≈",
             "\\rightarrow" to "→", "\\leftarrow" to "←", "\\Rightarrow" to "⇒",
-            "\\forall" to "∀", "\\exists" to "∃", "\\in" to "∈", "\\partial" to "∂",
+            "\\epsilon" to "ε", "\\approx" to "≈", "\\partial" to "∂", "\\forall" to "∀",
+            "\\exists" to "∃", "\\lambda" to "λ", "\\alpha" to "α", "\\delta" to "δ",
+            "\\theta" to "θ", "\\sigma" to "σ", "\\omega" to "ω", "\\Delta" to "Δ",
+            "\\Sigma" to "Σ", "\\Omega" to "Ω", "\\infty" to "∞", "\\times" to "×",
+            "\\cdot" to "·", "\\beta" to "β", "\\gamma" to "γ", "\\prod" to "∏",
+            "\\sum" to "∑", "\\int" to "∫", "\\leq" to "≤", "\\geq" to "≥",
+            "\\neq" to "≠", "\\div" to "÷", "\\mu" to "μ", "\\pi" to "π",
+            "\\phi" to "φ", "\\Pi" to "Π", "\\pm" to "±", "\\in" to "∈",
         )
-        symbolMap.forEach { (k, v) -> s = s.replace(k, v) }
+        symbolMap.forEach { (k, v) ->
+            s = Regex(Regex.escape(k) + "(?![A-Za-z])").replace(s, v)
+        }
 
         // Superscripts ^{...} or ^x
         s = Regex("""\^\{([^{}]+)\}|\^([0-9a-zA-Z+\-])""").replace(s) { m ->
@@ -417,37 +427,49 @@ object SmartMathAndLatexEngine {
 
     private class ExprParser(private val src: String) {
         private var pos = 0
+        private var depth = 0
+        private val maxDepth = 64
+
+        private inline fun <T> withDepth(block: () -> T): T {
+            require(++depth <= maxDepth) { "التعبير الرياضي متداخل أكثر من الحد الآمن." }
+            return try {
+                block()
+            } finally {
+                depth--
+            }
+        }
 
         fun ensureEof() {
             skipWs()
             require(pos == src.length) { "رمز غير متوقع عند الموضع $pos" }
         }
 
-        fun parseExpression(): Double {
+        fun parseExpression(): Double = withDepth {
             var x = parseTerm()
             while (true) {
                 skipWs()
                 when {
                     eat('+') -> x += parseTerm()
                     eat('-') -> x -= parseTerm()
-                    else -> return x
+                    else -> return@withDepth x
                 }
             }
+            x
         }
 
         private fun parseTerm(): Double {
-            var x = parsePower()
+            var x = parseUnary()
             while (true) {
                 skipWs()
                 when {
-                    eat('*') -> x *= parsePower()
+                    eat('*') -> x *= parseUnary()
                     eat('/') -> {
-                        val d = parsePower()
+                        val d = parseUnary()
                         require(d != 0.0) { "لا يمكن القسمة على صفر." }
                         x /= d
                     }
                     eat('%') -> {
-                        val d = parsePower()
+                        val d = parseUnary()
                         require(d != 0.0) { "لا يمكن باقي القسمة على صفر." }
                         x %= d
                     }
@@ -456,18 +478,18 @@ object SmartMathAndLatexEngine {
             }
         }
 
-        private fun parsePower(): Double {
-            var x = parseUnary()
+        private fun parseUnary(): Double = withDepth {
             skipWs()
-            if (eat('^')) x = x.pow(parsePower())
-            return x
+            if (eat('+')) return@withDepth parseUnary()
+            if (eat('-')) return@withDepth -parseUnary()
+            parsePower()
         }
 
-        private fun parseUnary(): Double {
+        private fun parsePower(): Double = withDepth {
+            var x = parsePrimary()
             skipWs()
-            if (eat('+')) return parseUnary()
-            if (eat('-')) return -parseUnary()
-            return parsePrimary()
+            if (eat('^')) x = x.pow(parseUnary())
+            x
         }
 
         private fun parsePrimary(): Double {

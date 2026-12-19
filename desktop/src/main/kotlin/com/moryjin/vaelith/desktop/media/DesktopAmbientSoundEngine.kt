@@ -178,7 +178,13 @@ class DesktopAmbientSoundEngine : AutoCloseable {
         return testSynth.generateMonoPcm16(preset.kind, clampedCount, gain)
     }
 
+    @Volatile
+    private var activeWorkerStopToken: AtomicBoolean? = null
+
     private fun startThreadLocked() {
+        stopThreadLocked()
+        val token = AtomicBoolean(true)
+        activeWorkerStopToken = token
         running.set(true)
         val worker = Thread({
             val format = AudioFormat(SAMPLE_RATE.toFloat(), 16, 2, true, false)
@@ -190,7 +196,7 @@ class DesktopAmbientSoundEngine : AutoCloseable {
                 val stereoBuf = ShortArray(BLOCK_FRAMES * 2)
                 val byteBuf = ByteArray(BLOCK_FRAMES * 4)
                 val bb = ByteBuffer.wrap(byteBuf).order(ByteOrder.LITTLE_ENDIAN)
-                while (running.get() && !closed.get()) {
+                while (token.get() && !closed.get()) {
                     val layers = _activeLayers.value
                     if (layers.isEmpty()) break
                     var fade = 1.0f
@@ -224,11 +230,13 @@ class DesktopAmbientSoundEngine : AutoCloseable {
                 // Headless or no audio device available — degrade cleanly without crashing app
             } finally {
                 runCatching {
-                    line?.drain()
                     line?.stop()
+                    line?.flush()
                     line?.close()
                 }
-                running.set(false)
+                if (activeWorkerStopToken === token) {
+                    running.set(false)
+                }
             }
         }, "Vaelith-AmbientAudio").apply {
             isDaemon = true
@@ -238,10 +246,15 @@ class DesktopAmbientSoundEngine : AutoCloseable {
     }
 
     private fun stopThreadLocked() {
+        activeWorkerStopToken?.set(false)
+        activeWorkerStopToken = null
         running.set(false)
         val t = audioThread
         audioThread = null
-        t?.interrupt()
+        if (t != null && t !== Thread.currentThread()) {
+            t.interrupt()
+            runCatching { t.join(400L) }
+        }
     }
 
     companion object {

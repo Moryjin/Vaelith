@@ -78,9 +78,15 @@ object CustomFontValidator {
 
         val extracted = mutableListOf<ExtractedFontFile>()
         val buf = ByteArray(8192)
+        var entryCount = 0
+        var totalDecompressedBytes = 0L
+        val maxZipEntries = 200
+        val maxTotalBytes = 32L * 1024L * 1024L
         ZipInputStream(ByteArrayInputStream(rawBytes)).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
+                entryCount++
+                require(entryCount <= maxZipEntries) { "عدد الملفات داخل حزمة الخطوط يتجاوز الحد الآمن" }
                 val name = entry.name
                 require(
                     !name.contains("..") && !name.startsWith("/") && !name.contains(':') && !name.contains('\\'),
@@ -94,7 +100,9 @@ object CustomFontValidator {
                         val read = zis.read(buf)
                         if (read <= 0) break
                         size += read
+                        totalDecompressedBytes += read
                         require(size <= MAX_SINGLE_FONT_BYTES) { "حجم الخط يتجاوز الحد الآمن (15 MB)" }
+                        require(totalDecompressedBytes <= maxTotalBytes) { "الحجم الإجمالي لحزمة الخطوط يتجاوز الحد الآمن (32 MB)" }
                         out.write(buf, 0, read)
                     }
                     val fontBytes = out.toByteArray()

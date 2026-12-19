@@ -143,6 +143,22 @@ fun SettingsScreen(
     var settingsSearchQuery by remember { mutableStateOf("") }
     var settingsCategory by remember { mutableStateOf(com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL) }
     var decoyPinInput by remember { mutableStateOf("") }
+    val isDecoySession by vm.isDecoySessionActive.collectAsState()
+
+    val safMirrorLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            vm.mirrorVaultMarkdownToSafFolder(treeUri)
+                .onSuccess { cnt ->
+                    backupFeedback = trf("تمت مزامنة %1\$s ملاحظة داخل المجلد المحلي بنجاح", cnt)
+                }
+                .onFailure { err ->
+                    backupFeedback = trf("تعذرت المزامنة المحلية: %1\$s", err.message)
+                }
+        }
+    }
 
     val importVaelithPackageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -1052,6 +1068,7 @@ fun SettingsScreen(
                                     color = c.secondary,
                                 )
                             }
+                            if (!isDecoySession) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = tr("رمز المساحة البديلة (اختياري)"),
@@ -1082,12 +1099,16 @@ fun SettingsScreen(
                                 OutlinedButton(
                                     enabled = decoyPinInput.length >= 4 && !pinBusy,
                                     onClick = {
-                                        val res = vm.configureDecoyPin(decoyPinInput)
-                                        res.onSuccess {
-                                            decoyPinInput = ""
-                                            Toast.makeText(context, tr("تم حفظ رمز المساحة البديلة"), Toast.LENGTH_SHORT).show()
-                                        }.onFailure { err ->
-                                            Toast.makeText(context, err.message ?: tr("تعذر حفظ الرمز البديل"), Toast.LENGTH_LONG).show()
+                                        pinBusy = true
+                                        scope.launch {
+                                            val res = vm.configureDecoyPin(decoyPinInput)
+                                            pinBusy = false
+                                            res.onSuccess {
+                                                decoyPinInput = ""
+                                                Toast.makeText(context, tr("تم حفظ رمز المساحة البديلة"), Toast.LENGTH_SHORT).show()
+                                            }.onFailure { err ->
+                                                Toast.makeText(context, err.message ?: tr("تعذر حفظ الرمز البديل"), Toast.LENGTH_LONG).show()
+                                            }
                                         }
                                     },
                                     border = BorderStroke(1.dp, c.primary.copy(alpha = 0.65f)),
@@ -1111,6 +1132,7 @@ fun SettingsScreen(
                                         Text(tr("إزالة"), color = c.error)
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -1232,20 +1254,6 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(tr("تصدير الخزنة كملف مضغوط (.zip)"), color = c.secondary) }
                         Spacer(modifier = Modifier.height(6.dp))
-                        val safMirrorLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.OpenDocumentTree(),
-                        ) { treeUri ->
-                            if (treeUri == null) return@rememberLauncherForActivityResult
-                            scope.launch {
-                                vm.mirrorVaultMarkdownToSafFolder(treeUri)
-                                    .onSuccess { cnt ->
-                                        backupFeedback = trf("تمت مزامنة %1\$s ملاحظة داخل المجلد المحلي بنجاح", cnt)
-                                    }
-                                    .onFailure { err ->
-                                        backupFeedback = trf("تعذرت المزامنة المحلية: %1\$s", err.message)
-                                    }
-                            }
-                        }
                         OutlinedButton(
                             onClick = { safMirrorLauncher.launch(null) },
                             border = BorderStroke(1.dp, c.primary),

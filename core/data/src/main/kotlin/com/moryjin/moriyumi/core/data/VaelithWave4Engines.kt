@@ -42,12 +42,21 @@ object UniversalImporterEngine {
         isLenient = true
     }
 
-    fun importFile(fileName: String, bytes: ByteArray): UniversalImportResult {
+    fun importFile(fileName: String, bytes: ByteArray): UniversalImportResult =
+        importFileInternal(fileName, bytes, allowZip = true)
+
+    private fun importFileInternal(fileName: String, bytes: ByteArray, allowZip: Boolean): UniversalImportResult {
+        if (bytes.size.toLong() > MAX_TOTAL_BYTES) {
+            return UniversalImportResult("Too Large", emptyList(), 1, listOf("تم تجاوز الحد الأقصى لحجم الاستيراد (32 MB): $fileName"))
+        }
         val lower = fileName.lowercase()
         val isZipMagic = bytes.size >= 4 &&
             bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
             bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()
         if (lower.endsWith(".zip") || isZipMagic) {
+            if (!allowZip) {
+                return UniversalImportResult("Nested ZIP Rejected", emptyList(), 1, listOf("تم رفض أرشيف متداخل غير آمن: $fileName"))
+            }
             return importZipBundle(bytes)
         }
         val text = bytes.toString(Charsets.UTF_8)
@@ -150,25 +159,33 @@ object UniversalImporterEngine {
         val fmTags = mutableListOf<String>()
 
         if (normalized.startsWith("---\n")) {
-            val endIdx = normalized.indexOf("\n---\n", startIndex = 4)
+            val nlEnd = normalized.indexOf("\n---\n", startIndex = 4)
+            val eofEnd = if (nlEnd < 0 && normalized.endsWith("\n---")) normalized.length - 4 else -1
+            val endIdx = if (nlEnd > 4) nlEnd else eofEnd
             if (endIdx > 4) {
                 val yaml = normalized.substring(4, endIdx)
-                body = normalized.substring(endIdx + 5).trimStart('\n')
+                body = if (nlEnd > 4) normalized.substring(endIdx + 5).trimStart('\n') else ""
+                var inTagsList = false
                 yaml.lines().forEach { line ->
                     val trimmed = line.trim()
                     when {
                         trimmed.startsWith("title:", ignoreCase = true) -> {
+                            inTagsList = false
                             fmTitle = trimmed.substringAfter(':').trim().trim('"', '\'')
                         }
                         trimmed.startsWith("tags:", ignoreCase = true) -> {
+                            inTagsList = true
                             val rawTags = trimmed.substringAfter(':').trim().trim('[', ']')
                             rawTags.split(',', ' ').map { it.trim().trim('"', '\'', '#') }
                                 .filter { it.isNotBlank() }
                                 .forEach(fmTags::add)
                         }
-                        trimmed.startsWith("- ") && fmTags.isNotEmpty() -> {
+                        trimmed.startsWith("- ") && inTagsList -> {
                             trimmed.removePrefix("- ").trim().trim('"', '\'', '#')
                                 .takeIf { it.isNotBlank() }?.let(fmTags::add)
+                        }
+                        trimmed.contains(':') && !trimmed.startsWith("-") -> {
+                            inTagsList = false
                         }
                     }
                 }
@@ -315,17 +332,24 @@ object UniversalImporterEngine {
                         lower.endsWith(".txt") || lower.endsWith(".json") ||
                         lower.endsWith(".csv") || lower.endsWith(".html") || lower.endsWith(".htm")
                     if (supported && !lower.contains("__macosx/")) {
-                        val contentBytes = readBounded(zis, MAX_SINGLE_FILE_BYTES)
+                        val remainingBudget = (MAX_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
+                        val entryCap = minOf(MAX_SINGLE_FILE_BYTES.toLong(), remainingBudget).toInt()
+                        val contentBytes = if (entryCap > 0) readBounded(zis, entryCap) else null
                         if (contentBytes == null) {
+                            totalBytes += entryCap.toLong() + 1L
                             skipped++
                             warnings += "تم تجاوز ملف كبير جداً: $name"
+                            if (totalBytes > MAX_TOTAL_BYTES) {
+                                warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
+                                break
+                            }
                         } else {
                             totalBytes += contentBytes.size
                             if (totalBytes > MAX_TOTAL_BYTES) {
                                 warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
                                 break
                             }
-                            val sub = importFile(name, contentBytes)
+                            val sub = importFileInternal(name, contentBytes, allowZip = false)
                             importedNotes += sub.notes
                             skipped += sub.skippedFiles
                         }
@@ -346,7 +370,7 @@ object UniversalImporterEngine {
     }
 
     private fun parseMarkdownChecklists(body: String): List<ChecklistItem> {
-        val regex = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.+)$""")
+        val regex = Regex("""^\s*[-*]\s+\[([ xX])\]\s+(.+)$""")
         return body.lines().mapNotNull { line ->
             val m = regex.matchEntire(line) ?: return@mapNotNull null
             ChecklistItem(

@@ -236,33 +236,42 @@ object OfflineQrNoteCodec {
 
     private fun deflate(input: ByteArray): ByteArray {
         val deflater = Deflater(Deflater.BEST_COMPRESSION)
-        deflater.setInput(input)
-        deflater.finish()
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(1024)
-        while (!deflater.finished()) {
-            val count = deflater.deflate(buf)
-            if (count > 0) out.write(buf, 0, count)
+        return try {
+            deflater.setInput(input)
+            deflater.finish()
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            while (!deflater.finished()) {
+                val count = deflater.deflate(buf)
+                if (count > 0) out.write(buf, 0, count)
+            }
+            out.toByteArray()
+        } finally {
+            deflater.end()
         }
-        deflater.end()
-        return out.toByteArray()
     }
 
     private fun inflateBounded(input: ByteArray, maxBytes: Int): ByteArray {
         val inflater = Inflater()
-        inflater.setInput(input)
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(1024)
-        var total = 0
-        while (!inflater.finished()) {
-            val count = inflater.inflate(buf)
-            if (count == 0) break
-            total += count
-            require(total <= maxBytes) { "QR payload exceeded safe inflation limit" }
-            out.write(buf, 0, count)
+        return try {
+            inflater.setInput(input)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            var total = 0
+            while (!inflater.finished()) {
+                val count = inflater.inflate(buf)
+                if (count == 0) {
+                    require(inflater.finished()) { "Invalid or truncated QR compressed stream" }
+                    break
+                }
+                total += count
+                require(total <= maxBytes) { "QR payload exceeded safe inflation limit" }
+                out.write(buf, 0, count)
+            }
+            out.toByteArray()
+        } finally {
+            inflater.end()
         }
-        inflater.end()
-        return out.toByteArray()
     }
 
     private fun crc32Hex(bytes: ByteArray): String {

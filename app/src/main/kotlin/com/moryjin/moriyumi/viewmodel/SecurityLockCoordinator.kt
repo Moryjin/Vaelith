@@ -78,6 +78,11 @@ internal class SecurityLockCoordinator(
             setDecoySession(false)
             _isLocked.value = true
             storage.secretKeyManager.wipeActiveDek()
+            // Purge plaintext temporary export files on lock so sensitive PDFs/JSON backups don't linger
+            runCatching {
+                val exportsDir = java.io.File(appContext.cacheDir, "exports")
+                exportsDir.listFiles()?.forEach { runCatching { it.delete() } }
+            }
             MoriyumiVisualWidgets.refreshAll(
                 context = appContext,
                 activeNotes = emptyList(),
@@ -93,11 +98,16 @@ internal class SecurityLockCoordinator(
         onResult: ((Boolean) -> Unit)? = null,
     ) {
         scope.launch(Dispatchers.Default) {
+            val s = settingsFlow.value
+            if (!s.biometricEnabled || remainingLockoutMs(s, System.currentTimeMillis(), SystemClock.elapsedRealtime()) > 0L) {
+                withContext(Dispatchers.Main) { onResult?.invoke(false) }
+                return@launch
+            }
             val bioWrappedExists = storage.secretKeyManager.hasBiometricWrappedDek()
             val dekOk = when {
                 authenticatedCipher != null -> storage.secretKeyManager.unlockWithBiometricCipher(authenticatedCipher)
                 bioWrappedExists -> false // Fail closed: never bypass hardware CryptoObject when DEK is wrapped
-                else -> true
+                else -> false // Fail closed if biometric wrapping was never provisioned
             }
             if (!dekOk) {
                 withContext(Dispatchers.Main) { onResult?.invoke(false) }
@@ -168,10 +178,8 @@ internal class SecurityLockCoordinator(
             val isDecoyMatch = s.decoyPinSaltHex.isNotBlank() && s.decoyPinHashHex.isNotBlank() &&
                 MoriyumiSecurityEngine.verifyPin(pin, s.decoyPinSaltHex, s.decoyPinHashHex)
             if (isDecoyMatch) {
+                // Keep DEK wiped and do NOT reset failedPinAttempts (prevents brute-force counter reset via Decoy PIN)
                 storage.secretKeyManager.wipeActiveDek()
-                storage.updateSettings {
-                    it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L)
-                }
                 lastInteractionMs = System.currentTimeMillis()
                 setDecoySession(true)
                 _isLocked.value = false
@@ -211,7 +219,44 @@ internal class SecurityLockCoordinator(
                 MoriyumiViewModel.PinVerifyResult(false, tr("تعذر فتح خزنة الجهاز الآمنة"))
             }
         }
-        verifyPinAndUnlock(pin)
+        // Secret note access verifies strictly against the primary PIN (never activates Decoy Mode)
+        val nowMs = System.currentTimeMillis()
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val remLockMs = remainingLockoutMs(s, nowMs, nowElapsedMs)
+        if (remLockMs > 0L) {
+            val remSec = ((remLockMs + 999L) / 1000L).coerceAtLeast(1L)
+            return@withContext MoriyumiViewModel.PinVerifyResult(
+                success = false,
+                errorMessage = trf("تم تقييد المحاولات مؤقتاً — انتظر %1\$s ثانية", remSec),
+                lockoutRemainingSec = remSec,
+            )
+        }
+        val ok = MoriyumiSecurityEngine.verifyPin(pin, s.pinSaltHex, s.pinHashHex)
+        if (ok) {
+            storage.updateSettings {
+                it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L)
+            }
+            storage.secretKeyManager.unlockWithPin(pin)
+            if (s.biometricEnabled) storage.secretKeyManager.syncBiometricWrappedDek()
+            storage.migrateLegacyPlaintextSecretNotes()
+            lastInteractionMs = System.currentTimeMillis()
+            setDecoySession(false)
+            _isLocked.value = false
+            MoriyumiViewModel.PinVerifyResult(success = true)
+        } else {
+            val nextFails = s.failedPinAttempts + 1
+            val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
+            storage.updateSettings {
+                it.copy(
+                    failedPinAttempts = nextFails,
+                    pinLockoutUntilMs = if (lockMs > 0L) nowMs + lockMs else 0L,
+                    pinLockoutUntilElapsedMs = if (lockMs > 0L) nowElapsedMs + lockMs else 0L,
+                )
+            }
+            val remSec = lockMs / 1000L
+            val msg = if (remSec > 0L) trf("الرمز غير صحيح — تم القفل المؤقت لمدة %1\$s ثانية", remSec) else tr("الرمز السري غير صحيح")
+            MoriyumiViewModel.PinVerifyResult(success = false, errorMessage = msg, lockoutRemainingSec = remSec)
+        }
     }
 
     suspend fun unlockSecretVaultWithDeviceKeystore(): Boolean = withContext(Dispatchers.Default) {
@@ -262,6 +307,11 @@ internal class SecurityLockCoordinator(
             require(MoriyumiSecurityEngine.validateNewPin(newPin)) {
                 trf("الرمز السري الجديد يجب أن يتكون من %1\$s أرقام على الأقل", MoriyumiSecurityEngine.MIN_NEW_PIN_LENGTH)
             }
+            if (s.decoyPinSaltHex.isNotBlank() && s.decoyPinHashHex.isNotBlank()) {
+                require(!MoriyumiSecurityEngine.verifyPin(newPin, s.decoyPinSaltHex, s.decoyPinHashHex)) {
+                    tr("لا يمكن أن يطابق رمز المساحة البديلة رمز القفل الأساسي.")
+                }
+            }
             val salt = MoriyumiSecurityEngine.generateSaltHex(16)
             val hash = MoriyumiSecurityEngine.hashPin(newPin, salt)
             storage.secretKeyManager.configurePinProtection(newPin)
@@ -283,6 +333,7 @@ internal class SecurityLockCoordinator(
             }
             storage.migrateLegacyPlaintextSecretNotes()
             lastInteractionMs = System.currentTimeMillis()
+            setDecoySession(false)
             MoriyumiVisualWidgets.refreshAll(appContext, emptyList(), emptySet(), 0, appLockEnabled = true)
         }
     }
@@ -321,12 +372,15 @@ internal class SecurityLockCoordinator(
                     biometricEnabled = false,
                     pinSaltHex = "",
                     pinHashHex = "",
+                    decoyPinSaltHex = "",
+                    decoyPinHashHex = "",
                     failedPinAttempts = 0,
                     pinLockoutUntilMs = 0L,
                     pinLockoutUntilElapsedMs = 0L,
                     pinUpgradeRecommended = false,
                 )
             }
+            setDecoySession(false)
             _isLocked.value = false
             onRefreshStickyWidget()
         }
@@ -358,6 +412,7 @@ internal class SecurityLockCoordinator(
                     storage.secretKeyManager.syncBiometricWrappedDek()
                 }
                 lastInteractionMs = System.currentTimeMillis()
+                setDecoySession(false)
                 _isLocked.value = false
             }
         }

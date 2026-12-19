@@ -101,13 +101,19 @@ private sealed interface VaultAppSession {
 }
 
 private fun resolveVaultLaunchConfig(): VaultLaunchConfig {
+    // Check executable directory first so portable mode works even when launched via file association double-click
+    val exeDir = runCatching {
+        ProcessHandle.current().info().command().orElse(null)?.let { Path.of(it).toAbsolutePath().parent }
+    }.getOrNull()
     val userDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize()
-    val portableFlag = userDir.resolve("portable.flag")
-    if (Files.isRegularFile(portableFlag)) {
-        return VaultLaunchConfig(
-            vaultDir = userDir.resolve("VaelithData"),
-            mode = VaultStorageMode.PORTABLE,
-        )
+    val candidateDirs = listOfNotNull(exeDir, userDir).distinct()
+    for (dir in candidateDirs) {
+        if (Files.isRegularFile(dir.resolve("portable.flag"))) {
+            return VaultLaunchConfig(
+                vaultDir = dir.resolve("VaelithData"),
+                mode = VaultStorageMode.PORTABLE,
+            )
+        }
     }
 
     val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
@@ -404,19 +410,14 @@ fun main(args: Array<String>) {
             bringWindowToFront()
             active.scope.launch(Dispatchers.IO) {
                 runCatching {
+                    require(Files.isRegularFile(pkgPath)) { "الملف غير موجود" }
+                    require(Files.size(pkgPath) <= 20L * 1024L * 1024L) { "حجم الملف يتجاوز 20 MB" }
                     val raw = Files.readAllBytes(pkgPath)
                     if (com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.isEncryptedPackage(raw)) {
-                        active.controller.postStatusMessage("حزمة .vaelith مشفّرة بكلمة مرور — افتحها من قسم النسخ والاستعادة بالإعدادات")
+                        active.controller.postStatusMessage("حزمة .vaelith محمية بكلمة مرور — افتحها من أدوات فاليث (Ctrl+Shift+U) مع إدخال كلمة المرور")
                         return@runCatching
                     }
-                    val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.decodePackage(raw).getOrThrow()
-                    val imported = decoded.payload.note.copy(
-                        id = java.util.UUID.randomUUID().toString(),
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                    active.repo.upsertNote(imported)
-                    active.controller.openNote(imported.id)
-                    active.controller.postStatusMessage("تم استيراد ملاحظة .vaelith بنجاح: ${imported.title.ifBlank { "ملاحظة فاليث" }}")
+                    active.controller.importVaelithPackage(pkgPath).getOrThrow()
                 }.onFailure { err ->
                     active.controller.postStatusMessage("تعذّر فتح حزمة .vaelith: ${err.message ?: "ملف غير صالح"}")
                 }

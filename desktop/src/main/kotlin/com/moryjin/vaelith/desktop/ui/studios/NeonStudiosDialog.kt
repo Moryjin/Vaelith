@@ -303,6 +303,25 @@ fun NeonStudiosDialog(
                                 ) {
                                     Text("مشاركة كملف فاليث")
                                 }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            val picked = withContext(Dispatchers.IO) {
+                                                WindowsFileDialogs.pickOpenFile(
+                                                    title = "استيراد ملف فاليث (.vaelith)",
+                                                    allowedExtensions = listOf("vaelith"),
+                                                )
+                                            } ?: return@launch
+                                            val res = controller.importVaelithPackage(picked, vaelithPass.ifBlank { null })
+                                            feedback = res.fold(
+                                                onSuccess = { "تم استيراد ملاحظة فاليث بنجاح ✨" },
+                                                onFailure = { it.message ?: "تعذّر فتح ملف فاليث — تأكد من كلمة المرور." },
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    Text("استيراد ملف فاليث")
+                                }
                             }
                             OutlinedTextField(
                                 value = vaelithPass,

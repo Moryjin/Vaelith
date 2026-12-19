@@ -396,30 +396,34 @@ fun VaelithNeonStudiosHubSheet(
                                 onClick = {
                                     VaelithHaptics.confirm(view, hapticsPreset)
                                     scope.launch {
-                                        val fullNotes = vm.loadFirstActiveNotesForExport(limit = 30)
-                                        if (fullNotes.isEmpty()) {
-                                            statusMessage = tr("أنشئ ملاحظة واحدة على الأقل لتصدير الكتاب.")
-                                            return@launch
-                                        }
-                                        val file = withContext(Dispatchers.IO) {
-                                            val project = BookProjectRecord(
-                                                id = UUID.randomUUID().toString(),
-                                                title = bookTitle.ifBlank { "VÆLITH Book" },
-                                                author = bookAuthor.ifBlank { "VÆLITH Author" },
-                                                languageTag = if (settings.appLanguage.startsWith("ar")) "ar" else "en",
-                                                chapters = fullNotes.mapIndexed { i, n ->
-                                                    BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
-                                                },
-                                            )
-                                            val epubBytes = VaelithEpub3Compiler.compileToBytes(project, fullNotes)
-                                            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-                                            File(dir, "Vaelith_Book_${System.currentTimeMillis()}.epub").apply {
-                                                writeBytes(epubBytes)
+                                        runCatching {
+                                            val fullNotes = vm.loadFirstActiveNotesForExport(limit = 30)
+                                            if (fullNotes.isEmpty()) {
+                                                statusMessage = tr("أنشئ ملاحظة واحدة على الأقل لتصدير الكتاب.")
+                                                return@launch
                                             }
+                                            val (file, radar) = withContext(Dispatchers.IO) {
+                                                val project = BookProjectRecord(
+                                                    id = UUID.randomUUID().toString(),
+                                                    title = bookTitle.ifBlank { "VÆLITH Book" },
+                                                    author = bookAuthor.ifBlank { "VÆLITH Author" },
+                                                    languageTag = if (settings.appLanguage.startsWith("ar")) "ar" else "en",
+                                                    chapters = fullNotes.mapIndexed { i, n ->
+                                                        BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
+                                                    },
+                                                )
+                                                val epubBytes = VaelithEpub3Compiler.compileToBytes(project, fullNotes)
+                                                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                                val out = File(dir, "Vaelith_Book_${System.currentTimeMillis()}.epub").apply {
+                                                    writeBytes(epubBytes)
+                                                }
+                                                out to ProseRadarAnalyzer.analyze(fullNotes.first().content)
+                                            }
+                                            statusMessage = trf("تم تجهيز الكتاب بنجاح (%1\$s فصول · %2\$s كلمة في الفصل الأول) ✨", fullNotes.size, radar.wordCount)
+                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
+                                        }.onFailure { err ->
+                                            statusMessage = err.message ?: tr("تعذر حفظ ملف الكتاب")
                                         }
-                                        val radar = ProseRadarAnalyzer.analyze(fullNotes.first().content)
-                                        statusMessage = trf("تم تجهيز الكتاب بنجاح (%1\$s فصول · %2\$s كلمة في الفصل الأول) ✨", fullNotes.size, radar.wordCount)
-                                        MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
@@ -501,34 +505,38 @@ fun VaelithNeonStudiosHubSheet(
                                 onClick = {
                                     VaelithHaptics.confirm(view, hapticsPreset)
                                     scope.launch {
-                                        val firstNote = vm.loadFirstActiveNotesForExport(limit = 1).firstOrNull()
-                                        if (firstNote == null) {
-                                            statusMessage = tr("لا توجد ملاحظة لتصديرها.")
-                                            return@launch
-                                        }
-                                        val opts = PdfExportOptions(
-                                            includeTitle = includeTitle,
-                                            includeBody = includeBody,
-                                            includeChecklists = includeChecklists,
-                                            includeTags = includeTags,
-                                            includeMetadata = includeMetadata,
-                                            frameStyle = selectedFrame,
-                                            watermark = PageWatermarkConfig(
-                                                enabled = watermarkEnabled,
-                                                text = watermarkText,
-                                                opacity = watermarkOpacity,
-                                            ),
-                                        )
-                                        val pdf = withContext(Dispatchers.IO) {
-                                            SelectivePdfExportEngine.exportNoteToSelectivePdf(
-                                                context = context,
-                                                note = firstNote,
-                                                options = opts,
-                                                customFontId = selectedCustomFontId,
+                                        runCatching {
+                                            val firstNote = vm.loadFirstActiveNotesForExport(limit = 1).firstOrNull()
+                                            if (firstNote == null) {
+                                                statusMessage = tr("لا توجد ملاحظة لتصديرها.")
+                                                return@launch
+                                            }
+                                            val opts = PdfExportOptions(
+                                                includeTitle = includeTitle,
+                                                includeBody = includeBody,
+                                                includeChecklists = includeChecklists,
+                                                includeTags = includeTags,
+                                                includeMetadata = includeMetadata,
+                                                frameStyle = selectedFrame,
+                                                watermark = PageWatermarkConfig(
+                                                    enabled = watermarkEnabled,
+                                                    text = watermarkText,
+                                                    opacity = watermarkOpacity,
+                                                ),
                                             )
+                                            val pdf = withContext(Dispatchers.IO) {
+                                                SelectivePdfExportEngine.exportNoteToSelectivePdf(
+                                                    context = context,
+                                                    note = firstNote,
+                                                    options = opts,
+                                                    customFontId = selectedCustomFontId,
+                                                )
+                                            }
+                                            MoriyumiNoteTools.shareCacheFile(context, pdf, "application/pdf", tr("مشاركة PDF انتقائي"))
+                                            statusMessage = tr("تم إنشاء PDF الانتقائي بنجاح ✨")
+                                        }.onFailure { err ->
+                                            statusMessage = err.message ?: tr("تعذر حفظ ملف الكتاب")
                                         }
-                                        MoriyumiNoteTools.shareCacheFile(context, pdf, "application/pdf", tr("مشاركة PDF انتقائي"))
-                                        statusMessage = tr("تم إنشاء PDF الانتقائي بنجاح ✨")
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),

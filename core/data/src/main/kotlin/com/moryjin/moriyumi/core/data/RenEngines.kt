@@ -265,7 +265,7 @@ object FlashcardSm2Engine {
  * Synced Audio Timestamp Marker Engine (`[⏱ MM:SS]`).
  */
 object AudioMarkerParser {
-    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,2}):(\d{2})]""")
+    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,2}):(\d{2})\]""")
 
     fun formatTag(seconds: Int): String {
         val safe = seconds.coerceAtLeast(0)
@@ -496,7 +496,7 @@ object SolarWorldKeplerEngine {
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<GeoPoint, GeoPoint>>()
         val seen = mutableSetOf<String>()
-        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?]]""")
+        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?\]\]""")
 
         active.forEach { src ->
             val srcPt = resolveEarthCoordinates(src) ?: return@forEach
@@ -523,7 +523,7 @@ object SolarWorldKeplerEngine {
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<WorldCountry, WorldCountry>>()
         val seen = mutableSetOf<String>()
-        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?]]""")
+        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?\]\]""")
 
         active.forEach { src ->
             val srcCountry = WorldCountryDirectory.byCode(src.countryCode) ?: return@forEach

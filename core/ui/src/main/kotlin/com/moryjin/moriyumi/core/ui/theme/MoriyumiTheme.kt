@@ -328,8 +328,13 @@ fun ProvidePaperAwarePalette(
             surface = Color(0xFF1D1F2E),
             surfaceElevated = Color(0xFF25283C),
             surfaceTint = Color(0xFF292244),
+            primary = Color(0xFFA78BFA),
+            onPrimary = Color(0xFF141122),
+            secondary = Color(0xFFE8D8B0),
+            secondarySoft = Color(0xFF2B2838),
             foreground = paperText,
             muted = paperText.copy(alpha = 0.66f),
+            border = Color(0xFF353852),
             isDark = true,
         )
     }

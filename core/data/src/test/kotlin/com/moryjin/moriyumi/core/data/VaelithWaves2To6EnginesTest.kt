@@ -320,6 +320,42 @@ class VaelithWaves2To6EnginesTest {
         assertTrue(pretty.contains("α"))
         assertTrue(pretty.contains("π"))
         assertTrue(pretty.contains("²"))
+
+        // Audit regression: unary minus vs power precedence, deep nesting guard, and LaTeX command boundaries
+        assertEquals(-4.0, SmartMathAndLatexEngine.evaluateExpression("-2^2").getOrThrow(), 1e-6)
+        assertTrue(SmartMathAndLatexEngine.evaluateExpression("(".repeat(200) + "1" + ")".repeat(200)).isFailure)
+        val noCorruptInf = SmartMathAndLatexEngine.renderOfflineLatex("""\inf x \in S""")
+        assertTrue(noCorruptInf.contains("\\inf"))
+        assertTrue(noCorruptInf.contains("∈"))
+    }
+
+    @Test
+    fun auditRegression_obsidianMultilineTagsAndNestedZipRejected() {
+        val md = "---\ntitle: Novel Draft\ntags:\n  - fantasy\n  - chapter1\n---\nHello world"
+        val parsed = UniversalImporterEngine.importMarkdownNote("draft.md", md)
+        assertEquals(1, parsed.notes.size)
+        assertTrue(parsed.notes.first().content.contains("#fantasy"))
+        assertTrue(parsed.notes.first().content.contains("#chapter1"))
+
+        // Nested ZIP disguised as .txt inside outer ZIP must be rejected (no recursive Zip-Bomb bypass)
+        val innerZip = ByteArrayOutputStream().use { b ->
+            ZipOutputStream(b).use { z ->
+                z.putNextEntry(ZipEntry("hidden.md"))
+                z.write("Should not unpack recursively".toByteArray())
+                z.closeEntry()
+            }
+            b.toByteArray()
+        }
+        val outerZip = ByteArrayOutputStream().use { b ->
+            ZipOutputStream(b).use { z ->
+                z.putNextEntry(ZipEntry("disguised.txt"))
+                z.write(innerZip)
+                z.closeEntry()
+            }
+            b.toByteArray()
+        }
+        val res = UniversalImporterEngine.importFile("outer.zip", outerZip)
+        assertEquals(0, res.notes.size)
     }
 
     private fun sampleSummary(

@@ -216,43 +216,57 @@ object DesktopPdfEngine {
     }.getOrDefault(fallback)
 
     /**
-     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF merge using Apache PDFBox 3.0.4.
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF merge using Apache PDFBox 3.0.4 (atomic temp-file output).
      */
     fun mergePdfFiles(inputs: List<Path>, outputPdf: Path) {
-        require(inputs.size >= 2) { "اختر ملفّين PDF أو أكثر للدمج." }
+        require(inputs.size in 2..30) { "اختر ملفّين PDF أو أكثر للدمج (الحد الأقصى 30)." }
         outputPdf.parent?.let { Files.createDirectories(it) }
-        val merger = PDFMergerUtility()
-        merger.destinationFileName = outputPdf.toAbsolutePath().toString()
-        inputs.forEach { p ->
-            require(Files.isRegularFile(p)) { "الملف غير موجود: $p" }
-            merger.addSource(p.toFile())
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_merge_", ".pdf.tmp")
+        try {
+            val merger = PDFMergerUtility()
+            merger.destinationFileName = tmpOut.toAbsolutePath().toString()
+            inputs.forEach { p ->
+                require(Files.isRegularFile(p)) { "الملف غير موجود: $p" }
+                merger.addSource(p.toFile())
+            }
+            merger.mergeDocuments(org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache())
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
         }
-        merger.mergeDocuments(null)
     }
 
     /**
-     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF page-range split using Apache PDFBox 3.0.4.
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF page-range split using Apache PDFBox 3.0.4 (atomic temp-file output).
      */
     fun splitPdfRange(sourcePdf: Path, fromPage: Int, toPage: Int, outputPdf: Path) {
         require(Files.isRegularFile(sourcePdf)) { "ملف PDF غير موجود: $sourcePdf" }
         outputPdf.parent?.let { Files.createDirectories(it) }
-        Loader.loadPDF(sourcePdf.toFile()).use { sourceDoc ->
-            val total = sourceDoc.numberOfPages
-            require(total > 0) { "ملف PDF فارغ." }
-            val start = fromPage.coerceIn(1, total)
-            val end = toPage.coerceIn(start, total)
-            val splitter = Splitter().apply {
-                setStartPage(start)
-                setEndPage(end)
-                setSplitAtPage(end - start + 1)
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_split_", ".pdf.tmp")
+        try {
+            Loader.loadPDF(sourcePdf.toFile()).use { sourceDoc ->
+                val total = sourceDoc.numberOfPages
+                require(total > 0) { "ملف PDF فارغ." }
+                val start = fromPage.coerceIn(1, total)
+                val end = toPage.coerceIn(start, total)
+                val splitter = Splitter().apply {
+                    setStartPage(start)
+                    setEndPage(end)
+                    setSplitAtPage(end - start + 1)
+                }
+                val docs = splitter.split(sourceDoc)
+                require(docs.isNotEmpty()) { "تعذّر استخراج الصفحات المحددة." }
+                try {
+                    docs.first().save(tmpOut.toFile())
+                } finally {
+                    docs.forEach { runCatching { it.close() } }
+                }
             }
-            val docs = splitter.split(sourceDoc)
-            require(docs.isNotEmpty()) { "تعذّر استخراج الصفحات المحددة." }
-            try {
-                docs.first().save(outputPdf.toFile())
-            } finally {
-                docs.forEach { runCatching { it.close() } }
-            }
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
         }
     }
 }

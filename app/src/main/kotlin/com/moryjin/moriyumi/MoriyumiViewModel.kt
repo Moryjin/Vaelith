@@ -82,10 +82,14 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     val settings: StateFlow<MoriyumiSettings> = storage.settings.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), MoriyumiSettings(),
     )
-    val gamification: StateFlow<GamificationState> = storage.gamification.stateIn(
+    private val _decoySessionActive = MutableStateFlow(false)
+
+    val gamification: StateFlow<GamificationState> = kotlinx.coroutines.flow.combine(
+        storage.gamification,
+        _decoySessionActive,
+    ) { g, decoy -> if (decoy) GamificationState() else g }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), GamificationState(),
     )
-    private val _decoySessionActive = MutableStateFlow(false)
 
     val activeNotes: StateFlow<List<NoteItem>> = kotlinx.coroutines.flow.combine(
         storage.activeNotes,
@@ -111,19 +115,34 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val tags: StateFlow<List<TagItem>> = storage.tags.stateIn(
+    val tags: StateFlow<List<TagItem>> = kotlinx.coroutines.flow.combine(
+        storage.tags,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val diagrams: StateFlow<List<DiagramDocument>> = storage.diagrams.stateIn(
+    val diagrams: StateFlow<List<DiagramDocument>> = kotlinx.coroutines.flow.combine(
+        storage.diagrams,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val inkNotebooks: StateFlow<List<InkNotebook>> = storage.inkNotebooks.stateIn(
+    val inkNotebooks: StateFlow<List<InkNotebook>> = kotlinx.coroutines.flow.combine(
+        storage.inkNotebooks,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val flashcards: StateFlow<List<FlashcardItem>> = storage.flashcards.stateIn(
+    val flashcards: StateFlow<List<FlashcardItem>> = kotlinx.coroutines.flow.combine(
+        storage.flashcards,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val customPlanets: StateFlow<List<CustomPlanetRecord>> = storage.customPlanets.stateIn(
+    val customPlanets: StateFlow<List<CustomPlanetRecord>> = kotlinx.coroutines.flow.combine(
+        storage.customPlanets,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
 
@@ -287,28 +306,30 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun configureDecoyPin(decoyPin: String): Result<Unit> {
+    suspend fun configureDecoyPin(decoyPin: String): Result<Unit> = withContext(Dispatchers.Default) {
+        if (_decoySessionActive.value) {
+            return@withContext Result.failure(IllegalStateException(tr("تعذر حفظ الرمز البديل")))
+        }
         val clean = decoyPin.trim()
         if (clean.length < 4 || !clean.all { it.isDigit() }) {
-            return Result.failure(IllegalArgumentException(tr("يجب أن يكون رمز المساحة البديلة 4 أرقام على الأقل.")))
+            return@withContext Result.failure(IllegalArgumentException(tr("يجب أن يكون رمز المساحة البديلة 4 أرقام على الأقل.")))
         }
         val cur = settings.value
         if (cur.securityEnabled && cur.pinSaltHex.isNotBlank() && cur.pinHashHex.isNotBlank()) {
             val matchesPrimary = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
                 .verifyPin(clean, cur.pinSaltHex, cur.pinHashHex)
             if (matchesPrimary) {
-                return Result.failure(IllegalArgumentException(tr("لا يمكن أن يطابق رمز المساحة البديلة رمز القفل الأساسي.")))
+                return@withContext Result.failure(IllegalArgumentException(tr("لا يمكن أن يطابق رمز المساحة البديلة رمز القفل الأساسي.")))
             }
         }
         val saltHex = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.generateSaltHex(16)
         val hashHex = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.hashPin(clean, saltHex)
-        viewModelScope.launch {
-            storage.updateSettings { s -> s.copy(decoyPinSaltHex = saltHex, decoyPinHashHex = hashHex) }
-        }
-        return Result.success(Unit)
+        storage.updateSettings { s -> s.copy(decoyPinSaltHex = saltHex, decoyPinHashHex = hashHex) }
+        Result.success(Unit)
     }
 
     fun clearDecoyPin() {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { s -> s.copy(decoyPinSaltHex = "", decoyPinHashHex = "") }
         }
@@ -355,12 +376,27 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun importVaelithPackageBytes(bytes: ByteArray, passphrase: String? = null): Result<String> = runCatching {
-        val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
-            .decodePackage(bytes, passphrase)
-            .getOrThrow()
+        require(!_decoySessionActive.value) { tr("تعذر فتح الملف — تأكد من كلمة المرور إن كان محمياً") }
+        val decoded = withContext(Dispatchers.Default) {
+            com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
+                .decodePackage(bytes, passphrase)
+                .getOrThrow()
+        }
         val now = System.currentTimeMillis()
+        // Strictly sanitize untrusted external note fields (strip URIs, locks, reminders, foreign refs)
         val imported = decoded.payload.note.copy(
             id = UUID.randomUUID().toString(),
+            folderId = null,
+            treeId = null,
+            parentNoteId = null,
+            attachments = emptyList(),
+            sourcePdfUri = null,
+            sourcePdfPage = null,
+            treeNodeImageUri = null,
+            isSecretLocked = false,
+            isLockedContentUnavailable = false,
+            reminderAtMs = null,
+            isStatusBarPinned = false,
             createdAtMs = now,
             updatedAtMs = now,
             isTrashed = false,
@@ -373,10 +409,15 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun importUniversalNotes(notes: List<NoteItem>): Int {
+        if (_decoySessionActive.value) return 0
         var importedCount = 0
         notes.forEach { n ->
             val sanitized = n.copy(
                 id = UUID.randomUUID().toString(),
+                attachments = emptyList(),
+                sourcePdfUri = null,
+                isSecretLocked = false,
+                isLockedContentUnavailable = false,
                 isTrashed = false,
                 trashedAtMs = null,
             )
@@ -387,7 +428,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         return importedCount
     }
 
+    suspend fun loadNoteById(noteId: String): NoteItem? = withContext(Dispatchers.IO) {
+        if (_decoySessionActive.value) null else storage.getNoteById(noteId)
+    }
+
     suspend fun loadFirstActiveNotesForExport(limit: Int = 20): List<NoteItem> {
+        if (_decoySessionActive.value) return emptyList()
         val ids = activeSummaries.value
             .filter { !it.isSecretLocked }
             .take(limit)
@@ -499,7 +545,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setWritingFontFamily(font: com.moryjin.moriyumi.core.model.WritingFontFamily) {
-        viewModelScope.launch { storage.updateSettings { it.copy(writingFontFamily = font.name) } }
+        viewModelScope.launch {
+            storage.updateSettings { it.copy(writingFontFamily = font.name, activeCustomFontId = "") }
+        }
     }
 
     fun setFocusParagraphMode(enabled: Boolean) {
@@ -596,23 +644,36 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     suspend fun importDocumentFromUri(uri: Uri, folderId: String? = null): Result<Pair<String, String>> =
         backupImportCoordinator.importDocumentFromUri(uri, folderId)
 
-    suspend fun exportVaultAsObsidianZip(output: OutputStream) =
+    suspend fun exportVaultAsObsidianZip(output: OutputStream) {
+        if (_decoySessionActive.value) {
+            java.util.zip.ZipOutputStream(output).use { /* empty decoy export */ }
+            return
+        }
         backupImportCoordinator.exportVaultAsObsidianZip(output)
+    }
 
-    suspend fun exportBackupJson(passphrase: String? = null): String =
-        backupImportCoordinator.exportBackupJson(passphrase)
+    suspend fun exportBackupJson(passphrase: String? = null): String {
+        if (_decoySessionActive.value) return "{}"
+        return backupImportCoordinator.exportBackupJson(passphrase)
+    }
 
-    suspend fun importBackupJson(payload: String, passphrase: String? = null): Result<Int> =
-        backupImportCoordinator.importBackupJson(payload, passphrase)
+    suspend fun importBackupJson(payload: String, passphrase: String? = null): Result<Int> {
+        if (_decoySessionActive.value) return Result.success(0)
+        return backupImportCoordinator.importBackupJson(payload, passphrase)
+    }
 
     suspend fun copyImageUriToLocalFile(sourceUri: Uri): Pair<String, Long>? =
         backupImportCoordinator.copyImageUriToLocalFile(sourceUri)
 
-    suspend fun createOrAttachSharedImage(sourceUri: Uri, targetNoteId: String? = null): String? =
-        backupImportCoordinator.createOrAttachSharedImage(sourceUri, targetNoteId)
+    suspend fun createOrAttachSharedImage(sourceUri: Uri, targetNoteId: String? = null): String? {
+        if (_decoySessionActive.value) return null
+        return backupImportCoordinator.createOrAttachSharedImage(sourceUri, targetNoteId)
+    }
 
-    suspend fun mirrorVaultMarkdownToSafFolder(treeUri: Uri): Result<Int> =
-        backupImportCoordinator.mirrorVaultMarkdownToSafFolder(treeUri)
+    suspend fun mirrorVaultMarkdownToSafFolder(treeUri: Uri): Result<Int> {
+        if (_decoySessionActive.value) return Result.success(0)
+        return backupImportCoordinator.mirrorVaultMarkdownToSafFolder(treeUri)
+    }
 
     fun recordDriveBackupSuccess() {
         viewModelScope.launch {
@@ -623,6 +684,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     // ==================== Notes, Folders, Tags & Knowledge Graph ====================
 
     suspend fun searchActiveNoteIds(query: String): List<String> = withContext(Dispatchers.IO) {
+        if (_decoySessionActive.value) return@withContext emptyList()
         storage.searchActiveNoteIds(query.trim())
     }
 
@@ -631,6 +693,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         displayTitle: String,
     ): Pair<List<BacklinkMatch>, List<UnlinkedMentionMatch>> =
         withContext(Dispatchers.IO) {
+            if (_decoySessionActive.value) return@withContext emptyList<BacklinkMatch>() to emptyList()
             val cleanTitle = displayTitle.trim()
             if (cleanTitle.length < 2) return@withContext emptyList<BacklinkMatch>() to emptyList()
             val candidateIds = storage.searchActiveNoteIds(cleanTitle).take(80)
@@ -646,6 +709,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun buildLocalGraphForNote(noteId: String): KnowledgeGraphData =
         withContext(Dispatchers.Default) {
+            if (_decoySessionActive.value) return@withContext KnowledgeGraphData(emptyList(), emptyList())
             val (notes, _, _) = storage.snapshotAllForBackup()
             val active = notes.filterNot { it.isTrashed || it.isSecretLocked }.take(400)
             MoriyumiKnowledgeEngine.buildLocalGraph(noteId, active, depth = 2)
