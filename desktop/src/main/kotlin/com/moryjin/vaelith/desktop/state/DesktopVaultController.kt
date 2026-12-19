@@ -1245,6 +1245,9 @@ class DesktopVaultController(
      * VÆLITH 1.2 «NEON»: Universal offline importer (Google Keep JSON/HTML, Obsidian MD, Notion MD/CSV, ZIP, TXT).
      */
     suspend fun importUniversalFile(sourcePath: Path): Result<Int> = runCatching {
+        require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+        val fileSize = Files.size(sourcePath)
+        require(fileSize <= 32L * 1024L * 1024L) { "حجم الملف يتجاوز الحد الآمن للاستيراد (32 MB)." }
         val bytes = Files.readAllBytes(sourcePath)
         val res = com.moryjin.moriyumi.core.data.UniversalImporterEngine.importFile(
             fileName = sourcePath.fileName.toString(),

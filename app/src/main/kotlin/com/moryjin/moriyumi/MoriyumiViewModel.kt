@@ -269,6 +269,23 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Launches the 3-track offline Soundscape Mixer on `viewModelScope` so audio survives
+     * bottom-sheet dismissal and screen navigation until stopped or sleep timer finishes.
+     */
+    fun setAmbientMixLayers(
+        layers: List<com.moryjin.moriyumi.core.data.SoundscapeLayer>,
+        masterVolume: Float = 0.86f,
+        sleepTimerMinutes: Int? = null,
+    ) {
+        ambientSounds.setMixLayers(
+            scope = viewModelScope,
+            layers = layers,
+            masterVolume = masterVolume,
+            sleepTimerMinutes = sleepTimerMinutes,
+        )
+    }
+
     suspend fun importVaelithPackageBytes(bytes: ByteArray, passphrase: String? = null): Result<String> = runCatching {
         val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
             .decodePackage(bytes, passphrase)

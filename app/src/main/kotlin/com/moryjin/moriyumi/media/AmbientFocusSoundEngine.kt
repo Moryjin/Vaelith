@@ -170,13 +170,17 @@ class AmbientFocusSoundEngine(
                         if (written < 0) break
                     }
                 } finally {
-                    _sleepRemainingSec.value = null
                     runCatching { audioTrack.pause() }
                     runCatching { audioTrack.flush() }
                     runCatching { audioTrack.stop() }
                     runCatching { audioTrack.release() }
                     synchronized(lock) {
-                        if (track === audioTrack) track = null
+                        if (track === audioTrack) {
+                            track = null
+                            _sleepRemainingSec.value = null
+                            _activePreset.value = AmbientSoundPreset.OFF
+                            _activeMixLayers.value = emptyList()
+                        }
                     }
                 }
             }

@@ -40,7 +40,7 @@ private data class TourSlide(val title: String, val body: String)
 
 private val TOUR_SLIDES = listOf(
     TourSlide(
-        title = "مرحباً بك في ${MoriyumiReleaseInfo.BRAND_NAME} 1.0.0 «رين» لنظام ويندوز",
+        title = "مرحباً بك في ${MoriyumiReleaseInfo.BRAND_NAME} ${MoriyumiReleaseInfo.VERSION_NAME} «${MoriyumiReleaseInfo.CODENAME_AR}» لنظام ويندوز",
         body = "نسخة سطح مكتب أصلية تعمل بمحرك Skia GPU وبنفس قلب أندرويد 1:1 — بلا متصفح، وبأداء فائق، ومحلية 100% دون إنترنت.",
     ),
     TourSlide(

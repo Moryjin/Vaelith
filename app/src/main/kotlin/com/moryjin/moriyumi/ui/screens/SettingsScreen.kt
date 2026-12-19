@@ -150,8 +150,9 @@ fun SettingsScreen(
         scope.launch {
             runCatching {
                 val rawBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error(tr("الملف فارغ"))
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        com.moryjin.moriyumi.media.VaelithCustomFontManager.readStreamBounded(stream, 20 * 1024 * 1024)
+                    } ?: error(tr("الملف فارغ"))
                 }
                 vm.importVaelithPackageBytes(rawBytes, backupPass.ifBlank { null }).getOrThrow()
             }.onSuccess {
@@ -235,6 +236,102 @@ fun SettingsScreen(
                 }
             },
         )
+        val activeQuery = settingsSearchQuery.trim().lowercase()
+        fun showSection(cat: com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory, extraKeywords: String = ""): Boolean {
+            if (activeQuery.isNotBlank()) {
+                val haystack = "${cat.labelAr} ${cat.keywords} $extraKeywords".lowercase()
+                return activeQuery.split(Regex("\\s+")).all { token -> haystack.contains(token) }
+            }
+            return settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL ||
+                settingsCategory == cat
+        }
+
+        if (showRecoveryConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showRecoveryConfirmDialog = false },
+                containerColor = c.surface,
+                title = { Text(tr("تحذير هام — مفتاح الاسترداد"), color = c.foreground) },
+                text = {
+                    Text(
+                        text = tr("يسمح لك مفتاح الاسترداد باسترجاع ملاحظاتك السرية المحمية إذا نسيت الرمز السري.\n\nتنبيه مهم: احفظه في مكان آمن خارج الجهاز؛ نسيان الرمز السري وفقدان مفتاح الاسترداد معاً يعني تعذر استرجاع الملاحظات السرية نهائياً."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.muted,
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showRecoveryConfirmDialog = false
+                            scope.launch {
+                                vm.enableRecoveryKey()
+                                    .onSuccess { key -> generatedRecoveryKey = key }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: tr("افتح الخزنة بالرمز السري أولاً"), Toast.LENGTH_LONG).show()
+                                    }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                    ) { Text(tr("أفهم — ولّد المفتاح")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRecoveryConfirmDialog = false }) { Text(tr("إلغاء"), color = c.muted) }
+                },
+            )
+        }
+        val recKey = generatedRecoveryKey
+        if (recKey != null) {
+            AlertDialog(
+                onDismissRequest = { generatedRecoveryKey = null },
+                containerColor = c.surface,
+                title = { Text(tr("مفتاح الاسترداد الخاص بك (يُعرض مرة واحدة)"), color = c.primary) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = tr("احتفظ بهذا المفتاح في مكان آمن الآن ولن يُعرض مجدداً:"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.muted,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.background,
+                            border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = recKey,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = c.foreground,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = ClipData.newPlainText("Vaelith Recovery Key", recKey).apply {
+                                description.extras = android.os.PersistableBundle().apply {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                    } else {
+                                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                    }
+                                }
+                            }
+                            cm?.setPrimaryClip(clip)
+                            Toast.makeText(context, tr("تم نسخ مفتاح الاسترداد كعنصر حساس"), Toast.LENGTH_SHORT).show()
+                            generatedRecoveryKey = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                    ) { Text(tr("نسخ وإغلاق")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { generatedRecoveryKey = null }) { Text(tr("إغلاق"), color = c.muted) }
+                },
+            )
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -252,10 +349,11 @@ fun SettingsScreen(
             }
 
             // W1.1 & W1.3 Workspace Profiles (4), Interactive Notch & Motion/Haptics Presets
-            if (settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL ||
-                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WORKSPACE ||
-                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WRITING_SOUND ||
-                settingsSearchQuery.isNotBlank()
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WORKSPACE,
+                    "نوتش كبسولة حركة اهتزاز haptics motion notch profile",
+                ) ||
+                (activeQuery.isBlank() && settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WRITING_SOUND)
             ) {
                 item {
                     com.moryjin.moriyumi.ui.screens.settings.SettingsNeonWorkspaceAndMotionCard(
@@ -269,8 +367,10 @@ fun SettingsScreen(
             }
 
             // W4.1 Quick .vaelith Package Import shortcut when viewing Backup / All
-            if (settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL ||
-                settingsCategory == com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.BACKUP
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.BACKUP,
+                    "vaelith فاليث حزمة استيراد ملاحظة",
+                )
             ) {
                 item {
                     OutlinedButton(
@@ -287,6 +387,11 @@ fun SettingsScreen(
             }
 
             // 100% Pure Offline Privacy Badge
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.PRIVACY,
+                    "أوفلاين انترنت خصوصية محلية offline",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 0) {
                     AtelierCard(containerColor = c.secondarySoft, borderColor = c.secondary.copy(alpha = 0.45f)) {
@@ -307,8 +412,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // App Language Selector (12 Languages + System Default)
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WORKSPACE,
+                    "لغة اللغات عربي انجليزي ترجمة language locale rtl",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 1) {
                     AtelierCard {
@@ -369,8 +480,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Vault Identity, 4 Calibrated Themes & Motion Choreography Settings
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.APPEARANCE,
+                    "خزنة مظهر ثيم ألوان داكن فاتح خط خطوط حجم الخط",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 1) {
                     AtelierCard {
@@ -601,8 +718,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Writer's Atelier & Simple Mode Settings Card
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WRITING_SOUND,
+                    "كتابة ورق بسيط عنوان عداد كلمات سطور محاذاة pdf",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 2) {
                     AtelierCard {
@@ -771,8 +894,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Security Vault (Salted PIN + Biometric + Real Auto-Lock)
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.PRIVACY,
+                    "قفل رمز سري بصمة استرداد تلقائي أمان pin lock biometric",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 2) {
                     AtelierCard(borderColor = if (settings.securityEnabled) c.primary.copy(alpha = 0.5f) else c.border) {
@@ -926,8 +1055,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Encrypted Backup Export & Restore
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.BACKUP,
+                    "نسخ احتياطي استعادة تصدير drive obsidian zip mori",
+                )
+            ) {
             item {
                 StaggeredReveal(index = 3) {
                     AtelierCard {
@@ -1081,94 +1216,15 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Quick Organization Buttons
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.BACKUP,
+                    "مجلدات وسوم سلة محذوفات folders trash",
+                )
+            ) {
             item {
-                if (showRecoveryConfirmDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showRecoveryConfirmDialog = false },
-                        containerColor = c.surface,
-                        title = { Text(tr("تحذير هام — مفتاح الاسترداد"), color = c.foreground) },
-                        text = {
-                            Text(
-                                text = tr("يسمح لك مفتاح الاسترداد باسترجاع ملاحظاتك السرية المحمية إذا نسيت الرمز السري.\n\nتنبيه مهم: احفظه في مكان آمن خارج الجهاز؛ نسيان الرمز السري وفقدان مفتاح الاسترداد معاً يعني تعذر استرجاع الملاحظات السرية نهائياً."),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.muted,
-                            )
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    showRecoveryConfirmDialog = false
-                                    scope.launch {
-                                        vm.enableRecoveryKey()
-                                            .onSuccess { key -> generatedRecoveryKey = key }
-                                            .onFailure { err ->
-                                                Toast.makeText(context, err.message ?: tr("افتح الخزنة بالرمز السري أولاً"), Toast.LENGTH_LONG).show()
-                                            }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
-                            ) { Text(tr("أفهم — ولّد المفتاح")) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showRecoveryConfirmDialog = false }) { Text(tr("إلغاء"), color = c.muted) }
-                        },
-                    )
-                }
-                val recKey = generatedRecoveryKey
-                if (recKey != null) {
-                    AlertDialog(
-                        onDismissRequest = { generatedRecoveryKey = null },
-                        containerColor = c.surface,
-                        title = { Text(tr("مفتاح الاسترداد الخاص بك (يُعرض مرة واحدة)"), color = c.primary) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = tr("احتفظ بهذا المفتاح في مكان آمن الآن ولن يُعرض مجدداً:"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.muted,
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = c.background,
-                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = recKey,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = c.foreground,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val clip = ClipData.newPlainText("Vaelith Recovery Key", recKey).apply {
-                                        description.extras = android.os.PersistableBundle().apply {
-                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                            } else {
-                                                putBoolean("android.content.extra.IS_SENSITIVE", true)
-                                            }
-                                        }
-                                    }
-                                    cm?.setPrimaryClip(clip)
-                                    Toast.makeText(context, tr("تم نسخ مفتاح الاسترداد كعنصر حساس"), Toast.LENGTH_SHORT).show()
-                                    generatedRecoveryKey = null
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
-                            ) { Text(tr("نسخ وإغلاق")) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { generatedRecoveryKey = null }) { Text(tr("إغلاق"), color = c.muted) }
-                        },
-                    )
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onOpenFolders, border = BorderStroke(1.dp, c.border), modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Folder, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
@@ -1182,8 +1238,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Focus Writing Timer, Daily Word Goal & Guided Tour Assistant Card (v5.1)
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.WRITING_SOUND,
+                    "مؤقت هدف يومي جولة مساعد تركيز timer goal tour",
+                )
+            ) {
             item {
                 AtelierCard(borderColor = c.primary.copy(alpha = 0.35f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1215,8 +1277,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            // Zero-Permission Smart Check for Updates Card (v7.0 «رين»)
+            // Zero-Permission Smart Check for Updates Card
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ABOUT,
+                    "تحديث تحديثات إصدار نيون 1.2 update version",
+                )
+            ) {
             item {
                 AtelierCard(borderColor = c.secondary.copy(alpha = 0.45f)) {
                     Row(
@@ -1252,8 +1320,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            // About, Lead Developer & Contributors Credit Card (v7.0.0 «رين» / Ren)
+            // About, Lead Developer & Contributors Credit Card (VÆLITH 1.2 NEON)
+            if (showSection(
+                    com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ABOUT,
+                    "مطور مساهمين بارنيس علي السعداوي موري حول about credits",
+                )
+            ) {
             item {
                 AtelierCard(containerColor = c.surfaceTint.copy(alpha = 0.72f), borderColor = c.primary.copy(alpha = 0.35f)) {
                     Row(
@@ -1320,6 +1394,7 @@ fun SettingsScreen(
                         AtelierChip(label = tr("موسى علي"), containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary)
                     }
                 }
+            }
             }
 
             item { Spacer(modifier = Modifier.height(104.dp)) }

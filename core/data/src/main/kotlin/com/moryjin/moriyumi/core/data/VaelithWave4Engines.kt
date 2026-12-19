@@ -44,15 +44,25 @@ object UniversalImporterEngine {
 
     fun importFile(fileName: String, bytes: ByteArray): UniversalImportResult {
         val lower = fileName.lowercase()
+        val isZipMagic = bytes.size >= 4 &&
+            bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
+            bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()
+        if (lower.endsWith(".zip") || isZipMagic) {
+            return importZipBundle(bytes)
+        }
+        val text = bytes.toString(Charsets.UTF_8)
+        val trimmedStart = text.trimStart()
         return when {
-            lower.endsWith(".zip") -> importZipBundle(bytes)
-            lower.endsWith(".json") -> importGoogleKeepJson(fileName, bytes.toString(Charsets.UTF_8))
-            lower.endsWith(".csv") -> importCsvTable(fileName, bytes.toString(Charsets.UTF_8))
+            lower.endsWith(".json") || (trimmedStart.startsWith("{") && (trimmedStart.contains("\"textContent\"") || trimmedStart.contains("\"listContent\""))) ->
+                importGoogleKeepJson(fileName, text)
+            lower.endsWith(".csv") -> importCsvTable(fileName, text)
             lower.endsWith(".md") || lower.endsWith(".markdown") ->
-                importMarkdownNote(fileName, bytes.toString(Charsets.UTF_8))
-            lower.endsWith(".html") || lower.endsWith(".htm") ->
-                importHtmlNote(fileName, bytes.toString(Charsets.UTF_8))
-            else -> importPlainTextNote(fileName, bytes.toString(Charsets.UTF_8))
+                importMarkdownNote(fileName, text)
+            lower.endsWith(".html") || lower.endsWith(".htm") ||
+                trimmedStart.startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                trimmedStart.startsWith("<html", ignoreCase = true) ->
+                importHtmlNote(fileName, text)
+            else -> importPlainTextNote(fileName, text)
         }
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,9 @@ import com.moryjin.moriyumi.core.model.VaelithHapticsPreset
 import com.moryjin.moriyumi.core.model.tr
 import com.moryjin.moriyumi.core.ui.components.VaelithHaptics
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -332,31 +336,43 @@ fun EditorNeonPowerSheet(
                             label = { Text(tr("كلمة مرور اختيارية للتشفير المحلي")) },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        val exportScope = rememberCoroutineScope()
+                        var isExportingPackage by remember { mutableStateOf(false) }
                         Button(
+                            enabled = !isExportingPackage,
                             onClick = {
                                 VaelithHaptics.confirm(view, hapticsPreset)
-                                runCatching {
-                                    val exportNote = currentNote.copy(content = currentText)
-                                    val pkgBytes = VaelithNotePackageEngine.encodePackage(
-                                        note = exportNote,
-                                        passphrase = packagePassphrase.ifBlank { null },
-                                    )
-                                    val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-                                    val safeName = exportNote.title
-                                        .replace(Regex("""[^\p{L}\p{N}_\-]+"""), "_")
-                                        .trim('_')
-                                        .take(36)
-                                        .ifBlank { "vaelith_note" }
-                                    val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.vaelith")
-                                    outFile.writeBytes(pkgBytes)
-                                    MoriyumiNoteTools.shareCacheFile(
-                                        context = context,
-                                        file = outFile,
-                                        mimeType = "application/octet-stream",
-                                        chooserTitle = tr("مشاركة ملف .vaelith"),
-                                    ).getOrThrow()
-                                }.onFailure { err ->
-                                    Toast.makeText(context, err.message ?: tr("تعذر تصدير ملف .vaelith"), Toast.LENGTH_SHORT).show()
+                                isExportingPackage = true
+                                val passSnapshot = packagePassphrase.ifBlank { null }
+                                val exportNote = currentNote.copy(content = currentText)
+                                exportScope.launch {
+                                    val result = runCatching {
+                                        val outFile = withContext(Dispatchers.IO) {
+                                            val pkgBytes = VaelithNotePackageEngine.encodePackage(
+                                                note = exportNote,
+                                                passphrase = passSnapshot,
+                                            )
+                                            val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                            val safeName = exportNote.title
+                                                .replace(Regex("""[^\p{L}\p{N}_\-]+"""), "_")
+                                                .trim('_')
+                                                .take(36)
+                                                .ifBlank { "vaelith_note" }
+                                            File(exportDir, "${safeName}_${System.currentTimeMillis()}.vaelith").apply {
+                                                writeBytes(pkgBytes)
+                                            }
+                                        }
+                                        MoriyumiNoteTools.shareCacheFile(
+                                            context = context,
+                                            file = outFile,
+                                            mimeType = "application/octet-stream",
+                                            chooserTitle = tr("مشاركة ملف .vaelith"),
+                                        ).getOrThrow()
+                                    }
+                                    isExportingPackage = false
+                                    result.onFailure { err ->
+                                        Toast.makeText(context, err.message ?: tr("تعذر تصدير ملف .vaelith"), Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),

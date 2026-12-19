@@ -1056,10 +1056,13 @@ private fun exportAnnotatedPdfFile(
             bmp.recycle()
         }
     }
-    val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "moriyumi_annotated" }
+    val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "vaelith_annotated" }
     val exportDir = File(cacheDir, "exports").apply { mkdirs() }
     val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
-    outFile.outputStream().use { doc.writeTo(it) }
-    doc.close()
+    try {
+        outFile.outputStream().use { doc.writeTo(it) }
+    } finally {
+        doc.close()
+    }
     outFile
 }.getOrNull()

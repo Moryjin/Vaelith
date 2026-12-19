@@ -181,6 +181,13 @@ class VaelithWaves2To6EnginesTest {
         val zipRes = UniversalImporterEngine.importFile("vault.zip", zipOut.toByteArray())
         assertEquals(1, zipRes.notes.size)
         assertTrue(zipRes.warnings.isNotEmpty())
+
+        // Regression test: extensionless SAF MediaStore filename still sniffs ZIP & Keep JSON
+        val sniffZipRes = UniversalImporterEngine.importFile("document_10042", zipOut.toByteArray())
+        assertEquals(1, sniffZipRes.notes.size)
+        val sniffKeepRes = UniversalImporterEngine.importFile("document_10043", keepJson.toByteArray())
+        assertEquals(1, sniffKeepRes.notes.size)
+        assertEquals("Google Keep JSON", sniffKeepRes.sourceFormat)
     }
 
     @Test

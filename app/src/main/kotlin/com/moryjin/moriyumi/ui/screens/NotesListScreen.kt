@@ -72,6 +72,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
@@ -118,7 +119,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
@@ -389,7 +389,7 @@ fun NotesStudioScreen(
                     val (nextMode, currentViewIcon, currentViewDesc) = when (settings.homeViewMode) {
                         "GRID" -> Triple("KANBAN", Icons.Rounded.GridView, tr("تبديل العرض (الشبكة)"))
                         "KANBAN" -> Triple("LIST", Icons.Rounded.ViewWeek, tr("تبديل العرض (كانبان)"))
-                        else -> Triple("GRID", Icons.Rounded.ViewList, tr("تبديل العرض (القائمة)"))
+                        else -> Triple("GRID", Icons.AutoMirrored.Rounded.ViewList, tr("تبديل العرض (القائمة)"))
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -651,7 +651,7 @@ fun NotesStudioScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf(
-                                    Triple("LIST", Icons.Rounded.ViewList, tr("قائمة")),
+                                    Triple("LIST", Icons.AutoMirrored.Rounded.ViewList, tr("قائمة")),
                                     Triple("GRID", Icons.Rounded.GridView, tr("شبكة")),
                                     Triple("KANBAN", Icons.Rounded.ViewWeek, tr("كانبان")),
                                 ).forEach { (mode, icon, desc) ->

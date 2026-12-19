@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moryjin.moriyumi.core.model.tr
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 import com.moryjin.moriyumi.core.ui.theme.VaelithPrimitives
 
@@ -139,12 +140,15 @@ fun VaelithDynamicCapsule(
                         }
                         if (current.canStop) {
                             IconButton(
-                                onClick = onStopAction,
+                                onClick = {
+                                    expanded = false
+                                    onStopAction()
+                                },
                                 modifier = Modifier.size(26.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
-                                    contentDescription = null,
+                                    contentDescription = tr("إيقاف الصوت"),
                                     tint = VaelithPrimitives.Platinum200,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -169,7 +173,7 @@ fun VaelithDynamicCapsule(
                                     },
                             ) {
                                 Text(
-                                    text = "VÆLITH · NEON",
+                                    text = tr("فتح خلاط الأصوات"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.primary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

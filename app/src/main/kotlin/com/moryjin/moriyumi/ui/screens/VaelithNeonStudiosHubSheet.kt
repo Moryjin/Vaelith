@@ -135,6 +135,7 @@ fun VaelithNeonStudiosHubSheet(
     var splitFromPage by remember { mutableStateOf("1") }
     var splitToPage by remember { mutableStateOf("3") }
     var installedFonts by remember { mutableStateOf(VaelithCustomFontManager.listInstalledFonts(context)) }
+    var selectedCustomFontId by remember { mutableStateOf(installedFonts.firstOrNull()?.id) }
 
     // Tab 2 state (Universal Import & Offline QR)
     var qrInputCode by remember { mutableStateOf("") }
@@ -153,6 +154,7 @@ fun VaelithNeonStudiosHubSheet(
                 }
                 res.onSuccess { added ->
                     installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
+                    selectedCustomFontId = added.firstOrNull()?.id ?: selectedCustomFontId
                     statusMessage = tr("تم استيراد ${added.size} خط بنجاح ✨")
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("فشل استيراد الخط.")
@@ -198,9 +200,10 @@ fun VaelithNeonStudiosHubSheet(
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: error("تعذّر قراءة الملف.")
-                        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "import.md"
+                        val bytes = context.contentResolver.openInputStream(uri)?.use {
+                            VaelithCustomFontManager.readStreamBounded(it, VaelithCustomFontManager.MAX_IMPORT_BYTES)
+                        } ?: error("تعذّر قراءة الملف.")
+                        val name = VaelithCustomFontManager.resolveUriDisplayName(context, uri, "import.md")
                         UniversalImporterEngine.importFile(name, bytes)
                     }
                 }
@@ -515,7 +518,7 @@ fun VaelithNeonStudiosHubSheet(
                                                 context = context,
                                                 note = firstNote,
                                                 options = opts,
-                                                customFontId = installedFonts.firstOrNull()?.id,
+                                                customFontId = selectedCustomFontId,
                                             )
                                         }
                                         MoriyumiNoteTools.shareCacheFile(context, pdf, "application/pdf", tr("مشاركة PDF انتقائي"))
@@ -599,23 +602,39 @@ fun VaelithNeonStudiosHubSheet(
                                 Text(tr("اختر ملف خط من الجهاز"))
                             }
                             installedFonts.forEach { font ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "${font.displayName} (${font.format})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = c.foreground,
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            VaelithCustomFontManager.deleteFont(context, font.id)
-                                            installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
+                                val isFontSelected = selectedCustomFontId == font.id
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isFontSelected) c.primary.copy(alpha = 0.16f) else c.surface,
+                                    border = BorderStroke(1.dp, if (isFontSelected) c.primary else c.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            selectedCustomFontId = if (isFontSelected) null else font.id
                                         },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.muted, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            text = (if (isFontSelected) "✓ " else "") + "${font.displayName} (${font.format})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isFontSelected) c.primary else c.foreground,
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                VaelithCustomFontManager.deleteFont(context, font.id)
+                                                installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
+                                                if (selectedCustomFontId == font.id) {
+                                                    selectedCustomFontId = installedFonts.firstOrNull()?.id
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.muted, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }

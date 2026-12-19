@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -20,8 +21,10 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.multipdf.Splitter
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,6 +38,36 @@ import java.util.Locale
 object VaelithCustomFontManager {
     private val typefaceCache = LinkedHashMap<String, Typeface>(12, 0.75f, true)
     private const val MAX_CACHED = 12
+    const val MAX_IMPORT_BYTES = 32 * 1024 * 1024 // 32 MB OOM guard
+
+    fun readStreamBounded(stream: InputStream, maxBytes: Int = MAX_IMPORT_BYTES): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            total += read
+            require(total <= maxBytes) { "حجم الملف يتجاوز الحد الآمن (${maxBytes / (1024 * 1024)} MB)." }
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    fun resolveUriDisplayName(context: Context, uri: Uri, fallback: String): String {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)?.trim()
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.takeIf { it.isNotBlank() } ?: fallback
+    }
 
     private fun fontsDir(context: Context): File =
         File(context.filesDir, "custom_fonts").apply { mkdirs() }
@@ -58,9 +91,10 @@ object VaelithCustomFontManager {
 
     fun importFontUri(context: Context, uri: Uri, fallbackName: String = "custom_font.ttf"): Result<List<CustomFontRecord>> =
         runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val resolvedName = resolveUriDisplayName(context, uri, fallbackName)
+            val bytes = context.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, MAX_IMPORT_BYTES) }
                 ?: error("تعذّر قراءة ملف الخط المحدد.")
-            val extracted = CustomFontValidator.extractFontsFromInput(fallbackName, bytes).getOrThrow()
+            val extracted = CustomFontValidator.extractFontsFromInput(resolvedName, bytes).getOrThrow()
             require(extracted.isNotEmpty()) {
                 "الملف لا يحتوي على خط TTF أو OTF صالح (أو تجاوز الحد الآمن 15 MB)."
             }

@@ -62,7 +62,7 @@ try {
     Compress-Archive -Path (Join-Path $portableStageDir "*") -DestinationPath $portableZip -Force
     Write-Host "Created Portable ZIP: $portableZip"
 
-    # 2. Compile Brand-New Inno Setup 6 Installer (Vaelith-1.0.0-Ren-Setup.exe)
+    # 2. Compile Brand-New Inno Setup 6 Installer (Vaelith-<Version>-Neon-Setup.exe)
     $isccCmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
     if (-not $isccCmd) {
         $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"

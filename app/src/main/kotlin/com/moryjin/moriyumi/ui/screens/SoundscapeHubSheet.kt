@@ -82,8 +82,7 @@ fun SoundscapeHubSheet(
         if (nextLayers.isEmpty()) {
             vm.ambientSounds.stop()
         } else {
-            vm.ambientSounds.setMixLayers(
-                scope = scope,
+            vm.setAmbientMixLayers(
                 layers = nextLayers,
                 masterVolume = masterVolume,
                 sleepTimerMinutes = sleepMin,
