@@ -116,6 +116,9 @@ class MoriyumiStorage(context: Context) {
             hapticsPreset = p[KEY_HAPTICS_PRESET] ?: com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT.name,
             interactiveNotchEnabled = p[KEY_INTERACTIVE_NOTCH] ?: true,
             solarSpeedMultiplier = (p[KEY_SOLAR_SPEED] ?: 0.30f).coerceIn(0.10f, 10f),
+            activeCustomFontId = p[KEY_ACTIVE_CUSTOM_FONT] ?: "",
+            decoyPinSaltHex = p[KEY_DECOY_PIN_SALT] ?: "",
+            decoyPinHashHex = p[KEY_DECOY_PIN_HASH] ?: "",
         )
     }
 
@@ -292,6 +295,9 @@ class MoriyumiStorage(context: Context) {
             p[KEY_HAPTICS_PRESET] = next.hapticsPreset
             p[KEY_INTERACTIVE_NOTCH] = next.interactiveNotchEnabled
             p[KEY_SOLAR_SPEED] = next.solarSpeedMultiplier.coerceIn(0.10f, 10f)
+            p[KEY_ACTIVE_CUSTOM_FONT] = next.activeCustomFontId
+            p[KEY_DECOY_PIN_SALT] = next.decoyPinSaltHex
+            p[KEY_DECOY_PIN_HASH] = next.decoyPinHashHex
         }
     }
 
@@ -884,6 +890,9 @@ class MoriyumiStorage(context: Context) {
         private val KEY_HAPTICS_PRESET = stringPreferencesKey("neon_haptics_preset")
         private val KEY_INTERACTIVE_NOTCH = booleanPreferencesKey("neon_interactive_notch")
         private val KEY_SOLAR_SPEED = floatPreferencesKey("neon_solar_speed_multiplier")
+        private val KEY_ACTIVE_CUSTOM_FONT = stringPreferencesKey("neon_active_custom_font_id")
+        private val KEY_DECOY_PIN_SALT = stringPreferencesKey("neon_decoy_pin_salt")
+        private val KEY_DECOY_PIN_HASH = stringPreferencesKey("neon_decoy_pin_hash")
 
         private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)]]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")

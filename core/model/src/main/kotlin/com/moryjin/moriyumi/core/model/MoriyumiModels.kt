@@ -24,6 +24,8 @@ object MoriyumiReleaseInfo {
     val IDEA_CONTRIBUTORS_AR: List<String> = listOf(
         "بارنيس",
         "علي السعداوي",
+        "حسن الوحيشي",
+        "سفيان اكنير",
         "مروان ابلول",
         "morax21hp",
         "رانيا طلحان",
@@ -33,6 +35,8 @@ object MoriyumiReleaseInfo {
     val IDEA_CONTRIBUTORS_EN: List<String> = listOf(
         "Barnes",
         "Ali Al-Saadawi",
+        "Hassan Al-Wahishi",
+        "Sufyan Aknir",
         "Marwan Abloul",
         "morax21hp",
         "Rania Talhan",
@@ -151,9 +155,11 @@ enum class WritingLineSpacing(val labelAr: String, val multiplier: Float) {
 
 @Serializable
 enum class WritingTextAlign(val labelAr: String) {
-    START("محاذاة طبيعية"),
-    CENTER("توسيط"),
-    JUSTIFY("ضبط الحواف (Word)"),
+    RIGHT("يمين"),
+    CENTER("وسط"),
+    LEFT("يسار"),
+    JUSTIFY("ضبط الحواف"),
+    START("تلقائي"),
     ;
 
     companion object {
@@ -559,6 +565,9 @@ data class MoriyumiSettings(
     val hapticsPreset: String = VaelithHapticsPreset.SOFT.name,
     val interactiveNotchEnabled: Boolean = true,
     val solarSpeedMultiplier: Float = 0.30f,
+    val activeCustomFontId: String = "",
+    val decoyPinSaltHex: String = "",
+    val decoyPinHashHex: String = "",
 ) {
     val resolvedCounterUnitMode: CounterUnitMode
         get() = runCatching { CounterUnitMode.valueOf(counterUnitMode) }.getOrDefault(CounterUnitMode.BOTH)

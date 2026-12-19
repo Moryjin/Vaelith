@@ -1680,4 +1680,147 @@
     <string name="vx_1678">Edebi Serif</string>
     <string name="vx_1679">Eşit Aralıklı</string>
     <string name="vx_1680">Biyometriyi yeniden eşitlemek için lütfen PIN kodunuzu kullanın</string>
+    <string name="vx_1681" formatted="false">Yazma ve Biçimlendirme Araçları</string>
+    <string name="vx_1682" formatted="false">Bölümler, romanlar, şiir ve kitap dışa aktarma araçları</string>
+    <string name="vx_1683" formatted="false">VÆLITH Araçları</string>
+    <string name="vx_1684" formatted="false">Çalışma Alanı ve Hareket</string>
+    <string name="vx_1685" formatted="false">Odak Sesleri</string>
+    <string name="vx_1686" formatted="false">Kitap dışa aktarmak için en az bir not oluşturun.</string>
+    <string name="vx_1687" formatted="false">Kaldır</string>
+    <string name="vx_1688" formatted="false">Harekeleri Kaldır</string>
+    <string name="vx_1689" formatted="false">Sayfa Çerçevesi:</string>
+    <string name="vx_1690" formatted="false">Bitiş Sayfası</string>
+    <string name="vx_1691" formatted="false">Sesi Durdur</string>
+    <string name="vx_1692" formatted="false">Ayarlarda ara (kilit, yazı tipi, tema, ses…)</string>
+    <string name="vx_1693" formatted="false">Cihazdan yazı tipi dosyası seç</string>
+    <string name="vx_1694" formatted="false">Birleştirmek için iki veya daha fazla dosya seçin.</string>
+    <string name="vx_1695" formatted="false">İçe Aktarılacak Dosyayı Seç</string>
+    <string name="vx_1696" formatted="false">Koddan Not İçe Aktar</string>
+    <string name="vx_1697" formatted="false">VÆLITH Dosyasından Not İçe Aktar</string>
+    <string name="vx_1698" formatted="false">Diğer Uygulamalardan İçe Aktar</string>
+    <string name="vx_1699" formatted="false">Tırnak « »</string>
+    <string name="vx_1700" formatted="false">Matematiksel ifade yazın</string>
+    <string name="vx_1701" formatted="false">Matematik formülü yazın</string>
+    <string name="vx_1702" formatted="false">İçe Aktarma ve Paylaşım</string>
+    <string name="vx_1703" formatted="false">Veri</string>
+    <string name="vx_1704" formatted="false">Harekeler, diyaloglar ve beyit şiir araçları</string>
+    <string name="vx_1705" formatted="false">Biçimlendirme</string>
+    <string name="vx_1706" formatted="false">Hesap Makinesi ve Formüller</string>
+    <string name="vx_1707" formatted="false">Geçersiz kod.</string>
+    <string name="vx_1708">Opaklık: %1$s%%</string>
+    <string name="vx_1709" formatted="false">Paylaşım kodunu buraya yapıştırın</string>
+    <string name="vx_1710" formatted="false">Yazdırma ve Yazı Tipleri</string>
+    <string name="vx_1711" formatted="false">Başlık</string>
+    <string name="vx_1712">Kilit etkin — notlarınız cihazda tam şifreli, %1$s dk sonra otomatik kilitlenir.</string>
+    <string name="vx_1713" formatted="false">Kilit ve Gizlilik</string>
+    <string name="vx_1714" formatted="false">Listeler ve Numaralandırma</string>
+    <string name="vx_1715" formatted="false">Yazma ve Ses</string>
+    <string name="vx_1716" formatted="false">Kitaplar · Yazı Tipleri · İçe Aktar · Hesap Makinesi</string>
+    <string name="vx_1717" formatted="false">Kitaplar ve Özetin</string>
+    <string name="vx_1718" formatted="false">Görünüm</string>
+    <string name="vx_1719">Notlar: %1$s · Kelimeler: %2$s · Favoriler: %3$s · Sabitlenenler: %4$s</string>
+    <string name="vx_1720" formatted="false">Görevler</string>
+    <string name="vx_1721" formatted="false">Yedekleme</string>
+    <string name="vx_1722" formatted="false">Metin</string>
+    <string name="vx_1723" formatted="false">Arayüz</string>
+    <string name="vx_1724">En sık etiket: %1$s · En uzun not: %2$s</string>
+    <string name="vx_1725" formatted="false">Etiketler</string>
+    <string name="vx_1726" formatted="false">3\'e kadar sakinleştirici sesi karıştırın · Çevrimdışı</string>
+    <string name="vx_1727" formatted="false">Google Keep, Notion, Obsidian veya herhangi bir metin dosyasından notlarınızı doğrudan cihazınıza aktarın.</string>
+    <string name="vx_1728" formatted="false">Sade</string>
+    <string name="vx_1729" formatted="false">Beyit Şiir</string>
+    <string name="vx_1730" formatted="false">Alternatif PIN\'i Güncelle</string>
+    <string name="vx_1731" formatted="false">Özel PDF Dışa Aktarımı</string>
+    <string name="vx_1732" formatted="false">Son Notu PDF Olarak Dışa Aktar</string>
+    <string name="vx_1733" formatted="false">Kitabı Şimdi Dışa Aktar</string>
+    <string name="vx_1734" formatted="false">E-Kitap Dışa Aktar (EPUB)</string>
+    <string name="vx_1735" formatted="false">.vaelith dosyası dışa aktarılamadı</string>
+    <string name="vx_1736" formatted="false">Alternatif PIN kaydedilemedi</string>
+    <string name="vx_1737" formatted="false">Dosya açılamadı — korumalıysa parolayı kontrol edin</string>
+    <string name="vx_1738" formatted="false">PDF dosyası bölünemedi.</string>
+    <string name="vx_1739" formatted="false">PDF dosyaları birleştirilemedi.</string>
+    <string name="vx_1740" formatted="false">Akıllı Şekiller</string>
+    <string name="vx_1741" formatted="false">Özel PDF başarıyla oluşturuldu ✨</string>
+    <string name="vx_1742">Sayfalar (%1$s–%2$s) çevrimdışı olarak çıkarıldı ✨</string>
+    <string name="vx_1743">%1$s yazı tipi içe aktarıldı ve düzenleyici ile PDF\'te etkinleştirildi ✨</string>
+    <string name="vx_1744">%1$s not (%2$s) başarıyla içe aktarıldı ✨</string>
+    <string name="vx_1745" formatted="false">Not başarıyla içe aktarıldı</string>
+    <string name="vx_1746" formatted="false">Not başarıyla içe aktarıldı ✨</string>
+    <string name="vx_1747" formatted="false">Not içe aktarıldı ve kasanıza eklendi.</string>
+    <string name="vx_1748">Kitap başarıyla hazırlandı (%1$s bölüm · 1. bölümde %2$s kelime) ✨</string>
+    <string name="vx_1749" formatted="false">Alternatif PIN kaydedildi</string>
+    <string name="vx_1750">%1$s PDF dosyası çevrimdışı birleştirildi ✨</string>
+    <string name="vx_1751" formatted="false">Paylaşım kodu kopyalandı ✨</string>
+    <string name="vx_1752" formatted="false">Metindeki harekeler kaldırıldı</string>
+    <string name="vx_1753" formatted="false">Alternatif PIN kaldırıldı</string>
+    <string name="vx_1754" formatted="false">Tüm VÆLITH araçları ve alanları açık</string>
+    <string name="vx_1755" formatted="false">Hareket</string>
+    <string name="vx_1756" formatted="false">Alternatif PIN\'i Kaydet</string>
+    <string name="vx_1757" formatted="false">Diyalog (—)</string>
+    <string name="vx_1758" formatted="false">Uygulama Hakkında</string>
+    <string name="vx_1759" formatted="false">Özel Yazı Tipleriniz</string>
+    <string name="vx_1760" formatted="false">Hafif</string>
+    <string name="vx_1761" formatted="false">PDF Dosyalarını Birleştir</string>
+    <string name="vx_1762" formatted="false">PDF Birleştirme ve Bölme</string>
+    <string name="vx_1763" formatted="false">Alternatif Alan PIN\'i (İsteğe bağlı)</string>
+    <string name="vx_1764" formatted="false">Alternatif PIN (4-12 rakam)</string>
+    <string name="vx_1765" formatted="false">Hareket akıcılığı ve dokunsal geri bildirim</string>
+    <string name="vx_1766" formatted="false">Rastgele İlham (Eski bir fikri aç)</string>
+    <string name="vx_1767" formatted="false">Yüzen Ses Çubuğu</string>
+    <string name="vx_1768" formatted="false">Çalıyor</string>
+    <string name="vx_1769" formatted="false">Öğrenci</string>
+    <string name="vx_1770" formatted="false">Özel Filigran</string>
+    <string name="vx_1771" formatted="false">Kilit ekranında bu PIN girildiğinde, özel notlarınızı silmeden boş ve sakin bir çalışma alanı açılır.</string>
+    <string name="vx_1772" formatted="false">Kitap / Roman Başlığı</string>
+    <string name="vx_1773" formatted="false">Odak ve Ortam Seslerini Aç</string>
+    <string name="vx_1774" formatted="false">Ses Mikserini Aç</string>
+    <string name="vx_1775" formatted="false">Yazı tipi içe aktarılamadı.</string>
+    <string name="vx_1776" formatted="false">İçe aktarma başarısız.</string>
+    <string name="vx_1777" formatted="false">PDF Aralığını Böl</string>
+    <string name="vx_1778" formatted="false">Keskin</string>
+    <string name="vx_1779" formatted="false">Yazar</string>
+    <string name="vx_1780" formatted="false">Tam</string>
+    <string name="vx_1781" formatted="false">Dosyayı korumak için isteğe bağlı parola</string>
+    <string name="vx_1782" formatted="false">Rastgele ilham için henüz not yok.</string>
+    <string name="vx_1783" formatted="false">Dışa aktarılacak not yok.</string>
+    <string name="vx_1784" formatted="false">Kod oluşturulacak not yok.</string>
+    <string name="vx_1785" formatted="false">Alternatif PIN ana kilit PIN\'i ile aynı olamaz.</string>
+    <string name="vx_1786" formatted="false">Bu dosyada geçerli not bulunamadı.</string>
+    <string name="vx_1787" formatted="false">Dokunsal</string>
+    <string name="vx_1788" formatted="false">PDF çalışma, mürekkep defterleri ve bilgi kartları</string>
+    <string name="vx_1789" formatted="false">Özel PDF\'i Paylaş</string>
+    <string name="vx_1790" formatted="false">Birleştirilmiş PDF\'i Paylaş</string>
+    <string name="vx_1791" formatted="false">Bölünmüş PDF\'i Paylaş</string>
+    <string name="vx_1792" formatted="false">E-Kitabı Paylaş</string>
+    <string name="vx_1793" formatted="false">Notu Hızlı Kod ile Paylaş</string>
+    <string name="vx_1794" formatted="false">Notu VÆLITH Dosyası Olarak Paylaş</string>
+    <string name="vx_1795" formatted="false">VÆLITH Dosyası Olarak Paylaş</string>
+    <string name="vx_1796" formatted="false">.vaelith Dosyasını Paylaş</string>
+    <string name="vx_1797" formatted="false">Beyit Şiir Önizlemesi</string>
+    <string name="vx_1798" formatted="false">Düzenleyicide Etkin</string>
+    <string name="vx_1799" formatted="false">Etkin — kilit ekranında girildiğinde gerçek notlarınıza dokunmadan sakin ve boş bir alan açar.</string>
+    <string name="vx_1800" formatted="false">VÆLITH Notu</string>
+    <string name="vx_1801" formatted="false">Yazma Özetin</string>
+    <string name="vx_1802" formatted="false">Başlangıç Sayfası</string>
+    <string name="vx_1803" formatted="false">Yumuşak</string>
+    <string name="vx_1804" formatted="false">Son Not İçin Kodu Kopyala</string>
+    <string name="vx_1805" formatted="false">Filigran Metni</string>
+    <string name="vx_1806" formatted="false">Yalnızca yazmaya odaklanan sakin bir arayüz</string>
+    <string name="vx_1807" formatted="false">Alternatif PIN en az 4 rakam olmalıdır.</string>
+    <string name="vx_1808" formatted="false">Çalan sesi üstte gösterir, tek dokunuşla durdurabilirsiniz</string>
+    <string name="vx_1809" formatted="false">✨ Akıllı Şekiller</string>
+    <string name="vx_1810" formatted="false">Klasik Klima Sesi</string>
+    <string name="vx_1811" formatted="false">Tavan Vantilatörü</string>
+    <string name="vx_1812" formatted="false">Gece Treni</string>
+    <string name="vx_1813" formatted="false">Sakin Daktilo</string>
+    <string name="vx_1814" formatted="false">Çerçevesiz</string>
+    <string name="vx_1815" formatted="false">Klasik Çizgi Çerçeve</string>
+    <string name="vx_1816" formatted="false">Çift Kraliyet Çerçevesi</string>
+    <string name="vx_1817" formatted="false">Edebi Köşe Süsleri</string>
+    <string name="vx_1818" formatted="false">Defter Kenar Boşluğu</string>
+    <string name="vx_1819" formatted="false">Fildişi El Yazması Çerçevesi</string>
+    <string name="vx_1820" formatted="false">Sağ</string>
+    <string name="vx_1821" formatted="false">Orta</string>
+    <string name="vx_1822" formatted="false">Sol</string>
+    <string name="vx_1823" formatted="false">İki Yana Yasla</string>
 </resources>

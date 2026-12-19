@@ -1680,4 +1680,147 @@
     <string name="vx_1678">文学衬线体</string>
     <string name="vx_1679">等宽字体</string>
     <string name="vx_1680">请使用 PIN 码重新同步生物识别</string>
+    <string name="vx_1681" formatted="false">写作与排版工具</string>
+    <string name="vx_1682" formatted="false">章节、小说、诗歌与书籍导出工具</string>
+    <string name="vx_1683" formatted="false">VÆLITH 工具箱</string>
+    <string name="vx_1684" formatted="false">工作区风格与动效</string>
+    <string name="vx_1685" formatted="false">专注白噪音</string>
+    <string name="vx_1686" formatted="false">请至少创建一篇笔记以导出书籍。</string>
+    <string name="vx_1687" formatted="false">移除</string>
+    <string name="vx_1688" formatted="false">去除音符标记</string>
+    <string name="vx_1689" formatted="false">页面边框：</string>
+    <string name="vx_1690" formatted="false">结束页</string>
+    <string name="vx_1691" formatted="false">停止播放</string>
+    <string name="vx_1692" formatted="false">搜索设置（锁定、字体、主题、声音…）</string>
+    <string name="vx_1693" formatted="false">从设备选择字体文件</string>
+    <string name="vx_1694" formatted="false">请选择两个或更多文件进行合并。</string>
+    <string name="vx_1695" formatted="false">选择要导入的文件</string>
+    <string name="vx_1696" formatted="false">从分享码导入笔记</string>
+    <string name="vx_1697" formatted="false">从 VÆLITH 文件导入笔记</string>
+    <string name="vx_1698" formatted="false">从其他应用导入</string>
+    <string name="vx_1699" formatted="false">引号 « »</string>
+    <string name="vx_1700" formatted="false">输入数学算式</string>
+    <string name="vx_1701" formatted="false">输入数学公式</string>
+    <string name="vx_1702" formatted="false">导入与分享</string>
+    <string name="vx_1703" formatted="false">数据</string>
+    <string name="vx_1704" formatted="false">音符、对话标点与对偶诗排版</string>
+    <string name="vx_1705" formatted="false">格式</string>
+    <string name="vx_1706" formatted="false">计算器与公式</string>
+    <string name="vx_1707" formatted="false">分享码无效。</string>
+    <string name="vx_1708">不透明度：%1$s%%</string>
+    <string name="vx_1709" formatted="false">在此粘贴分享码</string>
+    <string name="vx_1710" formatted="false">打印与字体</string>
+    <string name="vx_1711" formatted="false">标题</string>
+    <string name="vx_1712">已开启锁定——您的笔记已在本地完全加密，%1$s 分钟后自动锁定。</string>
+    <string name="vx_1713" formatted="false">锁定与隐私</string>
+    <string name="vx_1714" formatted="false">列表与编号</string>
+    <string name="vx_1715" formatted="false">写作与音效</string>
+    <string name="vx_1716" formatted="false">书籍 · 打印与字体 · 导入 · 计算器</string>
+    <string name="vx_1717" formatted="false">书籍与年度回顾</string>
+    <string name="vx_1718" formatted="false">外观</string>
+    <string name="vx_1719">笔记：%1$s · 字数：%2$s · 收藏：%3$s · 置顶：%4$s</string>
+    <string name="vx_1720" formatted="false">任务</string>
+    <string name="vx_1721" formatted="false">备份</string>
+    <string name="vx_1722" formatted="false">正文</string>
+    <string name="vx_1723" formatted="false">界面</string>
+    <string name="vx_1724">最常用标签：%1$s · 最长笔记：%2$s</string>
+    <string name="vx_1725" formatted="false">标签</string>
+    <string name="vx_1726" formatted="false">最多混合 3 种舒缓声音 · 完全离线</string>
+    <string name="vx_1727" formatted="false">直接在设备上轻松从 Google Keep、Notion、Obsidian 或任意文本文件导入笔记。</string>
+    <string name="vx_1728" formatted="false">极简</string>
+    <string name="vx_1729" formatted="false">对偶诗句</string>
+    <string name="vx_1730" formatted="false">更新备用密码</string>
+    <string name="vx_1731" formatted="false">自定义 PDF 导出</string>
+    <string name="vx_1732" formatted="false">将最新笔记导出为 PDF</string>
+    <string name="vx_1733" formatted="false">立即导出书籍</string>
+    <string name="vx_1734" formatted="false">导出电子书 (EPUB)</string>
+    <string name="vx_1735" formatted="false">无法导出 .vaelith 文件</string>
+    <string name="vx_1736" formatted="false">无法保存备用密码</string>
+    <string name="vx_1737" formatted="false">无法打开文件——如有密码保护请检查密码</string>
+    <string name="vx_1738" formatted="false">无法拆分 PDF 文件。</string>
+    <string name="vx_1739" formatted="false">无法合并 PDF 文件。</string>
+    <string name="vx_1740" formatted="false">智能图形规整</string>
+    <string name="vx_1741" formatted="false">自定义 PDF 已成功生成 ✨</string>
+    <string name="vx_1742">已离线成功提取第 %1$s–%2$s 页 ✨</string>
+    <string name="vx_1743">已导入 %1$s 款字体并应用于编辑器与 PDF ✨</string>
+    <string name="vx_1744">已成功导入 %1$s 篇笔记（%2$s）✨</string>
+    <string name="vx_1745" formatted="false">笔记导入成功</string>
+    <string name="vx_1746" formatted="false">笔记导入成功 ✨</string>
+    <string name="vx_1747" formatted="false">笔记已导入并添加到您的保险库。</string>
+    <string name="vx_1748">书籍已准备就绪（共 %1$s 章 · 第一章 %2$s 字）✨</string>
+    <string name="vx_1749" formatted="false">备用密码已保存</string>
+    <string name="vx_1750">已离线成功合并 %1$s 个 PDF 文件 ✨</string>
+    <string name="vx_1751" formatted="false">已复制分享码 ✨</string>
+    <string name="vx_1752" formatted="false">已移除文本中的音符标记</string>
+    <string name="vx_1753" formatted="false">已移除备用密码</string>
+    <string name="vx_1754" formatted="false">开启全部 VÆLITH 工具与空间</string>
+    <string name="vx_1755" formatted="false">动效</string>
+    <string name="vx_1756" formatted="false">保存备用密码</string>
+    <string name="vx_1757" formatted="false">对话 (—)</string>
+    <string name="vx_1758" formatted="false">关于应用</string>
+    <string name="vx_1759" formatted="false">您的自定义字体</string>
+    <string name="vx_1760" formatted="false">轻柔</string>
+    <string name="vx_1761" formatted="false">合并 PDF 文件</string>
+    <string name="vx_1762" formatted="false">合并与拆分 PDF</string>
+    <string name="vx_1763" formatted="false">备用空间密码（可选）</string>
+    <string name="vx_1764" formatted="false">备用密码（4至12位数字）</string>
+    <string name="vx_1765" formatted="false">流畅动效与触感反馈</string>
+    <string name="vx_1766" formatted="false">随机灵感（重温旧笔记）</string>
+    <string name="vx_1767" formatted="false">悬浮音频栏</string>
+    <string name="vx_1768" formatted="false">播放中</string>
+    <string name="vx_1769" formatted="false">学生</string>
+    <string name="vx_1770" formatted="false">自定义水印</string>
+    <string name="vx_1771" formatted="false">在锁屏输入此密码时，将打开一个空白安静的工作区以隐藏您的私人笔记，不会删除任何数据。</string>
+    <string name="vx_1772" formatted="false">书籍 / 小说标题</string>
+    <string name="vx_1773" formatted="false">打开专注与氛围音效</string>
+    <string name="vx_1774" formatted="false">打开混音台</string>
+    <string name="vx_1775" formatted="false">字体导入失败。</string>
+    <string name="vx_1776" formatted="false">导入失败。</string>
+    <string name="vx_1777" formatted="false">拆分 PDF 页面范围</string>
+    <string name="vx_1778" formatted="false">清脆</string>
+    <string name="vx_1779" formatted="false">作家</string>
+    <string name="vx_1780" formatted="false">完整</string>
+    <string name="vx_1781" formatted="false">可选的文件保护密码</string>
+    <string name="vx_1782" formatted="false">暂时还没有可用于随机灵感的笔记。</string>
+    <string name="vx_1783" formatted="false">没有可导出的笔记。</string>
+    <string name="vx_1784" formatted="false">没有可生成分享码的笔记。</string>
+    <string name="vx_1785" formatted="false">备用密码不能与主锁屏密码相同。</string>
+    <string name="vx_1786" formatted="false">此文件中未找到有效笔记。</string>
+    <string name="vx_1787" formatted="false">触感</string>
+    <string name="vx_1788" formatted="false">PDF 研读、手写墨水本与复习闪卡</string>
+    <string name="vx_1789" formatted="false">分享自定义 PDF</string>
+    <string name="vx_1790" formatted="false">分享合并后的 PDF</string>
+    <string name="vx_1791" formatted="false">分享拆分后的 PDF</string>
+    <string name="vx_1792" formatted="false">分享电子书</string>
+    <string name="vx_1793" formatted="false">通过分享码快速分享笔记</string>
+    <string name="vx_1794" formatted="false">以 VÆLITH 文件格式分享笔记</string>
+    <string name="vx_1795" formatted="false">以 VÆLITH 文件分享</string>
+    <string name="vx_1796" formatted="false">分享 .vaelith 文件</string>
+    <string name="vx_1797" formatted="false">古典对偶诗预览</string>
+    <string name="vx_1798" formatted="false">已在编辑器中启用</string>
+    <string name="vx_1799" formatted="false">已启用——在锁屏输入时将打开一个安静的空白空间，完全不影响您的真实笔记。</string>
+    <string name="vx_1800" formatted="false">VÆLITH 笔记</string>
+    <string name="vx_1801" formatted="false">您的写作回顾</string>
+    <string name="vx_1802" formatted="false">起始页</string>
+    <string name="vx_1803" formatted="false">柔和</string>
+    <string name="vx_1804" formatted="false">复制最新笔记的分享码</string>
+    <string name="vx_1805" formatted="false">水印文字</string>
+    <string name="vx_1806" formatted="false">专注纯粹写作的宁静界面</string>
+    <string name="vx_1807" formatted="false">备用密码至少需要 4 位数字。</string>
+    <string name="vx_1808" formatted="false">在顶部显示正在播放的声音，一键即可停止</string>
+    <string name="vx_1809" formatted="false">✨ 智能图形规整</string>
+    <string name="vx_1810" formatted="false">复古空调白噪音</string>
+    <string name="vx_1811" formatted="false">吊扇轻风</string>
+    <string name="vx_1812" formatted="false">夜间列车</string>
+    <string name="vx_1813" formatted="false">轻柔打字机</string>
+    <string name="vx_1814" formatted="false">无边框</string>
+    <string name="vx_1815" formatted="false">经典线条边框</string>
+    <string name="vx_1816" formatted="false">皇家双线边框</string>
+    <string name="vx_1817" formatted="false">典雅花角边框</string>
+    <string name="vx_1818" formatted="false">笔记本装订边距</string>
+    <string name="vx_1819" formatted="false">象牙手稿边框</string>
+    <string name="vx_1820" formatted="false">右对齐</string>
+    <string name="vx_1821" formatted="false">居中</string>
+    <string name="vx_1822" formatted="false">左对齐</string>
+    <string name="vx_1823" formatted="false">两端对齐</string>
 </resources>

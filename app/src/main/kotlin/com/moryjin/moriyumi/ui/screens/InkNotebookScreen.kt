@@ -232,6 +232,7 @@ fun InkNotebookEditorView(
     var activePreset by remember { mutableStateOf(notebook.penPresets.firstOrNull() ?: DefaultPenCase.PRESETS.first()) }
     var activeTool by remember { mutableStateOf(InkToolType.FOUNTAIN_PEN) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
+    var smartShapesEnabled by remember { mutableStateOf(true) }
 
     val pageData = currentNb.pages.firstOrNull { it.pageIndex == currentPageIndex } ?: InkPage(currentPageIndex)
     val isBookmarked = currentPageIndex in currentNb.bookmarkedPages
@@ -332,6 +333,13 @@ fun InkNotebookEditorView(
                     onClick = { stylusOnlyLock = !stylusOnlyLock },
                 )
             }
+            item {
+                ToolModeChip(
+                    label = if (smartShapesEnabled) tr("✨ تقويم الأشكال") else tr("تقويم الأشكال"),
+                    active = smartShapesEnabled,
+                    onClick = { smartShapesEnabled = !smartShapesEnabled },
+                )
+            }
         }
 
         // Paper Template Quick Switcher
@@ -371,6 +379,7 @@ fun InkNotebookEditorView(
                 activeTool = activeTool,
                 activePreset = activePreset,
                 stylusOnlyLock = stylusOnlyLock,
+                smartShapesEnabled = smartShapesEnabled,
                 onStrokeCommitted = { stroke ->
                     val updated = InkNotebookEngine.appendStroke(currentNb, currentPageIndex, stroke)
                     currentNb = updated
@@ -460,6 +469,7 @@ fun InkAnnotationCanvasOverlay(
     activeTool: InkToolType,
     activePreset: PenPreset,
     stylusOnlyLock: Boolean,
+    smartShapesEnabled: Boolean = true,
     onStrokeCommitted: (InkStroke) -> Unit,
     onEraseAt: (Float, Float) -> Unit,
     onAddStudyTape: (StudyTapeStrip) -> Unit,
@@ -485,7 +495,7 @@ fun InkAnnotationCanvasOverlay(
     }
 
     Canvas(
-        modifier = modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock) {
+        modifier = modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock, smartShapesEnabled) {
             awaitPointerEventScope {
                 while (true) {
                     val downEvent = awaitPointerEvent()
@@ -581,6 +591,22 @@ fun InkAnnotationCanvasOverlay(
                                 // Allow tapping a Study Tape even while holding a pen for instant active-recall check!
                                 currentOnToggleStudyTapeAt(startNx, startNy)
                             } else if (livePoints.size >= 2) {
+                                val rawPoints = livePoints.toList()
+                                val finalPoints = if (smartShapesEnabled && activePreset.tool != InkToolType.HIGHLIGHTER && rawPoints.size >= 4) {
+                                    val normPts = rawPoints.map { pt ->
+                                        com.moryjin.moriyumi.core.model.NormalizedPoint(pt.x, pt.y, pt.pressure)
+                                    }
+                                    val snapped = com.moryjin.moriyumi.core.data.InkStudio2Engine.detectAndSnapShape(normPts)
+                                    val processed = if (snapped.kind != com.moryjin.moriyumi.core.data.SnappedShapeKind.FREEHAND) {
+                                        snapped.points
+                                    } else {
+                                        val simplified = com.moryjin.moriyumi.core.data.InkStudio2Engine.simplifyStrokeRdp(normPts, 0.0018f)
+                                        com.moryjin.moriyumi.core.data.InkStudio2Engine.smoothStrokeChaikin(simplified, iterations = 1)
+                                    }
+                                    processed.map { pt -> InkPoint(pt.x, pt.y, pt.pressure.coerceIn(0.4f, 1.8f)) }
+                                } else {
+                                    rawPoints
+                                }
                                 currentOnStrokeCommitted(
                                     InkStroke(
                                         id = UUID.randomUUID().toString(),
@@ -588,7 +614,7 @@ fun InkAnnotationCanvasOverlay(
                                         colorHex = activePreset.colorHex,
                                         widthNorm = activePreset.widthNorm,
                                         alpha = activePreset.alpha,
-                                        points = livePoints.toList(),
+                                        points = finalPoints,
                                     ),
                                 )
                             }

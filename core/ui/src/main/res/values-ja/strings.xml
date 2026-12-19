@@ -1680,4 +1680,147 @@
     <string name="vx_1678">小説明朝・セリフ</string>
     <string name="vx_1679">等幅フォント</string>
     <string name="vx_1680">生体認証を再同期するにはPINを使用してください</string>
+    <string name="vx_1681" formatted="false">執筆・書式ツール</string>
+    <string name="vx_1682" formatted="false">章構成・小説・詩・書籍エクスポート機能</string>
+    <string name="vx_1683" formatted="false">VÆLITH ツール</string>
+    <string name="vx_1684" formatted="false">ワークスペースと動き</string>
+    <string name="vx_1685" formatted="false">集中サウンド</string>
+    <string name="vx_1686" formatted="false">書籍を書き出すには、少なくとも1つのノートを作成してください。</string>
+    <string name="vx_1687" formatted="false">削除</string>
+    <string name="vx_1688" formatted="false">母音記号を削除</string>
+    <string name="vx_1689" formatted="false">ページ枠:</string>
+    <string name="vx_1690" formatted="false">終了ページ</string>
+    <string name="vx_1691" formatted="false">音声を停止</string>
+    <string name="vx_1692" formatted="false">設定を検索（ロック、フォント、テーマ、音…）</string>
+    <string name="vx_1693" formatted="false">端末からフォントファイルを選択</string>
+    <string name="vx_1694" formatted="false">結合するファイルを2つ以上選択してください。</string>
+    <string name="vx_1695" formatted="false">インポートするファイルを選択</string>
+    <string name="vx_1696" formatted="false">コードからノートをインポート</string>
+    <string name="vx_1697" formatted="false">VÆLITHファイルからノートをインポート</string>
+    <string name="vx_1698" formatted="false">他のアプリからインポート</string>
+    <string name="vx_1699" formatted="false">引用符 « »</string>
+    <string name="vx_1700" formatted="false">計算式を入力</string>
+    <string name="vx_1701" formatted="false">数式を入力</string>
+    <string name="vx_1702" formatted="false">インポートと共有</string>
+    <string name="vx_1703" formatted="false">データ</string>
+    <string name="vx_1704" formatted="false">母音記号・会話記号・二行詩の整形</string>
+    <string name="vx_1705" formatted="false">書式</string>
+    <string name="vx_1706" formatted="false">計算機と数式</string>
+    <string name="vx_1707" formatted="false">無効なコードです。</string>
+    <string name="vx_1708">不透明度: %1$s%%</string>
+    <string name="vx_1709" formatted="false">共有コードをここに貼り付け</string>
+    <string name="vx_1710" formatted="false">印刷とフォント</string>
+    <string name="vx_1711" formatted="false">タイトル</string>
+    <string name="vx_1712">ロック有効 — ノートは端末内で完全に暗号化され、%1$s分後に自動ロックされます。</string>
+    <string name="vx_1713" formatted="false">ロックとプライバシー</string>
+    <string name="vx_1714" formatted="false">リストと番号付け</string>
+    <string name="vx_1715" formatted="false">執筆とサウンド</string>
+    <string name="vx_1716" formatted="false">書籍・印刷とフォント・インポート・計算機</string>
+    <string name="vx_1717" formatted="false">書籍とまとめ</string>
+    <string name="vx_1718" formatted="false">外観</string>
+    <string name="vx_1719">ノート: %1$s · 語数: %2$s · お気に入り: %3$s · ピン留め: %4$s</string>
+    <string name="vx_1720" formatted="false">タスク</string>
+    <string name="vx_1721" formatted="false">バックアップ</string>
+    <string name="vx_1722" formatted="false">テキスト</string>
+    <string name="vx_1723" formatted="false">インターフェース</string>
+    <string name="vx_1724">最多タグ: %1$s · 最長ノート: %2$s</string>
+    <string name="vx_1725" formatted="false">タグ</string>
+    <string name="vx_1726" formatted="false">最大3つの落ち着いた音をブレンド・完全オフライン</string>
+    <string name="vx_1727" formatted="false">Google Keep、Notion、Obsidian やテキストファイルから、端末内で簡単にノートを取り込めます。</string>
+    <string name="vx_1728" formatted="false">シンプル</string>
+    <string name="vx_1729" formatted="false">二行対句の詩</string>
+    <string name="vx_1730" formatted="false">予備PINを更新</string>
+    <string name="vx_1731" formatted="false">カスタムPDF書き出し</string>
+    <string name="vx_1732" formatted="false">最新のノートをPDFで書き出す</string>
+    <string name="vx_1733" formatted="false">今すぐ書籍を書き出す</string>
+    <string name="vx_1734" formatted="false">電子書籍 (EPUB) を書き出す</string>
+    <string name="vx_1735" formatted="false">.vaelith ファイルを書き出せませんでした</string>
+    <string name="vx_1736" formatted="false">予備PINを保存できませんでした</string>
+    <string name="vx_1737" formatted="false">ファイルを開けません — パスワードをご確認ください</string>
+    <string name="vx_1738" formatted="false">PDFを分割できませんでした。</string>
+    <string name="vx_1739" formatted="false">PDFを結合できませんでした。</string>
+    <string name="vx_1740" formatted="false">図形補正</string>
+    <string name="vx_1741" formatted="false">カスタムPDFを作成しました ✨</string>
+    <string name="vx_1742">ページ（%1$s–%2$s）をオフラインで抽出しました ✨</string>
+    <string name="vx_1743">%1$s件のフォントを取り込み、エディタとPDFに適用しました ✨</string>
+    <string name="vx_1744">%1$s件のノート（%2$s）をインポートしました ✨</string>
+    <string name="vx_1745" formatted="false">ノートをインポートしました</string>
+    <string name="vx_1746" formatted="false">ノートをインポートしました ✨</string>
+    <string name="vx_1747" formatted="false">ノートをインポートして保管庫に追加しました。</string>
+    <string name="vx_1748">書籍を作成しました（全%1$s章・第1章 %2$s語）✨</string>
+    <string name="vx_1749" formatted="false">予備PINを保存しました</string>
+    <string name="vx_1750">%1$s件のPDFをオフラインで結合しました ✨</string>
+    <string name="vx_1751" formatted="false">共有コードをコピーしました ✨</string>
+    <string name="vx_1752" formatted="false">テキストから母音記号を削除しました</string>
+    <string name="vx_1753" formatted="false">予備PINを削除しました</string>
+    <string name="vx_1754" formatted="false">すべてのVÆLITHツールとスペースを利用可能</string>
+    <string name="vx_1755" formatted="false">モーション</string>
+    <string name="vx_1756" formatted="false">予備PINを保存</string>
+    <string name="vx_1757" formatted="false">会話 (—)</string>
+    <string name="vx_1758" formatted="false">アプリについて</string>
+    <string name="vx_1759" formatted="false">カスタムフォント</string>
+    <string name="vx_1760" formatted="false">控えめ</string>
+    <string name="vx_1761" formatted="false">PDFを結合</string>
+    <string name="vx_1762" formatted="false">PDFの結合と分割</string>
+    <string name="vx_1763" formatted="false">予備スペースPIN（任意）</string>
+    <string name="vx_1764" formatted="false">予備PIN（4〜12桁）</string>
+    <string name="vx_1765" formatted="false">滑らかな動きと触覚フィードバック</string>
+    <string name="vx_1766" formatted="false">ランダムなひらめき（過去のノートを開く）</string>
+    <string name="vx_1767" formatted="false">フローティング音声バー</string>
+    <string name="vx_1768" formatted="false">再生中</string>
+    <string name="vx_1769" formatted="false">学習</string>
+    <string name="vx_1770" formatted="false">カスタム透かし</string>
+    <string name="vx_1771" formatted="false">ロック画面でこのPINを入力すると、元のノートを削除せずに静かな空のスペースが開きます。</string>
+    <string name="vx_1772" formatted="false">書籍・小説のタイトル</string>
+    <string name="vx_1773" formatted="false">集中サウンドを開く</string>
+    <string name="vx_1774" formatted="false">サウンドミキサーを開く</string>
+    <string name="vx_1775" formatted="false">フォントのインポートに失敗しました。</string>
+    <string name="vx_1776" formatted="false">インポートに失敗しました。</string>
+    <string name="vx_1777" formatted="false">PDFページ範囲を抽出</string>
+    <string name="vx_1778" formatted="false">くっきり</string>
+    <string name="vx_1779" formatted="false">執筆</string>
+    <string name="vx_1780" formatted="false">フル</string>
+    <string name="vx_1781" formatted="false">ファイル保護用の任意パスワード</string>
+    <string name="vx_1782" formatted="false">ランダムなひらめき用のノートがまだありません。</string>
+    <string name="vx_1783" formatted="false">エクスポートするノートがありません。</string>
+    <string name="vx_1784" formatted="false">コードを生成できるノートがありません。</string>
+    <string name="vx_1785" formatted="false">予備PINはメインロックPINと同じにできません。</string>
+    <string name="vx_1786" formatted="false">このファイルに有効なノートが見つかりませんでした。</string>
+    <string name="vx_1787" formatted="false">触覚</string>
+    <string name="vx_1788" formatted="false">PDF学習・手書きノート・暗記カード</string>
+    <string name="vx_1789" formatted="false">カスタムPDFを共有</string>
+    <string name="vx_1790" formatted="false">結合済みPDFを共有</string>
+    <string name="vx_1791" formatted="false">分割済みPDFを共有</string>
+    <string name="vx_1792" formatted="false">電子書籍を共有</string>
+    <string name="vx_1793" formatted="false">クイックコードでノートを共有</string>
+    <string name="vx_1794" formatted="false">VÆLITHファイルとしてノートを共有</string>
+    <string name="vx_1795" formatted="false">VÆLITHファイルで共有</string>
+    <string name="vx_1796" formatted="false">.vaelith ファイルを共有</string>
+    <string name="vx_1797" formatted="false">二行対句詩プレビュー</string>
+    <string name="vx_1798" formatted="false">エディタで使用中</string>
+    <string name="vx_1799" formatted="false">有効 — ロック画面で入力すると、元のノートに触れずに静かな空のスペースが開きます。</string>
+    <string name="vx_1800" formatted="false">VÆLITH ノート</string>
+    <string name="vx_1801" formatted="false">あなたの執筆まとめ</string>
+    <string name="vx_1802" formatted="false">開始ページ</string>
+    <string name="vx_1803" formatted="false">ソフト</string>
+    <string name="vx_1804" formatted="false">最新ノートのコードをコピー</string>
+    <string name="vx_1805" formatted="false">透かしテキスト</string>
+    <string name="vx_1806" formatted="false">執筆だけに集中できる静かな画面</string>
+    <string name="vx_1807" formatted="false">予備PINは4桁以上で入力してください。</string>
+    <string name="vx_1808" formatted="false">再生中の音を上部に表示し、ワンタップで停止できます</string>
+    <string name="vx_1809" formatted="false">✨ 図形補正</string>
+    <string name="vx_1810" formatted="false">レトロエアコンの音</string>
+    <string name="vx_1811" formatted="false">天井ファン</string>
+    <string name="vx_1812" formatted="false">夜行列車</string>
+    <string name="vx_1813" formatted="false">静かなタイプライター</string>
+    <string name="vx_1814" formatted="false">枠なし</string>
+    <string name="vx_1815" formatted="false">クラシックライン枠</string>
+    <string name="vx_1816" formatted="false">ロイヤル二重枠</string>
+    <string name="vx_1817" formatted="false">装飾コーナー枠</string>
+    <string name="vx_1818" formatted="false">ノート余白枠</string>
+    <string name="vx_1819" formatted="false">羊皮紙マニュスクリプト枠</string>
+    <string name="vx_1820" formatted="false">右揃え</string>
+    <string name="vx_1821" formatted="false">中央揃え</string>
+    <string name="vx_1822" formatted="false">左揃え</string>
+    <string name="vx_1823" formatted="false">両端揃え</string>
 </resources>

@@ -1680,4 +1680,147 @@
     <string name="vx_1678">Literarisches Serif</string>
     <string name="vx_1679">Monospace</string>
     <string name="vx_1680">Bitte verwende deine PIN, um die Biometrie neu zu synchronisieren</string>
+    <string name="vx_1681" formatted="false">Schreib- &amp; Formatierungswerkzeuge</string>
+    <string name="vx_1682" formatted="false">Kapitel, Romane, Poesie und Buchexport</string>
+    <string name="vx_1683" formatted="false">VÆLITH-Werkzeuge</string>
+    <string name="vx_1684" formatted="false">Arbeitsbereich &amp; Bewegung</string>
+    <string name="vx_1685" formatted="false">Fokusklänge</string>
+    <string name="vx_1686" formatted="false">Erstelle mindestens eine Notiz für den Buchexport.</string>
+    <string name="vx_1687" formatted="false">Entfernen</string>
+    <string name="vx_1688" formatted="false">Diakritika entfernen</string>
+    <string name="vx_1689" formatted="false">Seitenrahmen:</string>
+    <string name="vx_1690" formatted="false">Bis Seite</string>
+    <string name="vx_1691" formatted="false">Audio stoppen</string>
+    <string name="vx_1692" formatted="false">Einstellungen suchen (Sperre, Schrift, Design, Ton…)</string>
+    <string name="vx_1693" formatted="false">Schriftdatei vom Gerät wählen</string>
+    <string name="vx_1694" formatted="false">Wähle mindestens zwei Dateien zum Zusammenführen.</string>
+    <string name="vx_1695" formatted="false">Datei zum Importieren wählen</string>
+    <string name="vx_1696" formatted="false">Notiz aus Code importieren</string>
+    <string name="vx_1697" formatted="false">Notiz aus VÆLITH-Datei importieren</string>
+    <string name="vx_1698" formatted="false">Aus anderen Apps importieren</string>
+    <string name="vx_1699" formatted="false">Anführungszeichen « »</string>
+    <string name="vx_1700" formatted="false">Rechenausdruck eingeben</string>
+    <string name="vx_1701" formatted="false">Mathematische Formel eingeben</string>
+    <string name="vx_1702" formatted="false">Import &amp; Teilen</string>
+    <string name="vx_1703" formatted="false">Daten</string>
+    <string name="vx_1704" formatted="false">Diakritika, Dialogstriche und zweizeilige Poesie</string>
+    <string name="vx_1705" formatted="false">Formatierung</string>
+    <string name="vx_1706" formatted="false">Rechner &amp; Formeln</string>
+    <string name="vx_1707" formatted="false">Ungültiger Code.</string>
+    <string name="vx_1708">Deckkraft: %1$s%%</string>
+    <string name="vx_1709" formatted="false">Freigabecode hier einfügen</string>
+    <string name="vx_1710" formatted="false">Druck &amp; Schriften</string>
+    <string name="vx_1711" formatted="false">Titel</string>
+    <string name="vx_1712">Sperre aktiv — deine Notizen sind vollständig auf dem Gerät verschlüsselt, Auto-Sperre nach %1$s Min.</string>
+    <string name="vx_1713" formatted="false">Sperre &amp; Datenschutz</string>
+    <string name="vx_1714" formatted="false">Listen &amp; Nummerierung</string>
+    <string name="vx_1715" formatted="false">Schreiben &amp; Klang</string>
+    <string name="vx_1716" formatted="false">Bücher · Druck &amp; Schriften · Import · Rechner</string>
+    <string name="vx_1717" formatted="false">Bücher &amp; Rückblick</string>
+    <string name="vx_1718" formatted="false">Darstellung</string>
+    <string name="vx_1719">Notizen: %1$s · Wörter: %2$s · Favoriten: %3$s · Angeheftet: %4$s</string>
+    <string name="vx_1720" formatted="false">Aufgaben</string>
+    <string name="vx_1721" formatted="false">Sicherung</string>
+    <string name="vx_1722" formatted="false">Text</string>
+    <string name="vx_1723" formatted="false">Oberfläche</string>
+    <string name="vx_1724">Häufigster Tag: %1$s · Längste Notiz: %2$s</string>
+    <string name="vx_1725" formatted="false">Tags</string>
+    <string name="vx_1726" formatted="false">Mische bis zu 3 beruhigende Klänge · 100 % offline</string>
+    <string name="vx_1727" formatted="false">Übertrage deine Notizen einfach aus Google Keep, Notion, Obsidian oder Textdateien direkt auf deinem Gerät.</string>
+    <string name="vx_1728" formatted="false">Minimal</string>
+    <string name="vx_1729" formatted="false">Zweiteiliger Vers</string>
+    <string name="vx_1730" formatted="false">Ersatz-PIN aktualisieren</string>
+    <string name="vx_1731" formatted="false">Individueller PDF-Export</string>
+    <string name="vx_1732" formatted="false">Letzte Notiz als PDF exportieren</string>
+    <string name="vx_1733" formatted="false">Buch jetzt exportieren</string>
+    <string name="vx_1734" formatted="false">E-Book exportieren (EPUB)</string>
+    <string name="vx_1735" formatted="false">Fehler beim Export der .vaelith-Datei</string>
+    <string name="vx_1736" formatted="false">Ersatz-PIN konnte nicht gespeichert werden</string>
+    <string name="vx_1737" formatted="false">Datei konnte nicht geöffnet werden — Passwort prüfen</string>
+    <string name="vx_1738" formatted="false">PDF-Datei konnte nicht geteilt werden.</string>
+    <string name="vx_1739" formatted="false">PDF-Dateien konnten nicht zusammengeführt werden.</string>
+    <string name="vx_1740" formatted="false">Formen glätten</string>
+    <string name="vx_1741" formatted="false">Individuelles PDF erfolgreich erstellt ✨</string>
+    <string name="vx_1742">Seiten (%1$s–%2$s) erfolgreich offline extrahiert ✨</string>
+    <string name="vx_1743">%1$s Schrift importiert und für Editor &amp; PDF aktiviert ✨</string>
+    <string name="vx_1744">%1$s Notizen (%2$s) erfolgreich importiert ✨</string>
+    <string name="vx_1745" formatted="false">Notiz erfolgreich importiert</string>
+    <string name="vx_1746" formatted="false">Notiz erfolgreich importiert ✨</string>
+    <string name="vx_1747" formatted="false">Notiz importiert und deinem Tresor hinzugefügt.</string>
+    <string name="vx_1748">Buch erfolgreich vorbereitet (%1$s Kapitel · %2$s Wörter in Kapitel 1) ✨</string>
+    <string name="vx_1749" formatted="false">Ersatz-PIN gespeichert</string>
+    <string name="vx_1750">%1$s PDF-Dateien erfolgreich offline zusammengeführt ✨</string>
+    <string name="vx_1751" formatted="false">Freigabecode kopiert ✨</string>
+    <string name="vx_1752" formatted="false">Diakritika aus dem Text entfernt</string>
+    <string name="vx_1753" formatted="false">Ersatz-PIN entfernt</string>
+    <string name="vx_1754" formatted="false">Alle VÆLITH-Werkzeuge und Bereiche verfügbar</string>
+    <string name="vx_1755" formatted="false">Bewegung</string>
+    <string name="vx_1756" formatted="false">Ersatz-PIN speichern</string>
+    <string name="vx_1757" formatted="false">Dialog (—)</string>
+    <string name="vx_1758" formatted="false">Über die App</string>
+    <string name="vx_1759" formatted="false">Deine eigenen Schriften</string>
+    <string name="vx_1760" formatted="false">Dezent</string>
+    <string name="vx_1761" formatted="false">PDF-Dateien verbinden</string>
+    <string name="vx_1762" formatted="false">PDFs verbinden &amp; teilen</string>
+    <string name="vx_1763" formatted="false">PIN für Ersatzbereich (optional)</string>
+    <string name="vx_1764" formatted="false">Ersatz-PIN (4 bis 12 Ziffern)</string>
+    <string name="vx_1765" formatted="false">Flüssige Übergänge &amp; Haptik</string>
+    <string name="vx_1766" formatted="false">Zufälliger Funke (Alte Idee öffnen)</string>
+    <string name="vx_1767" formatted="false">Schwebende Audioleiste</string>
+    <string name="vx_1768" formatted="false">Läuft</string>
+    <string name="vx_1769" formatted="false">Student</string>
+    <string name="vx_1770" formatted="false">Eigenes Wasserzeichen</string>
+    <string name="vx_1771" formatted="false">Bei Eingabe dieser PIN auf dem Sperrbildschirm öffnet sich ein leerer Bereich, ohne deine Notizen zu löschen.</string>
+    <string name="vx_1772" formatted="false">Buch- / Romantitel</string>
+    <string name="vx_1773" formatted="false">Fokus- &amp; Stimmungsklänge öffnen</string>
+    <string name="vx_1774" formatted="false">Klangmixer öffnen</string>
+    <string name="vx_1775" formatted="false">Schriftimport fehlgeschlagen.</string>
+    <string name="vx_1776" formatted="false">Import fehlgeschlagen.</string>
+    <string name="vx_1777" formatted="false">PDF-Bereich ausschneiden</string>
+    <string name="vx_1778" formatted="false">Präzise</string>
+    <string name="vx_1779" formatted="false">Autor</string>
+    <string name="vx_1780" formatted="false">Voll</string>
+    <string name="vx_1781" formatted="false">Optionales Passwort für die Datei</string>
+    <string name="vx_1782" formatted="false">Noch keine Notizen für einen zufälligen Funken vorhanden.</string>
+    <string name="vx_1783" formatted="false">Keine Notiz zum Exportieren vorhanden.</string>
+    <string name="vx_1784" formatted="false">Keine Notiz zum Erstellen eines Codes vorhanden.</string>
+    <string name="vx_1785" formatted="false">Die Ersatz-PIN darf nicht mit der Haupt-PIN übereinstimmen.</string>
+    <string name="vx_1786" formatted="false">Keine gültigen Notizen in dieser Datei gefunden.</string>
+    <string name="vx_1787" formatted="false">Haptik</string>
+    <string name="vx_1788" formatted="false">PDF-Lernen, Tinten-Notizbücher &amp; Lernkarten</string>
+    <string name="vx_1789" formatted="false">Individuelles PDF teilen</string>
+    <string name="vx_1790" formatted="false">Verbundenes PDF teilen</string>
+    <string name="vx_1791" formatted="false">Geteiltes PDF teilen</string>
+    <string name="vx_1792" formatted="false">E-Book teilen</string>
+    <string name="vx_1793" formatted="false">Notiz per Schnellcode teilen</string>
+    <string name="vx_1794" formatted="false">Notiz als VÆLITH-Datei teilen</string>
+    <string name="vx_1795" formatted="false">Als VÆLITH-Datei teilen</string>
+    <string name="vx_1796" formatted="false">.vaelith-Datei teilen</string>
+    <string name="vx_1797" formatted="false">Vorschau für klassische zweizeilige Poesie</string>
+    <string name="vx_1798" formatted="false">Im Editor aktiv</string>
+    <string name="vx_1799" formatted="false">Aktiv — bei Eingabe öffnet sich ein ruhiger leerer Bereich, während deine echten Notizen unberührt bleiben.</string>
+    <string name="vx_1800" formatted="false">VÆLITH-Notiz</string>
+    <string name="vx_1801" formatted="false">Dein Schreibrückblick</string>
+    <string name="vx_1802" formatted="false">Ab Seite</string>
+    <string name="vx_1803" formatted="false">Sanft</string>
+    <string name="vx_1804" formatted="false">Code für letzte Notiz kopieren</string>
+    <string name="vx_1805" formatted="false">Wasserzeichentext</string>
+    <string name="vx_1806" formatted="false">Eine ruhige Oberfläche ganz für das Schreiben</string>
+    <string name="vx_1807" formatted="false">Die Ersatz-PIN muss mindestens 4 Ziffern haben.</string>
+    <string name="vx_1808" formatted="false">Zeigt aktiven Ton oben an, um ihn mit einem Tippen zu stoppen</string>
+    <string name="vx_1809" formatted="false">✨ Formen glätten</string>
+    <string name="vx_1810" formatted="false">Alte Klimaanlage</string>
+    <string name="vx_1811" formatted="false">Deckenventilator</string>
+    <string name="vx_1812" formatted="false">Nachtzug</string>
+    <string name="vx_1813" formatted="false">Leise Schreibmaschine</string>
+    <string name="vx_1814" formatted="false">Kein Rahmen</string>
+    <string name="vx_1815" formatted="false">Klassischer Linienrahmen</string>
+    <string name="vx_1816" formatted="false">Doppelter königlicher Rahmen</string>
+    <string name="vx_1817" formatted="false">Literarische Zierecken</string>
+    <string name="vx_1818" formatted="false">Notizbuch-Rand</string>
+    <string name="vx_1819" formatted="false">Elfenbein-Manuskriptrahmen</string>
+    <string name="vx_1820" formatted="false">Rechts</string>
+    <string name="vx_1821" formatted="false">Zentriert</string>
+    <string name="vx_1822" formatted="false">Links</string>
+    <string name="vx_1823" formatted="false">Blocksatz</string>
 </resources>

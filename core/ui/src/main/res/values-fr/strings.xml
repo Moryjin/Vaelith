@@ -1680,4 +1680,147 @@
     <string name="vx_1678">Serif littéraire</string>
     <string name="vx_1679">Monospace</string>
     <string name="vx_1680">Veuillez utiliser votre code PIN pour resynchroniser la biométrie</string>
+    <string name="vx_1681" formatted="false">Outils d\'écriture et de mise en forme</string>
+    <string name="vx_1682" formatted="false">Chapitres, romans, poésie et export de livres</string>
+    <string name="vx_1683" formatted="false">Outils VÆLITH</string>
+    <string name="vx_1684" formatted="false">Style d\'espace et mouvement</string>
+    <string name="vx_1685" formatted="false">Sons de concentration</string>
+    <string name="vx_1686" formatted="false">Créez au moins une note pour exporter un livre.</string>
+    <string name="vx_1687" formatted="false">Supprimer</string>
+    <string name="vx_1688" formatted="false">Retirer les diacritiques</string>
+    <string name="vx_1689" formatted="false">Cadre de page :</string>
+    <string name="vx_1690" formatted="false">À la page</string>
+    <string name="vx_1691" formatted="false">Arrêter l\'audio</string>
+    <string name="vx_1692" formatted="false">Rechercher dans les paramètres (verrou, police, thème, son…)</string>
+    <string name="vx_1693" formatted="false">Choisir un fichier de police</string>
+    <string name="vx_1694" formatted="false">Sélectionnez au moins deux fichiers à fusionner.</string>
+    <string name="vx_1695" formatted="false">Choisir un fichier à importer</string>
+    <string name="vx_1696" formatted="false">Importer la note depuis le code</string>
+    <string name="vx_1697" formatted="false">Importer une note depuis un fichier VÆLITH</string>
+    <string name="vx_1698" formatted="false">Importer depuis d\'autres apps</string>
+    <string name="vx_1699" formatted="false">Guillemets « »</string>
+    <string name="vx_1700" formatted="false">Saisissez un calcul</string>
+    <string name="vx_1701" formatted="false">Saisissez une formule mathématique</string>
+    <string name="vx_1702" formatted="false">Import et partage</string>
+    <string name="vx_1703" formatted="false">Données</string>
+    <string name="vx_1704" formatted="false">Diacritiques, dialogues et poésie en deux hémistiches</string>
+    <string name="vx_1705" formatted="false">Mise en forme</string>
+    <string name="vx_1706" formatted="false">Calculatrice et formules</string>
+    <string name="vx_1707" formatted="false">Code invalide.</string>
+    <string name="vx_1708">Opacité : %1$s%%</string>
+    <string name="vx_1709" formatted="false">Collez le code de partage ici</string>
+    <string name="vx_1710" formatted="false">Impression et polices</string>
+    <string name="vx_1711" formatted="false">Titre</string>
+    <string name="vx_1712">Verrouillage actif — vos notes sont chiffrées sur l\'appareil, verrouillage auto après %1$s min.</string>
+    <string name="vx_1713" formatted="false">Verrouillage et confidentialité</string>
+    <string name="vx_1714" formatted="false">Listes et numérotation</string>
+    <string name="vx_1715" formatted="false">Écriture et son</string>
+    <string name="vx_1716" formatted="false">Livres · Polices · Import · Calculatrice</string>
+    <string name="vx_1717" formatted="false">Livres et bilan</string>
+    <string name="vx_1718" formatted="false">Apparence</string>
+    <string name="vx_1719">Notes : %1$s · Mots : %2$s · Favoris : %3$s · Épinglées : %4$s</string>
+    <string name="vx_1720" formatted="false">Tâches</string>
+    <string name="vx_1721" formatted="false">Sauvegarde</string>
+    <string name="vx_1722" formatted="false">Texte</string>
+    <string name="vx_1723" formatted="false">Interface</string>
+    <string name="vx_1724">Tag principal : %1$s · Note la plus longue : %2$s</string>
+    <string name="vx_1725" formatted="false">Étiquettes</string>
+    <string name="vx_1726" formatted="false">Mixez jusqu\'à 3 sons apaisants · 100 % hors ligne</string>
+    <string name="vx_1727" formatted="false">Importez facilement vos notes depuis Google Keep, Notion, Obsidian ou tout fichier texte sur votre appareil.</string>
+    <string name="vx_1728" formatted="false">Simple</string>
+    <string name="vx_1729" formatted="false">Vers en deux hémistiches</string>
+    <string name="vx_1730" formatted="false">Mettre à jour le code alternatif</string>
+    <string name="vx_1731" formatted="false">Export PDF personnalisé</string>
+    <string name="vx_1732" formatted="false">Exporter la dernière note en PDF</string>
+    <string name="vx_1733" formatted="false">Exporter le livre maintenant</string>
+    <string name="vx_1734" formatted="false">Exporter un e-book (EPUB)</string>
+    <string name="vx_1735" formatted="false">Impossible d\'exporter le fichier .vaelith</string>
+    <string name="vx_1736" formatted="false">Impossible d\'enregistrer le code alternatif</string>
+    <string name="vx_1737" formatted="false">Impossible d\'ouvrir le fichier — vérifiez le mot de passe</string>
+    <string name="vx_1738" formatted="false">Impossible de diviser le PDF.</string>
+    <string name="vx_1739" formatted="false">Impossible de fusionner les PDF.</string>
+    <string name="vx_1740" formatted="false">Formes intelligentes</string>
+    <string name="vx_1741" formatted="false">PDF personnalisé créé avec succès ✨</string>
+    <string name="vx_1742">Pages (%1$s–%2$s) extraites hors ligne avec succès ✨</string>
+    <string name="vx_1743">%1$s police importée et activée pour l\'éditeur et le PDF ✨</string>
+    <string name="vx_1744">%1$s notes (%2$s) importées avec succès ✨</string>
+    <string name="vx_1745" formatted="false">Note importée avec succès</string>
+    <string name="vx_1746" formatted="false">Note importée avec succès ✨</string>
+    <string name="vx_1747" formatted="false">Note importée et ajoutée à votre coffre.</string>
+    <string name="vx_1748">Livre préparé avec succès (%1$s chapitres · %2$s mots au chapitre 1) ✨</string>
+    <string name="vx_1749" formatted="false">Code alternatif enregistré</string>
+    <string name="vx_1750">%1$s fichiers PDF fusionnés hors ligne avec succès ✨</string>
+    <string name="vx_1751" formatted="false">Code de partage copié ✨</string>
+    <string name="vx_1752" formatted="false">Diacritiques retirés du texte</string>
+    <string name="vx_1753" formatted="false">Code alternatif supprimé</string>
+    <string name="vx_1754" formatted="false">Tous les outils et espaces VÆLITH ouverts</string>
+    <string name="vx_1755" formatted="false">Mouvement</string>
+    <string name="vx_1756" formatted="false">Enregistrer le code alternatif</string>
+    <string name="vx_1757" formatted="false">Dialogue (—)</string>
+    <string name="vx_1758" formatted="false">À propos</string>
+    <string name="vx_1759" formatted="false">Vos polices personnalisées</string>
+    <string name="vx_1760" formatted="false">Léger</string>
+    <string name="vx_1761" formatted="false">Fusionner des PDF</string>
+    <string name="vx_1762" formatted="false">Fusionner et diviser des PDF</string>
+    <string name="vx_1763" formatted="false">Code d\'espace alternatif (optionnel)</string>
+    <string name="vx_1764" formatted="false">Code alternatif (4 à 12 chiffres)</string>
+    <string name="vx_1765" formatted="false">Fluidité des mouvements et retour haptique</string>
+    <string name="vx_1766" formatted="false">Étincelle aléatoire (Rouvrir une ancienne idée)</string>
+    <string name="vx_1767" formatted="false">Barre audio flottante</string>
+    <string name="vx_1768" formatted="false">En cours</string>
+    <string name="vx_1769" formatted="false">Étudiant</string>
+    <string name="vx_1770" formatted="false">Filigrane personnalisé</string>
+    <string name="vx_1771" formatted="false">En saisissant ce code sur l\'écran de verrouillage, l\'app ouvre un espace vide pour masquer vos notes sans les supprimer.</string>
+    <string name="vx_1772" formatted="false">Titre du livre / roman</string>
+    <string name="vx_1773" formatted="false">Ouvrir les sons de concentration</string>
+    <string name="vx_1774" formatted="false">Ouvrir le mixeur de sons</string>
+    <string name="vx_1775" formatted="false">Échec de l\'import de la police.</string>
+    <string name="vx_1776" formatted="false">Échec de l\'import.</string>
+    <string name="vx_1777" formatted="false">Extraire une plage PDF</string>
+    <string name="vx_1778" formatted="false">Net</string>
+    <string name="vx_1779" formatted="false">Écrivain</string>
+    <string name="vx_1780" formatted="false">Complet</string>
+    <string name="vx_1781" formatted="false">Mot de passe optionnel pour protéger le fichier</string>
+    <string name="vx_1782" formatted="false">Aucune note disponible pour une étincelle aléatoire.</string>
+    <string name="vx_1783" formatted="false">Aucune note à exporter.</string>
+    <string name="vx_1784" formatted="false">Aucune note disponible pour générer un code.</string>
+    <string name="vx_1785" formatted="false">Le code alternatif ne peut pas être identique au code principal.</string>
+    <string name="vx_1786" formatted="false">Aucune note valide trouvée dans ce fichier.</string>
+    <string name="vx_1787" formatted="false">Haptique</string>
+    <string name="vx_1788" formatted="false">Étude de PDF, carnets d\'encre et fiches</string>
+    <string name="vx_1789" formatted="false">Partager le PDF personnalisé</string>
+    <string name="vx_1790" formatted="false">Partager le PDF fusionné</string>
+    <string name="vx_1791" formatted="false">Partager le PDF extrait</string>
+    <string name="vx_1792" formatted="false">Partager l\'e-book</string>
+    <string name="vx_1793" formatted="false">Partager la note par code rapide</string>
+    <string name="vx_1794" formatted="false">Partager la note en fichier VÆLITH</string>
+    <string name="vx_1795" formatted="false">Partager en fichier VÆLITH</string>
+    <string name="vx_1796" formatted="false">Partager le fichier .vaelith</string>
+    <string name="vx_1797" formatted="false">Aperçu de la poésie classique à deux hémistiches</string>
+    <string name="vx_1798" formatted="false">Actif dans l\'éditeur</string>
+    <string name="vx_1799" formatted="false">Activé — sa saisie sur l\'écran de verrouillage ouvre un espace vide sans toucher à vos vraies notes.</string>
+    <string name="vx_1800" formatted="false">Note VÆLITH</string>
+    <string name="vx_1801" formatted="false">Bilan de votre écriture</string>
+    <string name="vx_1802" formatted="false">De la page</string>
+    <string name="vx_1803" formatted="false">Doux</string>
+    <string name="vx_1804" formatted="false">Copier le code de la dernière note</string>
+    <string name="vx_1805" formatted="false">Texte du filigrane</string>
+    <string name="vx_1806" formatted="false">Une interface calme dédiée uniquement à l\'écriture</string>
+    <string name="vx_1807" formatted="false">Le code alternatif doit comporter au moins 4 chiffres.</string>
+    <string name="vx_1808" formatted="false">Affiche le son actif en haut pour l\'arrêter en un toucher</string>
+    <string name="vx_1809" formatted="false">✨ Formes intelligentes</string>
+    <string name="vx_1810" formatted="false">Climatiseur vintage</string>
+    <string name="vx_1811" formatted="false">Ventilateur de plafond</string>
+    <string name="vx_1812" formatted="false">Train de nuit</string>
+    <string name="vx_1813" formatted="false">Machine à écrire douce</string>
+    <string name="vx_1814" formatted="false">Sans cadre</string>
+    <string name="vx_1815" formatted="false">Cadre linéaire classique</string>
+    <string name="vx_1816" formatted="false">Double cadre royal</string>
+    <string name="vx_1817" formatted="false">Coins éditoriaux ornés</string>
+    <string name="vx_1818" formatted="false">Marge de cahier</string>
+    <string name="vx_1819" formatted="false">Bordure manuscrit ivoire</string>
+    <string name="vx_1820" formatted="false">Droite</string>
+    <string name="vx_1821" formatted="false">Centré</string>
+    <string name="vx_1822" formatted="false">Gauche</string>
+    <string name="vx_1823" formatted="false">Justifié</string>
 </resources>

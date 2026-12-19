@@ -1149,6 +1149,7 @@ private fun CenterNoteEditorArea(
     var contentFieldValue by remember(note.id) {
         mutableStateOf(TextFieldValue(note.content, TextRange(note.content.length)))
     }
+    var desktopAlign by remember { mutableStateOf(com.moryjin.moriyumi.core.model.WritingTextAlign.START) }
     var showTableBuilder by remember { mutableStateOf(false) }
     var showProofread by remember { mutableStateOf(false) }
     var isDictating by remember(note.id) { mutableStateOf(false) }
@@ -1339,12 +1340,47 @@ private fun CenterNoteEditorArea(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Right/end controls: split preview, zen, pin, favorite, inspector
+            // Right/end controls: Word-style alignment (Right / Center / Left), split preview, zen, pin, favorite, inspector
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (note.noteKind != NoteKind.CHECKLIST) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = c.surfaceElevated.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, c.border),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            listOf(
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT to "يمين",
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER to "وسط",
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT to "يسار",
+                            ).forEach { (al, lbl) ->
+                                val active = desktopAlign == al
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { desktopAlign = al },
+                                ) {
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (active) c.primary else c.foreground,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     VaelithIconPill(
                         icon = Icons.Rounded.VerticalSplit,
                         label = "معاينة",
@@ -1433,6 +1469,13 @@ private fun CenterNoteEditorArea(
         }
 
         // Note Title Field
+        val resolvedDesktopTextAlign = when (desktopAlign) {
+            com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
+            com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
+            com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
+            com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
+            com.moryjin.moriyumi.core.model.WritingTextAlign.START -> androidx.compose.ui.text.style.TextAlign.Start
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1444,7 +1487,9 @@ private fun CenterNoteEditorArea(
                     fontFamily = VaelithDisplayFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
+                    textAlign = resolvedDesktopTextAlign,
                     color = c.muted.copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             BasicTextField(
@@ -1458,6 +1503,7 @@ private fun CenterNoteEditorArea(
                     fontFamily = VaelithDisplayFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
+                    textAlign = resolvedDesktopTextAlign,
                     color = c.foreground,
                 ),
                 modifier = Modifier.fillMaxWidth(),
@@ -1520,6 +1566,8 @@ private fun CenterNoteEditorArea(
                                 fontFamily = VaelithBodyFont,
                                 fontSize = fontSizeSp.sp,
                                 lineHeight = (fontSizeSp * 1.65f).sp,
+                                textAlign = resolvedDesktopTextAlign,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                                 color = c.foreground,
                             ),
                             modifier = Modifier.fillMaxSize(),

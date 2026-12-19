@@ -85,16 +85,30 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     val gamification: StateFlow<GamificationState> = storage.gamification.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), GamificationState(),
     )
-    val activeNotes: StateFlow<List<NoteItem>> = storage.activeNotes.stateIn(
+    private val _decoySessionActive = MutableStateFlow(false)
+
+    val activeNotes: StateFlow<List<NoteItem>> = kotlinx.coroutines.flow.combine(
+        storage.activeNotes,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val activeSummaries: StateFlow<List<NoteSummary>> = storage.activeSummaries.stateIn(
+    val activeSummaries: StateFlow<List<NoteSummary>> = kotlinx.coroutines.flow.combine(
+        storage.activeSummaries,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val trashedNotes: StateFlow<List<NoteItem>> = storage.trashedNotes.stateIn(
+    val trashedNotes: StateFlow<List<NoteItem>> = kotlinx.coroutines.flow.combine(
+        storage.trashedNotes,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
-    val folders: StateFlow<List<FolderItem>> = storage.folders.stateIn(
+    val folders: StateFlow<List<FolderItem>> = kotlinx.coroutines.flow.combine(
+        storage.folders,
+        _decoySessionActive,
+    ) { list, decoy -> if (decoy) emptyList() else list }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
     val tags: StateFlow<List<TagItem>> = storage.tags.stateIn(
@@ -148,6 +162,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         scope = viewModelScope,
         settingsFlow = settings,
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
+        onDecoySessionChanged = { _decoySessionActive.value = it },
     )
 
     private val focusCoordinator = FocusAndTourCoordinator(
@@ -182,6 +197,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     )
 
     val isLocked: StateFlow<Boolean> get() = securityCoordinator.isLocked
+    val isDecoySessionActive: StateFlow<Boolean> get() = securityCoordinator.isDecoySessionActive
     val focusSession: StateFlow<FocusSessionUiState> get() = focusCoordinator.focusSession
     val dailyGoalBannerMessage: StateFlow<String?> get() = focusCoordinator.dailyGoalBannerMessage
 
@@ -238,11 +254,63 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     fun setWorkspaceProfile(profile: com.moryjin.moriyumi.core.model.WorkspaceProfile) {
         viewModelScope.launch {
             storage.updateSettings { s ->
-                s.copy(
-                    workspaceProfile = profile.name,
-                    simpleModeEnabled = profile == com.moryjin.moriyumi.core.model.WorkspaceProfile.MINIMAL,
-                )
+                when (profile) {
+                    com.moryjin.moriyumi.core.model.WorkspaceProfile.MINIMAL -> s.copy(
+                        workspaceProfile = profile.name,
+                        simpleModeEnabled = true,
+                        homeViewMode = "LIST",
+                    )
+                    com.moryjin.moriyumi.core.model.WorkspaceProfile.NOVELIST -> s.copy(
+                        workspaceProfile = profile.name,
+                        simpleModeEnabled = false,
+                        homeViewMode = "LIST",
+                        writingLineSpacing = com.moryjin.moriyumi.core.model.WritingLineSpacing.NOVEL.name,
+                        writingFontFamily = com.moryjin.moriyumi.core.model.WritingFontFamily.SERIF.name,
+                    )
+                    com.moryjin.moriyumi.core.model.WorkspaceProfile.STUDENT -> s.copy(
+                        workspaceProfile = profile.name,
+                        simpleModeEnabled = false,
+                        homeViewMode = "GRID",
+                    )
+                    com.moryjin.moriyumi.core.model.WorkspaceProfile.FULL_STUDIO -> s.copy(
+                        workspaceProfile = profile.name,
+                        simpleModeEnabled = false,
+                    )
+                }
             }
+        }
+    }
+
+    fun setActiveCustomFontId(fontId: String) {
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(activeCustomFontId = fontId.trim()) }
+        }
+    }
+
+    fun configureDecoyPin(decoyPin: String): Result<Unit> {
+        val clean = decoyPin.trim()
+        if (clean.length < 4 || !clean.all { it.isDigit() }) {
+            return Result.failure(IllegalArgumentException(tr("يجب أن يكون رمز المساحة البديلة 4 أرقام على الأقل.")))
+        }
+        val cur = settings.value
+        if (cur.securityEnabled && cur.pinSaltHex.isNotBlank() && cur.pinHashHex.isNotBlank()) {
+            val matchesPrimary = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
+                .verifyPin(clean, cur.pinSaltHex, cur.pinHashHex)
+            if (matchesPrimary) {
+                return Result.failure(IllegalArgumentException(tr("لا يمكن أن يطابق رمز المساحة البديلة رمز القفل الأساسي.")))
+            }
+        }
+        val saltHex = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.generateSaltHex(16)
+        val hashHex = com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.hashPin(clean, saltHex)
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(decoyPinSaltHex = saltHex, decoyPinHashHex = hashHex) }
+        }
+        return Result.success(Unit)
+    }
+
+    fun clearDecoyPin() {
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(decoyPinSaltHex = "", decoyPinHashHex = "") }
         }
     }
 

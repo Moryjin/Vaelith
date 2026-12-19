@@ -142,6 +142,7 @@ fun SettingsScreen(
     var backupFeedback by remember { mutableStateOf("") }
     var settingsSearchQuery by remember { mutableStateOf("") }
     var settingsCategory by remember { mutableStateOf(com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ALL) }
+    var decoyPinInput by remember { mutableStateOf("") }
 
     val importVaelithPackageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -1051,6 +1052,66 @@ fun SettingsScreen(
                                     color = c.secondary,
                                 )
                             }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = tr("رمز المساحة البديلة (اختياري)"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.foreground,
+                            )
+                            Text(
+                                text = if (settings.decoyPinHashHex.isNotBlank()) {
+                                    tr("مفعّل — عند إدخاله في شاشة القفل يفتح التطبيق مساحة فارغة وهادئة دون مساس بملاحظاتك الأصلية.")
+                                } else {
+                                    tr("عند إدخال هذا الرمز في شاشة القفل، يُفتح التطبيق على مساحة فارغة لإخفاء ملاحظاتك الخاصة دون حذفها.")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = decoyPinInput,
+                                onValueChange = { decoyPinInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                                label = { Text(tr("رمز بديل (4 إلى 12 رقم)")) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    enabled = decoyPinInput.length >= 4 && !pinBusy,
+                                    onClick = {
+                                        val res = vm.configureDecoyPin(decoyPinInput)
+                                        res.onSuccess {
+                                            decoyPinInput = ""
+                                            Toast.makeText(context, tr("تم حفظ رمز المساحة البديلة"), Toast.LENGTH_SHORT).show()
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: tr("تعذر حفظ الرمز البديل"), Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.65f)),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (settings.decoyPinHashHex.isNotBlank()) tr("تحديث الرمز البديل") else tr("حفظ الرمز البديل"),
+                                        color = c.primary,
+                                    )
+                                }
+                                if (settings.decoyPinHashHex.isNotBlank()) {
+                                    OutlinedButton(
+                                        enabled = !pinBusy,
+                                        onClick = {
+                                            vm.clearDecoyPin()
+                                            decoyPinInput = ""
+                                            Toast.makeText(context, tr("تمت إزالة رمز المساحة البديلة"), Toast.LENGTH_SHORT).show()
+                                        },
+                                        border = BorderStroke(1.dp, c.error.copy(alpha = 0.65f)),
+                                    ) {
+                                        Text(tr("إزالة"), color = c.error)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1325,7 +1386,7 @@ fun SettingsScreen(
             // About, Lead Developer & Contributors Credit Card (VÆLITH 1.2 NEON)
             if (showSection(
                     com.moryjin.moriyumi.ui.screens.settings.SettingsHubCategory.ABOUT,
-                    "مطور مساهمين بارنيس علي السعداوي موري حول about credits",
+                    "مطور مساهمين بارنيس علي السعداوي حسن الوحيشي سفيان اكنير موري حول about credits",
                 )
             ) {
             item {
@@ -1375,7 +1436,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR.forEachIndexed { idx, contributor ->
-                            val isHighlight = idx < 2
+                            val isHighlight = idx < 4
                             AtelierChip(
                                 label = contributor,
                                 containerColor = if (isHighlight) c.primary.copy(alpha = 0.24f) else c.secondary.copy(alpha = 0.18f),

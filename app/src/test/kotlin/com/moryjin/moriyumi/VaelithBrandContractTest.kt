@@ -30,6 +30,8 @@ class VaelithBrandContractTest {
         assertEquals("Neon", MoriyumiReleaseInfo.CODENAME_EN)
         assertTrue("Barnes must be listed in Idea Contributors", "بارنيس" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
         assertTrue("Ali Al-Saadawi must be listed in Idea Contributors", "علي السعداوي" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Hassan Al-Wahishi must be listed in Idea Contributors", "حسن الوحيشي" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Sufyan Aknir must be listed in Idea Contributors", "سفيان اكنير" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
         assertTrue(
             "versionCode must strictly exceed v1.1.0 (80002) for in-place upgrades",
             MoriyumiReleaseInfo.VERSION_CODE > 80002,

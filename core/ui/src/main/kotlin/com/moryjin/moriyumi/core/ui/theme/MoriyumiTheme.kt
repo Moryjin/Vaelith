@@ -292,3 +292,46 @@ fun parseHexColor(hex: String, fallback: Color): Color {
         else -> fallback
     }
 }
+
+/**
+ * Adapts [LocalMoriyumiColors] when rendering Preview / Reading Mode on top of a custom
+ * [WritingPaperTint] (e.g., white/cream paper while the app is in Dark Theme) so headings,
+ * paragraphs, bullets, chips, callouts, and links always keep WCAG AA/AAA ink contrast.
+ */
+@Composable
+fun ProvidePaperAwarePalette(
+    paperBg: Color,
+    paperText: Color,
+    paperIsDark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val cur = MoriyumiTheme.colors
+    val adapted = if (!paperIsDark) {
+        cur.copy(
+            background = paperBg,
+            surface = Color(0xFFF1EEF7),
+            surfaceElevated = Color(0xFFE7E2F1),
+            surfaceTint = Color(0xFFEBE4FA),
+            primary = Color(0xFF5A37C4),
+            onPrimary = Color.White,
+            secondary = Color(0xFF2B2838),
+            secondarySoft = Color(0xFFEAE8F2),
+            foreground = paperText,
+            muted = paperText.copy(alpha = 0.62f),
+            border = Color(0xFFD5CFE3),
+            isDark = false,
+            isGlass = false,
+        )
+    } else {
+        cur.copy(
+            background = paperBg,
+            surface = Color(0xFF1D1F2E),
+            surfaceElevated = Color(0xFF25283C),
+            surfaceTint = Color(0xFF292244),
+            foreground = paperText,
+            muted = paperText.copy(alpha = 0.66f),
+            isDark = true,
+        )
+    }
+    CompositionLocalProvider(LocalMoriyumiColors provides adapted, content = content)
+}

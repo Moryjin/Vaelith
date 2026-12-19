@@ -1680,4 +1680,147 @@
     <string name="vx_1678">Novel Serif</string>
     <string name="vx_1679">Monospace</string>
     <string name="vx_1680">Please use your PIN to re-sync biometrics</string>
+    <string name="vx_1681" formatted="false">Writing &amp; Formatting Tools</string>
+    <string name="vx_1682" formatted="false">Chapters, novels, poetry, and book export tools</string>
+    <string name="vx_1683" formatted="false">VÆLITH Tools</string>
+    <string name="vx_1684" formatted="false">Workspace Style &amp; Motion</string>
+    <string name="vx_1685" formatted="false">Focus Sounds</string>
+    <string name="vx_1686" formatted="false">Create at least one note to export a book.</string>
+    <string name="vx_1687" formatted="false">Remove</string>
+    <string name="vx_1688" formatted="false">Strip Diacritics</string>
+    <string name="vx_1689" formatted="false">Page Frame:</string>
+    <string name="vx_1690" formatted="false">To Page</string>
+    <string name="vx_1691" formatted="false">Stop Audio</string>
+    <string name="vx_1692" formatted="false">Search settings (lock, font, theme, sound…)</string>
+    <string name="vx_1693" formatted="false">Choose a font file from device</string>
+    <string name="vx_1694" formatted="false">Select two or more files to merge.</string>
+    <string name="vx_1695" formatted="false">Choose File to Import</string>
+    <string name="vx_1696" formatted="false">Import Note from Code</string>
+    <string name="vx_1697" formatted="false">Import Note from VÆLITH File</string>
+    <string name="vx_1698" formatted="false">Import from Other Apps</string>
+    <string name="vx_1699" formatted="false">Quotes « »</string>
+    <string name="vx_1700" formatted="false">Enter a math expression</string>
+    <string name="vx_1701" formatted="false">Enter a math formula</string>
+    <string name="vx_1702" formatted="false">Import &amp; Sharing</string>
+    <string name="vx_1703" formatted="false">Data</string>
+    <string name="vx_1704" formatted="false">Diacritics, dialogue dashes, and two-hemistich poetry</string>
+    <string name="vx_1705" formatted="false">Formatting</string>
+    <string name="vx_1706" formatted="false">Calculator &amp; Formulas</string>
+    <string name="vx_1707" formatted="false">Invalid code.</string>
+    <string name="vx_1708">Opacity: %1$s%%</string>
+    <string name="vx_1709" formatted="false">Paste share code here</string>
+    <string name="vx_1710" formatted="false">Print &amp; Fonts</string>
+    <string name="vx_1711" formatted="false">Title</string>
+    <string name="vx_1712">Lock enabled — your notes are fully encrypted on-device, with auto-lock after %1$s min.</string>
+    <string name="vx_1713" formatted="false">Lock &amp; Privacy</string>
+    <string name="vx_1714" formatted="false">Lists &amp; Numbering</string>
+    <string name="vx_1715" formatted="false">Writing &amp; Sound</string>
+    <string name="vx_1716" formatted="false">Books · Print &amp; Fonts · Import · Calculator</string>
+    <string name="vx_1717" formatted="false">Books &amp; Recap</string>
+    <string name="vx_1718" formatted="false">Appearance</string>
+    <string name="vx_1719">Notes: %1$s · Words: %2$s · Favorites: %3$s · Pinned: %4$s</string>
+    <string name="vx_1720" formatted="false">Tasks</string>
+    <string name="vx_1721" formatted="false">Backup</string>
+    <string name="vx_1722" formatted="false">Text</string>
+    <string name="vx_1723" formatted="false">Interface</string>
+    <string name="vx_1724">Top tag: %1$s · Longest note: %2$s</string>
+    <string name="vx_1725" formatted="false">Tags</string>
+    <string name="vx_1726" formatted="false">Mix up to 3 calming sounds together · 100% offline</string>
+    <string name="vx_1727" formatted="false">Easily bring your notes from Google Keep, Notion, Obsidian, or any text file directly on your device.</string>
+    <string name="vx_1728" formatted="false">Minimal</string>
+    <string name="vx_1729" formatted="false">Two-Hemistich Verse</string>
+    <string name="vx_1730" formatted="false">Update Alternate PIN</string>
+    <string name="vx_1731" formatted="false">Custom PDF Export</string>
+    <string name="vx_1732" formatted="false">Export Latest Note as PDF</string>
+    <string name="vx_1733" formatted="false">Export Book Now</string>
+    <string name="vx_1734" formatted="false">Export E-Book (EPUB)</string>
+    <string name="vx_1735" formatted="false">Could not export .vaelith file</string>
+    <string name="vx_1736" formatted="false">Could not save alternate PIN</string>
+    <string name="vx_1737" formatted="false">Could not open file — check password if protected</string>
+    <string name="vx_1738" formatted="false">Could not split PDF file.</string>
+    <string name="vx_1739" formatted="false">Could not merge PDF files.</string>
+    <string name="vx_1740" formatted="false">Smart Shapes</string>
+    <string name="vx_1741" formatted="false">Custom PDF created successfully ✨</string>
+    <string name="vx_1742">Pages (%1$s–%2$s) extracted offline successfully ✨</string>
+    <string name="vx_1743">Imported %1$s font and activated it for editor &amp; PDF ✨</string>
+    <string name="vx_1744">Imported %1$s notes (%2$s) successfully ✨</string>
+    <string name="vx_1745" formatted="false">Note imported successfully</string>
+    <string name="vx_1746" formatted="false">Note imported successfully ✨</string>
+    <string name="vx_1747" formatted="false">Note imported and added to your vault successfully.</string>
+    <string name="vx_1748">Book prepared successfully (%1$s chapters · %2$s words in Chapter 1) ✨</string>
+    <string name="vx_1749" formatted="false">Alternate PIN saved</string>
+    <string name="vx_1750">Merged %1$s PDF files offline successfully ✨</string>
+    <string name="vx_1751" formatted="false">Share code copied ✨</string>
+    <string name="vx_1752" formatted="false">Diacritics removed from text</string>
+    <string name="vx_1753" formatted="false">Alternate PIN removed</string>
+    <string name="vx_1754" formatted="false">All VÆLITH tools and spaces unlocked</string>
+    <string name="vx_1755" formatted="false">Motion</string>
+    <string name="vx_1756" formatted="false">Save Alternate PIN</string>
+    <string name="vx_1757" formatted="false">Dialogue (—)</string>
+    <string name="vx_1758" formatted="false">About App</string>
+    <string name="vx_1759" formatted="false">Your Custom Fonts</string>
+    <string name="vx_1760" formatted="false">Subtle</string>
+    <string name="vx_1761" formatted="false">Merge PDF Files</string>
+    <string name="vx_1762" formatted="false">Merge &amp; Split PDF Files</string>
+    <string name="vx_1763" formatted="false">Alternate Space PIN (Optional)</string>
+    <string name="vx_1764" formatted="false">Alternate PIN (4 to 12 digits)</string>
+    <string name="vx_1765" formatted="false">Motion smoothness &amp; tactile haptics</string>
+    <string name="vx_1766" formatted="false">Random Spark (Revisit an old idea)</string>
+    <string name="vx_1767" formatted="false">Floating Audio Bar</string>
+    <string name="vx_1768" formatted="false">Playing</string>
+    <string name="vx_1769" formatted="false">Student</string>
+    <string name="vx_1770" formatted="false">Custom Watermark</string>
+    <string name="vx_1771" formatted="false">Entering this PIN on the lock screen opens a calm empty workspace to keep private notes hidden without deleting them.</string>
+    <string name="vx_1772" formatted="false">Book / Novel Title</string>
+    <string name="vx_1773" formatted="false">Open Focus &amp; Mood Sounds</string>
+    <string name="vx_1774" formatted="false">Open Sound Mixer</string>
+    <string name="vx_1775" formatted="false">Font import failed.</string>
+    <string name="vx_1776" formatted="false">Import failed.</string>
+    <string name="vx_1777" formatted="false">Split PDF Range</string>
+    <string name="vx_1778" formatted="false">Crisp</string>
+    <string name="vx_1779" formatted="false">Writer</string>
+    <string name="vx_1780" formatted="false">Full</string>
+    <string name="vx_1781" formatted="false">Optional password to protect file</string>
+    <string name="vx_1782" formatted="false">No notes available for a random spark yet.</string>
+    <string name="vx_1783" formatted="false">No note available to export.</string>
+    <string name="vx_1784" formatted="false">No note available to generate a code.</string>
+    <string name="vx_1785" formatted="false">Alternate PIN cannot match your primary lock PIN.</string>
+    <string name="vx_1786" formatted="false">No valid notes were found in this file.</string>
+    <string name="vx_1787" formatted="false">Haptics</string>
+    <string name="vx_1788" formatted="false">PDF study, ink notebooks, and spaced flashcards</string>
+    <string name="vx_1789" formatted="false">Share Custom PDF</string>
+    <string name="vx_1790" formatted="false">Share Merged PDF</string>
+    <string name="vx_1791" formatted="false">Share Split PDF</string>
+    <string name="vx_1792" formatted="false">Share E-Book</string>
+    <string name="vx_1793" formatted="false">Share Note via Quick Code</string>
+    <string name="vx_1794" formatted="false">Share Note as VÆLITH File</string>
+    <string name="vx_1795" formatted="false">Share as VÆLITH File</string>
+    <string name="vx_1796" formatted="false">Share .vaelith File</string>
+    <string name="vx_1797" formatted="false">Two-Hemistich Classical Poetry Preview</string>
+    <string name="vx_1798" formatted="false">Active in Editor</string>
+    <string name="vx_1799" formatted="false">Enabled — entering it on the lock screen opens a quiet empty space without touching your real notes.</string>
+    <string name="vx_1800" formatted="false">VÆLITH Note</string>
+    <string name="vx_1801" formatted="false">Your Writing Recap</string>
+    <string name="vx_1802" formatted="false">From Page</string>
+    <string name="vx_1803" formatted="false">Soft</string>
+    <string name="vx_1804" formatted="false">Copy Code for Latest Note</string>
+    <string name="vx_1805" formatted="false">Watermark Text</string>
+    <string name="vx_1806" formatted="false">A calm interface focused purely on writing</string>
+    <string name="vx_1807" formatted="false">Alternate PIN must be at least 4 digits.</string>
+    <string name="vx_1808" formatted="false">Shows active sound at the top so you can stop it in one tap</string>
+    <string name="vx_1809" formatted="false">✨ Smart Shapes</string>
+    <string name="vx_1810" formatted="false">Vintage AC Hum</string>
+    <string name="vx_1811" formatted="false">Ceiling Fan</string>
+    <string name="vx_1812" formatted="false">Night Train</string>
+    <string name="vx_1813" formatted="false">Quiet Typewriter</string>
+    <string name="vx_1814" formatted="false">No Frame</string>
+    <string name="vx_1815" formatted="false">Classic Line Frame</string>
+    <string name="vx_1816" formatted="false">Royal Double Frame</string>
+    <string name="vx_1817" formatted="false">Editorial Corner Ornaments</string>
+    <string name="vx_1818" formatted="false">Notebook Margin</string>
+    <string name="vx_1819" formatted="false">Ivory Manuscript Border</string>
+    <string name="vx_1820" formatted="false">Right</string>
+    <string name="vx_1821" formatted="false">Center</string>
+    <string name="vx_1822" formatted="false">Left</string>
+    <string name="vx_1823" formatted="false">Justify</string>
 </resources>

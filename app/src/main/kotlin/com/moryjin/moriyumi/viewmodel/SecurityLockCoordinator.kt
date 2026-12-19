@@ -31,9 +31,18 @@ internal class SecurityLockCoordinator(
     private val scope: CoroutineScope,
     private val settingsFlow: StateFlow<MoriyumiSettings>,
     private val onRefreshStickyWidget: () -> Unit,
+    private val onDecoySessionChanged: (Boolean) -> Unit = {},
 ) {
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+
+    private val _isDecoySessionActive = MutableStateFlow(false)
+    val isDecoySessionActive: StateFlow<Boolean> = _isDecoySessionActive.asStateFlow()
+
+    private fun setDecoySession(active: Boolean) {
+        _isDecoySessionActive.value = active
+        onDecoySessionChanged(active)
+    }
 
     @Volatile
     private var lastInteractionMs: Long = System.currentTimeMillis()
@@ -66,6 +75,7 @@ internal class SecurityLockCoordinator(
 
     fun lockNow() {
         if (settingsFlow.value.securityEnabled) {
+            setDecoySession(false)
             _isLocked.value = true
             storage.secretKeyManager.wipeActiveDek()
             MoriyumiVisualWidgets.refreshAll(
@@ -100,6 +110,7 @@ internal class SecurityLockCoordinator(
                 storage.migrateLegacyPlaintextSecretNotes()
             }
             lastInteractionMs = System.currentTimeMillis()
+            setDecoySession(false)
             _isLocked.value = false
             withContext(Dispatchers.Main) { onResult?.invoke(true) }
         }
@@ -150,9 +161,22 @@ internal class SecurityLockCoordinator(
             }
             storage.migrateLegacyPlaintextSecretNotes()
             lastInteractionMs = System.currentTimeMillis()
+            setDecoySession(false)
             _isLocked.value = false
             MoriyumiViewModel.PinVerifyResult(success = true)
         } else {
+            val isDecoyMatch = s.decoyPinSaltHex.isNotBlank() && s.decoyPinHashHex.isNotBlank() &&
+                MoriyumiSecurityEngine.verifyPin(pin, s.decoyPinSaltHex, s.decoyPinHashHex)
+            if (isDecoyMatch) {
+                storage.secretKeyManager.wipeActiveDek()
+                storage.updateSettings {
+                    it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L)
+                }
+                lastInteractionMs = System.currentTimeMillis()
+                setDecoySession(true)
+                _isLocked.value = false
+                return@withContext MoriyumiViewModel.PinVerifyResult(success = true)
+            }
             val nextFails = s.failedPinAttempts + 1
             val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
             val lockUntil = if (lockMs > 0L) nowMs + lockMs else 0L

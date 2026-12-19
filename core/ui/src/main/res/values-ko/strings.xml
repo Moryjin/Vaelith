@@ -1680,4 +1680,147 @@
     <string name="vx_1678">소설 세리프</string>
     <string name="vx_1679">고정폭 글꼴</string>
     <string name="vx_1680">생체 인증을 다시 동기화하려면 PIN을 사용해 주세요</string>
+    <string name="vx_1681" formatted="false">글쓰기 및 서식 도구</string>
+    <string name="vx_1682" formatted="false">챕터, 소설, 시 및 도서 내보내기 도구</string>
+    <string name="vx_1683" formatted="false">VÆLITH 도구</string>
+    <string name="vx_1684" formatted="false">작업 공간 스타일 및 모션</string>
+    <string name="vx_1685" formatted="false">집중 사운드</string>
+    <string name="vx_1686" formatted="false">책을 내보내려면 노트를 하나 이상 작성하세요.</string>
+    <string name="vx_1687" formatted="false">제거</string>
+    <string name="vx_1688" formatted="false">발음 기호 제거</string>
+    <string name="vx_1689" formatted="false">페이지 테두리:</string>
+    <string name="vx_1690" formatted="false">끝 페이지</string>
+    <string name="vx_1691" formatted="false">소리 정지</string>
+    <string name="vx_1692" formatted="false">설정 검색 (잠금, 글꼴, 테마, 소리…)</string>
+    <string name="vx_1693" formatted="false">기기에서 글꼴 파일 선택</string>
+    <string name="vx_1694" formatted="false">병합할 파일을 2개 이상 선택하세요.</string>
+    <string name="vx_1695" formatted="false">가져올 파일 선택</string>
+    <string name="vx_1696" formatted="false">코드에서 노트 가져오기</string>
+    <string name="vx_1697" formatted="false">VÆLITH 파일에서 노트 가져오기</string>
+    <string name="vx_1698" formatted="false">다른 앱에서 가져오기</string>
+    <string name="vx_1699" formatted="false">따옴표 « »</string>
+    <string name="vx_1700" formatted="false">수식을 입력하세요</string>
+    <string name="vx_1701" formatted="false">수학 공식을 입력하세요</string>
+    <string name="vx_1702" formatted="false">가져오기 및 공유</string>
+    <string name="vx_1703" formatted="false">데이터</string>
+    <string name="vx_1704" formatted="false">발음 기호, 대화체 및 시 서식</string>
+    <string name="vx_1705" formatted="false">서식</string>
+    <string name="vx_1706" formatted="false">계산기 및 수식</string>
+    <string name="vx_1707" formatted="false">유효하지 않은 코드입니다.</string>
+    <string name="vx_1708">불투명도: %1$s%%</string>
+    <string name="vx_1709" formatted="false">공유 코드를 여기에 붙여넣기</string>
+    <string name="vx_1710" formatted="false">인쇄 및 글꼴</string>
+    <string name="vx_1711" formatted="false">제목</string>
+    <string name="vx_1712">잠금 활성화 — 노트가 기기에서 완전히 암호화되며 %1$s분 후 자동 잠금됩니다.</string>
+    <string name="vx_1713" formatted="false">잠금 및 개인정보</string>
+    <string name="vx_1714" formatted="false">목록 및 번호 매기기</string>
+    <string name="vx_1715" formatted="false">글쓰기 및 소리</string>
+    <string name="vx_1716" formatted="false">도서 · 인쇄 및 글꼴 · 가져오기 · 계산기</string>
+    <string name="vx_1717" formatted="false">도서 및 요약</string>
+    <string name="vx_1718" formatted="false">화면 스타일</string>
+    <string name="vx_1719">노트: %1$s · 단어: %2$s · 즐겨찾기: %3$s · 고정됨: %4$s</string>
+    <string name="vx_1720" formatted="false">할 일</string>
+    <string name="vx_1721" formatted="false">백업</string>
+    <string name="vx_1722" formatted="false">텍스트</string>
+    <string name="vx_1723" formatted="false">인터페이스</string>
+    <string name="vx_1724">최다 태그: %1$s · 가장 긴 노트: %2$s</string>
+    <string name="vx_1725" formatted="false">태그</string>
+    <string name="vx_1726" formatted="false">최대 3가지 편안한 소리를 믹스 · 오프라인 작동</string>
+    <string name="vx_1727" formatted="false">Google Keep, Notion, Obsidian 또는 텍스트 파일의 노트를 기기에서 바로 가져오세요.</string>
+    <string name="vx_1728" formatted="false">미니멀</string>
+    <string name="vx_1729" formatted="false">대칭 시 행</string>
+    <string name="vx_1730" formatted="false">대체 PIN 업데이트</string>
+    <string name="vx_1731" formatted="false">맞춤 PDF 내보내기</string>
+    <string name="vx_1732" formatted="false">최근 노트를 PDF로 내보내기</string>
+    <string name="vx_1733" formatted="false">지금 책 내보내기</string>
+    <string name="vx_1734" formatted="false">전자책 내보내기 (EPUB)</string>
+    <string name="vx_1735" formatted="false">.vaelith 파일을 내보낼 수 없습니다</string>
+    <string name="vx_1736" formatted="false">대체 PIN을 저장할 수 없습니다</string>
+    <string name="vx_1737" formatted="false">파일을 열 수 없습니다 — 비밀번호를 확인하세요</string>
+    <string name="vx_1738" formatted="false">PDF를 분할할 수 없습니다.</string>
+    <string name="vx_1739" formatted="false">PDF를 병합할 수 없습니다.</string>
+    <string name="vx_1740" formatted="false">도형 자동 보정</string>
+    <string name="vx_1741" formatted="false">맞춤 PDF가 생성되었습니다 ✨</string>
+    <string name="vx_1742">페이지(%1$s–%2$s)를 오프라인에서 추출했습니다 ✨</string>
+    <string name="vx_1743">%1$s개 글꼴을 가져와 편집기와 PDF에 적용했습니다 ✨</string>
+    <string name="vx_1744">%1$s개 노트(%2$s)를 가져왔습니다 ✨</string>
+    <string name="vx_1745" formatted="false">노트를 성공적으로 가져왔습니다</string>
+    <string name="vx_1746" formatted="false">노트를 성공적으로 가져왔습니다 ✨</string>
+    <string name="vx_1747" formatted="false">노트를 가져와 보관함에 추가했습니다.</string>
+    <string name="vx_1748">책 준비 완료 (%1$s개 챕터 · 1장 %2$s단어) ✨</string>
+    <string name="vx_1749" formatted="false">대체 PIN이 저장되었습니다</string>
+    <string name="vx_1750">%1$s개의 PDF를 오프라인에서 병합했습니다 ✨</string>
+    <string name="vx_1751" formatted="false">공유 코드가 복사되었습니다 ✨</string>
+    <string name="vx_1752" formatted="false">텍스트에서 발음 기호가 제거되었습니다</string>
+    <string name="vx_1753" formatted="false">대체 PIN이 제거되었습니다</string>
+    <string name="vx_1754" formatted="false">모든 VÆLITH 도구와 공간 사용 가능</string>
+    <string name="vx_1755" formatted="false">모션</string>
+    <string name="vx_1756" formatted="false">대체 PIN 저장</string>
+    <string name="vx_1757" formatted="false">대화 (—)</string>
+    <string name="vx_1758" formatted="false">앱 정보</string>
+    <string name="vx_1759" formatted="false">사용자 지정 글꼴</string>
+    <string name="vx_1760" formatted="false">부드럽게</string>
+    <string name="vx_1761" formatted="false">PDF 파일 병합</string>
+    <string name="vx_1762" formatted="false">PDF 병합 및 분할</string>
+    <string name="vx_1763" formatted="false">대체 공간 PIN (선택)</string>
+    <string name="vx_1764" formatted="false">대체 PIN (4~12자리)</string>
+    <string name="vx_1765" formatted="false">부드러운 모션 및 햅틱 피드백</string>
+    <string name="vx_1766" formatted="false">랜덤 영감 (오래된 아이디어 열기)</string>
+    <string name="vx_1767" formatted="false">플로팅 오디오 바</string>
+    <string name="vx_1768" formatted="false">재생 중</string>
+    <string name="vx_1769" formatted="false">학생</string>
+    <string name="vx_1770" formatted="false">맞춤 워터마크</string>
+    <string name="vx_1771" formatted="false">잠금 화면에서 이 PIN을 입력하면 원본 노트를 삭제하지 않고 비어 있는 조용한 공간이 열립니다.</string>
+    <string name="vx_1772" formatted="false">도서 / 소설 제목</string>
+    <string name="vx_1773" formatted="false">집중 사운드 열기</string>
+    <string name="vx_1774" formatted="false">사운드 믹서 열기</string>
+    <string name="vx_1775" formatted="false">글꼴 가져오기에 실패했습니다.</string>
+    <string name="vx_1776" formatted="false">가져오기에 실패했습니다.</string>
+    <string name="vx_1777" formatted="false">PDF 페이지 범위 분할</string>
+    <string name="vx_1778" formatted="false">선명하게</string>
+    <string name="vx_1779" formatted="false">작가</string>
+    <string name="vx_1780" formatted="false">전체</string>
+    <string name="vx_1781" formatted="false">파일 보호를 위한 선택적 비밀번호</string>
+    <string name="vx_1782" formatted="false">랜덤 영감을 열 노트가 아직 없습니다.</string>
+    <string name="vx_1783" formatted="false">내보낼 노트가 없습니다.</string>
+    <string name="vx_1784" formatted="false">코드를 생성할 노트가 없습니다.</string>
+    <string name="vx_1785" formatted="false">대체 PIN은 기본 잠금 PIN과 같을 수 없습니다.</string>
+    <string name="vx_1786" formatted="false">이 파일에서 유효한 노트를 찾을 수 없습니다.</string>
+    <string name="vx_1787" formatted="false">햅틱</string>
+    <string name="vx_1788" formatted="false">PDF 학습, 잉크 노트 및 복습 플래시카드</string>
+    <string name="vx_1789" formatted="false">맞춤 PDF 공유</string>
+    <string name="vx_1790" formatted="false">병합된 PDF 공유</string>
+    <string name="vx_1791" formatted="false">분할된 PDF 공유</string>
+    <string name="vx_1792" formatted="false">전자책 공유</string>
+    <string name="vx_1793" formatted="false">빠른 코드로 노트 공유</string>
+    <string name="vx_1794" formatted="false">VÆLITH 파일로 노트 공유</string>
+    <string name="vx_1795" formatted="false">VÆLITH 파일로 공유</string>
+    <string name="vx_1796" formatted="false">.vaelith 파일 공유</string>
+    <string name="vx_1797" formatted="false">고전 대칭 시 미리보기</string>
+    <string name="vx_1798" formatted="false">편집기에서 사용 중</string>
+    <string name="vx_1799" formatted="false">활성화됨 — 잠금 화면에서 입력하면 원본 노트를 건드리지 않고 조용한 빈 공간이 열립니다.</string>
+    <string name="vx_1800" formatted="false">VÆLITH 노트</string>
+    <string name="vx_1801" formatted="false">나의 글쓰기 요약</string>
+    <string name="vx_1802" formatted="false">시작 페이지</string>
+    <string name="vx_1803" formatted="false">부드럽게</string>
+    <string name="vx_1804" formatted="false">최근 노트의 코드 복사</string>
+    <string name="vx_1805" formatted="false">워터마크 텍스트</string>
+    <string name="vx_1806" formatted="false">글쓰기에만 집중할 수 있는 차분한 화면</string>
+    <string name="vx_1807" formatted="false">대체 PIN은 최소 4자리 이상이어야 합니다.</string>
+    <string name="vx_1808" formatted="false">재생 중인 소리를 상단에 표시해 한 번의 탭으로 멈춥니다</string>
+    <string name="vx_1809" formatted="false">✨ 도형 자동 보정</string>
+    <string name="vx_1810" formatted="false">빈티지 에어컨 소리</string>
+    <string name="vx_1811" formatted="false">천장 선풍기</string>
+    <string name="vx_1812" formatted="false">야간 열차</string>
+    <string name="vx_1813" formatted="false">잔잔한 타자기</string>
+    <string name="vx_1814" formatted="false">테두리 없음</string>
+    <string name="vx_1815" formatted="false">클래식 라인 테두리</string>
+    <string name="vx_1816" formatted="false">로열 이중 테두리</string>
+    <string name="vx_1817" formatted="false">장식 모서리 테두리</string>
+    <string name="vx_1818" formatted="false">노트 여백 테두리</string>
+    <string name="vx_1819" formatted="false">아이보리 원고 테두리</string>
+    <string name="vx_1820" formatted="false">오른쪽</string>
+    <string name="vx_1821" formatted="false">가운데</string>
+    <string name="vx_1822" formatted="false">왼쪽</string>
+    <string name="vx_1823" formatted="false">양쪽 맞춤</string>
 </resources>

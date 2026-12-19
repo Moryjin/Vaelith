@@ -621,7 +621,7 @@ class MoriyumiDataUnitTest {
         assertEquals(7, com.moryjin.moriyumi.core.model.WritingPaperTint.entries.size)
         assertEquals(3, com.moryjin.moriyumi.core.model.CounterUnitMode.entries.size)
         assertEquals(3, com.moryjin.moriyumi.core.model.WritingLineSpacing.entries.size)
-        assertEquals(3, com.moryjin.moriyumi.core.model.WritingTextAlign.entries.size)
+        assertEquals(5, com.moryjin.moriyumi.core.model.WritingTextAlign.entries.size)
 
         // Safe fallback on unknown persisted enum strings
         val corrupted = com.moryjin.moriyumi.core.model.MoriyumiSettings(

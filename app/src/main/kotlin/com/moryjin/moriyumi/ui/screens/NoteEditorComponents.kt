@@ -38,6 +38,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -234,6 +236,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorLinksAndAttachmentsFooter(
     attachments: List<NoteAttachment>,
@@ -314,8 +317,11 @@ internal fun EditorLinksAndAttachmentsFooter(
         if (outgoingLinks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(trf("الروابط الصادرة (%1\$s)", outgoingLinks.size), style = MaterialTheme.typography.labelMedium, color = c.muted)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(outgoingLinks, key = { it.raw }) { ref ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    outgoingLinks.forEach { ref ->
                         val exists = ref.targetTitle.trim().lowercase() in existingTitlesLower
                         Surface(
                             shape = RoundedCornerShape(50),
@@ -333,6 +339,8 @@ internal fun EditorLinksAndAttachmentsFooter(
                                     text = if (exists) ref.displayLabel else trf("%1\$s (+ إنشاء)", ref.displayLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (exists) c.primary else c.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -439,6 +447,7 @@ internal fun RibbonActionChip(
 internal fun ReadingBlockCard(
     block: ReadingBlock,
     fontSizeSp: Float,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
     onToggleChecklist: (Int) -> Unit,
     onClickWikiLink: (String) -> Unit,
 ) {
@@ -452,9 +461,12 @@ internal fun ReadingBlockCard(
             }
             Text(
                 text = block.text,
-                style = style,
+                style = style.copy(
+                    textAlign = textAlign,
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                ),
                 color = if (block.level == 1) c.primary else c.foreground,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
 
@@ -478,7 +490,7 @@ internal fun ReadingBlockCard(
                         Text(block.title, style = MaterialTheme.typography.titleSmall, color = accent)
                     }
                     block.bodyLines.forEach { line ->
-                        ReadingTextWithWikiChips(text = line, fontSizeSp = fontSizeSp - 1f, onClickWikiLink = onClickWikiLink)
+                        ReadingTextWithWikiChips(text = line, fontSizeSp = fontSizeSp - 1f, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
                     }
                 }
             }
@@ -513,8 +525,13 @@ internal fun ReadingBlockCard(
                 Box(modifier = Modifier.width(3.dp).height(34.dp).background(c.primary, RoundedCornerShape(50)))
                 Text(
                     text = block.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontStyle = FontStyle.Italic,
+                        textAlign = textAlign,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                    ),
                     color = c.muted,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -550,22 +567,26 @@ internal fun ReadingBlockCard(
         }
 
         is ReadingBlock.BulletItem -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Text("•", style = MaterialTheme.typography.titleMedium, color = c.primary)
-                ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, onClickWikiLink = onClickWikiLink)
+                Box(modifier = Modifier.weight(1f)) {
+                    ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
+                }
             }
         }
 
         ReadingBlock.Divider -> HorizontalDivider(color = c.border, modifier = Modifier.padding(vertical = 6.dp))
 
-        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, onClickWikiLink = onClickWikiLink)
+        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, textAlign = textAlign, onClickWikiLink = onClickWikiLink)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReadingTextWithWikiChips(
     text: String,
     fontSizeSp: Float,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
     onClickWikiLink: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
@@ -575,18 +596,24 @@ internal fun ReadingTextWithWikiChips(
             .replace(Regex("""\[\[([^\]]+)\]\]"""), "$1")
             .replace("**", "")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = cleanDisplay,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = fontSizeSp.sp,
                 lineHeight = (fontSizeSp * 1.62f).sp,
+                textAlign = textAlign,
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
             ),
             color = c.foreground,
+            modifier = Modifier.fillMaxWidth(),
         )
         if (links.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(links, key = { it.raw }) { ref ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                links.forEach { ref ->
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = c.surfaceTint,

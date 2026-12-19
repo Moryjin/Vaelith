@@ -1,5 +1,6 @@
 package com.moryjin.moriyumi.ui.screens
 
+import com.moryjin.moriyumi.core.model.trf
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -139,7 +140,7 @@ fun VaelithNeonStudiosHubSheet(
     var splitFromPage by remember { mutableStateOf("1") }
     var splitToPage by remember { mutableStateOf("3") }
     var installedFonts by remember { mutableStateOf(VaelithCustomFontManager.listInstalledFonts(context)) }
-    var selectedCustomFontId by remember { mutableStateOf(installedFonts.firstOrNull()?.id) }
+    val selectedCustomFontId = settings.activeCustomFontId.ifBlank { null }
 
     // Tab 2 state (Universal Import & Offline QR)
     var qrInputCode by remember { mutableStateOf("") }
@@ -158,8 +159,8 @@ fun VaelithNeonStudiosHubSheet(
                 }
                 res.onSuccess { added ->
                     installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
-                    selectedCustomFontId = added.firstOrNull()?.id ?: selectedCustomFontId
-                    statusMessage = tr("تم استيراد ${added.size} خط بنجاح ✨")
+                    added.firstOrNull()?.id?.let { vm.setActiveCustomFontId(it) }
+                    statusMessage = trf("تم استيراد %1\$s خط وتفعيله في المحرر وPDF بنجاح ✨", added.size)
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("فشل استيراد الخط.")
                 }
@@ -173,7 +174,7 @@ fun VaelithNeonStudiosHubSheet(
                 val res = withContext(Dispatchers.IO) { OfflinePdfToolkitAndroid.mergePdfUris(context, uris) }
                 res.onSuccess { mergedFile ->
                     MoriyumiNoteTools.shareCacheFile(context, mergedFile, "application/pdf", tr("مشاركة PDF مدمج"))
-                    statusMessage = tr("تم دمج ${uris.size} ملفات PDF أوفلاين بنجاح ✨")
+                    statusMessage = trf("تم دمج %1\$s ملفات PDF أوفلاين بنجاح ✨", uris.size)
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("تعذّر دمج ملفات PDF.")
                 }
@@ -191,7 +192,7 @@ fun VaelithNeonStudiosHubSheet(
                 val res = withContext(Dispatchers.IO) { OfflinePdfToolkitAndroid.splitPdfRange(context, uri, from, to) }
                 res.onSuccess { splitFile ->
                     MoriyumiNoteTools.shareCacheFile(context, splitFile, "application/pdf", tr("مشاركة PDF مقصوص"))
-                    statusMessage = tr("تم استخراج الصفحات ($from–$to) أوفلاين بنجاح ✨")
+                    statusMessage = trf("تم استخراج الصفحات (%1\$s–%2\$s) أوفلاين بنجاح ✨", from, to)
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("تعذّر تقسيم ملف PDF.")
                 }
@@ -216,7 +217,7 @@ fun VaelithNeonStudiosHubSheet(
                         statusMessage = tr("لم يُعثر على ملاحظات صالحة في الملف.")
                     } else {
                         val count = vm.importUniversalNotes(imp.notes)
-                        statusMessage = tr("تم استيراد $count ملاحظة (${imp.sourceFormat}) بنجاح ✨")
+                        statusMessage = trf("تم استيراد %1\$s ملاحظة (%2\$s) بنجاح ✨", count, imp.sourceFormat)
                     }
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("فشل الاستيراد.")
@@ -332,12 +333,12 @@ fun VaelithNeonStudiosHubSheet(
                                 color = c.primary,
                             )
                             Text(
-                                tr("الملاحظات: ${wrapped.totalNotes} · الكلمات: ${wrapped.totalWords} · المفضلة: ${wrapped.favoriteCount} · المثبّتة: ${wrapped.pinnedCount}"),
+                                trf("الملاحظات: %1\$s · الكلمات: %2\$s · المفضلة: %3\$s · المثبّتة: %4\$s", wrapped.totalNotes, wrapped.totalWords, wrapped.favoriteCount, wrapped.pinnedCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.foreground,
                             )
                             Text(
-                                tr("الوسم الأكثر استخداماً: ${wrapped.topTag ?: "—"} · أطول ملاحظة: ${wrapped.longestNoteTitle ?: "—"}"),
+                                trf("الوسم الأكثر استخداماً: %1\$s · أطول ملاحظة: %2\$s", wrapped.topTag ?: "—", wrapped.longestNoteTitle ?: "—"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.muted,
                             )
@@ -417,7 +418,7 @@ fun VaelithNeonStudiosHubSheet(
                                             }
                                         }
                                         val radar = ProseRadarAnalyzer.analyze(fullNotes.first().content)
-                                        statusMessage = tr("تم تجهيز الكتاب بنجاح (${fullNotes.size} فصول · ${radar.wordCount} كلمة في الفصل الأول) ✨")
+                                        statusMessage = trf("تم تجهيز الكتاب بنجاح (%1\$s فصول · %2\$s كلمة في الفصل الأول) ✨", fullNotes.size, radar.wordCount)
                                         MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
                                     }
                                 },
@@ -489,7 +490,7 @@ fun VaelithNeonStudiosHubSheet(
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Text(tr("الشفافية: ${(watermarkOpacity * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                                Text(trf("الشفافية: %1\$s%%", (watermarkOpacity * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = c.muted)
                                 Slider(
                                     value = watermarkOpacity,
                                     onValueChange = { watermarkOpacity = it },
@@ -616,7 +617,7 @@ fun VaelithNeonStudiosHubSheet(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
-                                            selectedCustomFontId = if (isFontSelected) null else font.id
+                                            vm.setActiveCustomFontId(if (isFontSelected) "" else font.id)
                                         },
                                 ) {
                                     Row(
@@ -625,7 +626,7 @@ fun VaelithNeonStudiosHubSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = (if (isFontSelected) "✓ " else "") + "${font.displayName} (${font.format})",
+                                            text = (if (isFontSelected) "✓ " else "") + "${font.displayName} (${font.format})" + (if (isFontSelected) " · ${tr("مفعّل في المحرر")}" else ""),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (isFontSelected) c.primary else c.foreground,
                                         )
@@ -634,7 +635,7 @@ fun VaelithNeonStudiosHubSheet(
                                                 VaelithCustomFontManager.deleteFont(context, font.id)
                                                 installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
                                                 if (selectedCustomFontId == font.id) {
-                                                    selectedCustomFontId = installedFonts.firstOrNull()?.id
+                                                    vm.setActiveCustomFontId("")
                                                 }
                                             },
                                         ) {

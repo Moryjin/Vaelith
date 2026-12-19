@@ -190,9 +190,13 @@ internal fun EditorPageStyleDialog(
                     }
                 }
 
-                // 3. Paragraph Alignment (Word-style)
+                // 3. Paragraph Alignment (Word-style: Right / Center / Left / Justify / Auto)
                 Text(tr("محاذاة الفقرات"), style = MaterialTheme.typography.labelLarge, color = c.muted)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     WritingTextAlign.entries.forEach { al ->
                         val active = currentTextAlign == al
                         Surface(
@@ -200,7 +204,6 @@ internal fun EditorPageStyleDialog(
                             color = if (active) c.primary.copy(alpha = 0.2f) else c.surfaceTint.copy(alpha = 0.4f),
                             border = BorderStroke(1.dp, if (active) c.primary else c.border),
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectTextAlign(al) },
                         ) {
@@ -209,7 +212,7 @@ internal fun EditorPageStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) c.primary else c.foreground,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }

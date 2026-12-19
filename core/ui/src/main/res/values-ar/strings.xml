@@ -1680,4 +1680,147 @@
     <string name="vx_1678">خط أدبي روائي</string>
     <string name="vx_1679">خط أحادي برمجي</string>
     <string name="vx_1680">يرجى استخدام الرمز السري لإعادة مزامنة البصمة</string>
+    <string name="vx_1681" formatted="false">أدوات التنسيق والكتابة</string>
+    <string name="vx_1682" formatted="false">أدوات الفصول والروايات والشعر وتصدير الكتب</string>
+    <string name="vx_1683" formatted="false">أدوات فاليث</string>
+    <string name="vx_1684" formatted="false">أسلوب المساحة والحركة</string>
+    <string name="vx_1685" formatted="false">أصوات التركيز</string>
+    <string name="vx_1686" formatted="false">أنشئ ملاحظة واحدة على الأقل لتصدير الكتاب.</string>
+    <string name="vx_1687" formatted="false">إزالة</string>
+    <string name="vx_1688" formatted="false">إزالة التشكيل</string>
+    <string name="vx_1689" formatted="false">إطار الصفحة:</string>
+    <string name="vx_1690" formatted="false">إلى صفحة</string>
+    <string name="vx_1691" formatted="false">إيقاف الصوت</string>
+    <string name="vx_1692" formatted="false">ابحث في الإعدادات (قفل، خط، مظهر، صوت…)</string>
+    <string name="vx_1693" formatted="false">اختر ملف خط من الجهاز</string>
+    <string name="vx_1694" formatted="false">اختر ملفّين أو أكثر لدمجهما.</string>
+    <string name="vx_1695" formatted="false">اختيار ملف للاستيراد</string>
+    <string name="vx_1696" formatted="false">استيراد الملاحظة من الرمز</string>
+    <string name="vx_1697" formatted="false">استيراد ملاحظة من ملف فاليث</string>
+    <string name="vx_1698" formatted="false">استيراد من تطبيقات أخرى</string>
+    <string name="vx_1699" formatted="false">اقتباس « »</string>
+    <string name="vx_1700" formatted="false">اكتب عملية حسابية</string>
+    <string name="vx_1701" formatted="false">اكتب معادلة رياضية</string>
+    <string name="vx_1702" formatted="false">الاستيراد والمشاركة</string>
+    <string name="vx_1703" formatted="false">البيانات</string>
+    <string name="vx_1704" formatted="false">التشكيل والحوار والشعر العربي بشطرين</string>
+    <string name="vx_1705" formatted="false">التنسيق</string>
+    <string name="vx_1706" formatted="false">الحاسبة والمعادلات</string>
+    <string name="vx_1707" formatted="false">الرمز غير صالح.</string>
+    <string name="vx_1708">الشفافية: %1$s%%</string>
+    <string name="vx_1709" formatted="false">الصق رمز المشاركة هنا</string>
+    <string name="vx_1710" formatted="false">الطباعة والخطوط</string>
+    <string name="vx_1711" formatted="false">العنوان</string>
+    <string name="vx_1712">القفل مفعّل — ملاحظاتك محمية بتشفير كامل على جهازك، والقفل التلقائي بعد %1$s دقيقة.</string>
+    <string name="vx_1713" formatted="false">القفل والخصوصية</string>
+    <string name="vx_1714" formatted="false">القوائم والترقيم</string>
+    <string name="vx_1715" formatted="false">الكتابة والصوت</string>
+    <string name="vx_1716" formatted="false">الكتب · الطباعة والخطوط · الاستيراد · الحاسبة</string>
+    <string name="vx_1717" formatted="false">الكتب وملخصك</string>
+    <string name="vx_1718" formatted="false">المظهر</string>
+    <string name="vx_1719">الملاحظات: %1$s · الكلمات: %2$s · المفضلة: %3$s · المثبّتة: %4$s</string>
+    <string name="vx_1720" formatted="false">المهام</string>
+    <string name="vx_1721" formatted="false">النسخ الاحتياطي</string>
+    <string name="vx_1722" formatted="false">النص</string>
+    <string name="vx_1723" formatted="false">الواجهة</string>
+    <string name="vx_1724">الوسم الأكثر استخداماً: %1$s · أطول ملاحظة: %2$s</string>
+    <string name="vx_1725" formatted="false">الوسوم</string>
+    <string name="vx_1726" formatted="false">امزج حتى 3 أصوات هادئة معاً · بدون إنترنت</string>
+    <string name="vx_1727" formatted="false">انقل ملاحظاتك بسهولة من Google Keep أو Notion أو Obsidian أو أي ملف نصي مباشرة على جهازك.</string>
+    <string name="vx_1728" formatted="false">بسيط</string>
+    <string name="vx_1729" formatted="false">بيت شعر بشطرين</string>
+    <string name="vx_1730" formatted="false">تحديث الرمز البديل</string>
+    <string name="vx_1731" formatted="false">تصدير PDF بتصميمك الخاص</string>
+    <string name="vx_1732" formatted="false">تصدير آخر ملاحظة كملف PDF</string>
+    <string name="vx_1733" formatted="false">تصدير الكتاب الآن</string>
+    <string name="vx_1734" formatted="false">تصدير كتاب إلكتروني (EPUB)</string>
+    <string name="vx_1735" formatted="false">تعذر تصدير ملف .vaelith</string>
+    <string name="vx_1736" formatted="false">تعذر حفظ الرمز البديل</string>
+    <string name="vx_1737" formatted="false">تعذر فتح الملف — تأكد من كلمة المرور إن كان محمياً</string>
+    <string name="vx_1738" formatted="false">تعذّر تقسيم ملف PDF.</string>
+    <string name="vx_1739" formatted="false">تعذّر دمج ملفات PDF.</string>
+    <string name="vx_1740" formatted="false">تقويم الأشكال</string>
+    <string name="vx_1741" formatted="false">تم إنشاء PDF الانتقائي بنجاح ✨</string>
+    <string name="vx_1742">تم استخراج الصفحات (%1$s–%2$s) أوفلاين بنجاح ✨</string>
+    <string name="vx_1743">تم استيراد %1$s خط وتفعيله في المحرر وPDF بنجاح ✨</string>
+    <string name="vx_1744">تم استيراد %1$s ملاحظة (%2$s) بنجاح ✨</string>
+    <string name="vx_1745" formatted="false">تم استيراد الملاحظة بنجاح</string>
+    <string name="vx_1746" formatted="false">تم استيراد الملاحظة بنجاح ✨</string>
+    <string name="vx_1747" formatted="false">تم استيراد الملاحظة وإضافتها إلى خزنتك بنجاح.</string>
+    <string name="vx_1748">تم تجهيز الكتاب بنجاح (%1$s فصول · %2$s كلمة في الفصل الأول) ✨</string>
+    <string name="vx_1749" formatted="false">تم حفظ رمز المساحة البديلة</string>
+    <string name="vx_1750">تم دمج %1$s ملفات PDF أوفلاين بنجاح ✨</string>
+    <string name="vx_1751" formatted="false">تم نسخ رمز المشاركة ✨</string>
+    <string name="vx_1752" formatted="false">تمت إزالة التشكيل من النص</string>
+    <string name="vx_1753" formatted="false">تمت إزالة رمز المساحة البديلة</string>
+    <string name="vx_1754" formatted="false">جميع أدوات ومساحات فاليث مفتوحة</string>
+    <string name="vx_1755" formatted="false">حركة</string>
+    <string name="vx_1756" formatted="false">حفظ الرمز البديل</string>
+    <string name="vx_1757" formatted="false">حوار (—)</string>
+    <string name="vx_1758" formatted="false">حول التطبيق</string>
+    <string name="vx_1759" formatted="false">خطوطك المخصّصة</string>
+    <string name="vx_1760" formatted="false">خفيف</string>
+    <string name="vx_1761" formatted="false">دمج ملفات PDF</string>
+    <string name="vx_1762" formatted="false">دمج وقص ملفات PDF</string>
+    <string name="vx_1763" formatted="false">رمز المساحة البديلة (اختياري)</string>
+    <string name="vx_1764" formatted="false">رمز بديل (4 إلى 12 رقم)</string>
+    <string name="vx_1765" formatted="false">سلاسة الحركة واهتزاز اللمس</string>
+    <string name="vx_1766" formatted="false">شرارة إلهام عشوائية (افتح فكرة قديمة)</string>
+    <string name="vx_1767" formatted="false">شريط الصوت العائم</string>
+    <string name="vx_1768" formatted="false">شغّال</string>
+    <string name="vx_1769" formatted="false">طالب</string>
+    <string name="vx_1770" formatted="false">علامة مائية مخصّصة</string>
+    <string name="vx_1771" formatted="false">عند إدخال هذا الرمز في شاشة القفل، يُفتح التطبيق على مساحة فارغة لإخفاء ملاحظاتك الخاصة دون حذفها.</string>
+    <string name="vx_1772" formatted="false">عنوان الكتاب / الرواية</string>
+    <string name="vx_1773" formatted="false">فتح أصوات التركيز والمزاج</string>
+    <string name="vx_1774" formatted="false">فتح خلاط الأصوات</string>
+    <string name="vx_1775" formatted="false">فشل استيراد الخط.</string>
+    <string name="vx_1776" formatted="false">فشل الاستيراد.</string>
+    <string name="vx_1777" formatted="false">قص نطاق PDF</string>
+    <string name="vx_1778" formatted="false">قوي</string>
+    <string name="vx_1779" formatted="false">كاتب</string>
+    <string name="vx_1780" formatted="false">كامل</string>
+    <string name="vx_1781" formatted="false">كلمة مرور اختيارية لحماية الملف</string>
+    <string name="vx_1782" formatted="false">لا توجد ملاحظات متاحة لشرارة الإلهام بعد.</string>
+    <string name="vx_1783" formatted="false">لا توجد ملاحظة لتصديرها.</string>
+    <string name="vx_1784" formatted="false">لا توجد ملاحظة لتوليد رمز لها.</string>
+    <string name="vx_1785" formatted="false">لا يمكن أن يطابق رمز المساحة البديلة رمز القفل الأساسي.</string>
+    <string name="vx_1786" formatted="false">لم يُعثر على ملاحظات صالحة في الملف.</string>
+    <string name="vx_1787" formatted="false">لمس</string>
+    <string name="vx_1788" formatted="false">مذاكرة المستندات ودفاتر الحبر وبطاقات المراجعة</string>
+    <string name="vx_1789" formatted="false">مشاركة PDF انتقائي</string>
+    <string name="vx_1790" formatted="false">مشاركة PDF مدمج</string>
+    <string name="vx_1791" formatted="false">مشاركة PDF مقصوص</string>
+    <string name="vx_1792" formatted="false">مشاركة الكتاب الإلكتروني</string>
+    <string name="vx_1793" formatted="false">مشاركة الملاحظة برمز سريع</string>
+    <string name="vx_1794" formatted="false">مشاركة الملاحظة كملف فاليث</string>
+    <string name="vx_1795" formatted="false">مشاركة كملف فاليث</string>
+    <string name="vx_1796" formatted="false">مشاركة ملف .vaelith</string>
+    <string name="vx_1797" formatted="false">معاينة الشعر العمودي بشطرين</string>
+    <string name="vx_1798" formatted="false">مفعّل في المحرر</string>
+    <string name="vx_1799" formatted="false">مفعّل — عند إدخاله في شاشة القفل يفتح التطبيق مساحة فارغة وهادئة دون مساس بملاحظاتك الأصلية.</string>
+    <string name="vx_1800" formatted="false">ملاحظة فاليث</string>
+    <string name="vx_1801" formatted="false">ملخص كتاباتك</string>
+    <string name="vx_1802" formatted="false">من صفحة</string>
+    <string name="vx_1803" formatted="false">ناعم</string>
+    <string name="vx_1804" formatted="false">نسخ رمز لآخر ملاحظة</string>
+    <string name="vx_1805" formatted="false">نص العلامة المائية</string>
+    <string name="vx_1806" formatted="false">واجهة هادئة للتركيز على الكتابة فقط</string>
+    <string name="vx_1807" formatted="false">يجب أن يكون رمز المساحة البديلة 4 أرقام على الأقل.</string>
+    <string name="vx_1808" formatted="false">يُظهر الصوت الشغّال أعلى الشاشة لإيقافه بلمسة واحدة</string>
+    <string name="vx_1809" formatted="false">✨ تقويم الأشكال</string>
+    <string name="vx_1810" formatted="false">مكيف قديم</string>
+    <string name="vx_1811" formatted="false">مروحة سقف</string>
+    <string name="vx_1812" formatted="false">قطار ليلي</string>
+    <string name="vx_1813" formatted="false">آلة كاتبة هادئة</string>
+    <string name="vx_1814" formatted="false">بلا إطار</string>
+    <string name="vx_1815" formatted="false">إطار خطي كلاسيكي</string>
+    <string name="vx_1816" formatted="false">إطار ملكي مزدوج</string>
+    <string name="vx_1817" formatted="false">زوايا أدبية مزخرفة</string>
+    <string name="vx_1818" formatted="false">هامش دفتر مسطّر</string>
+    <string name="vx_1819" formatted="false">إطار مخطوطة عاجية</string>
+    <string name="vx_1820" formatted="false">يمين</string>
+    <string name="vx_1821" formatted="false">وسط</string>
+    <string name="vx_1822" formatted="false">يسار</string>
+    <string name="vx_1823" formatted="false">ضبط الحواف</string>
 </resources>

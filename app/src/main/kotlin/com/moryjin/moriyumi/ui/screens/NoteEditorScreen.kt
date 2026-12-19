@@ -884,20 +884,37 @@ fun NoteEditorScreen(
     val isPaperSheetFrame = hasCustomPaperTint || isWordTheme
     val editorLineHeightSp = settings.fontSizeSp * settings.resolvedWritingLineSpacing.multiplier
     val editorTextAlign = when (settings.resolvedWritingTextAlign) {
-        WritingTextAlign.START -> TextAlign.Start
+        WritingTextAlign.RIGHT -> TextAlign.Right
         WritingTextAlign.CENTER -> TextAlign.Center
+        WritingTextAlign.LEFT -> TextAlign.Left
         WritingTextAlign.JUSTIFY -> TextAlign.Justify
+        WritingTextAlign.START -> TextAlign.Start
+    }
+    val editorNativeGravity = when (settings.resolvedWritingTextAlign) {
+        WritingTextAlign.RIGHT -> Gravity.TOP or Gravity.RIGHT
+        WritingTextAlign.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        WritingTextAlign.LEFT -> Gravity.TOP or Gravity.LEFT
+        WritingTextAlign.JUSTIFY, WritingTextAlign.START -> Gravity.TOP or Gravity.START
     }
     val actualCharCount = remember(bodyField.text) { bodyField.text.length }
     val attachedPdfBooks = remember(attachments) { attachments.filter { it.type == AttachmentType.PDF } }
     val attachedVoiceNotes = remember(attachments) { attachments.filter { it.type == AttachmentType.AUDIO } }
     val attachedImages = remember(attachments) { attachments.filter { it.type == AttachmentType.IMAGE } }
-    val editorFontFamily = when (settings.resolvedWritingFontFamily) {
-        WritingFontFamily.SERIF -> FontFamily.Serif
-        WritingFontFamily.MONO -> FontFamily.Monospace
-        WritingFontFamily.SANS -> FontFamily.SansSerif
+    val customEditorTypeface = remember(settings.activeCustomFontId) {
+        com.moryjin.moriyumi.media.VaelithCustomFontManager.loadTypefaceOrNull(context, settings.activeCustomFontId)
     }
-    val editorNativeTypeface = when (settings.resolvedWritingFontFamily) {
+    val editorFontFamily = remember(customEditorTypeface, settings.resolvedWritingFontFamily) {
+        if (customEditorTypeface != null) {
+            FontFamily(customEditorTypeface)
+        } else {
+            when (settings.resolvedWritingFontFamily) {
+                WritingFontFamily.SERIF -> FontFamily.Serif
+                WritingFontFamily.MONO -> FontFamily.Monospace
+                WritingFontFamily.SANS -> FontFamily.SansSerif
+            }
+        }
+    }
+    val editorNativeTypeface = customEditorTypeface ?: when (settings.resolvedWritingFontFamily) {
         WritingFontFamily.SERIF -> Typeface.SERIF
         WritingFontFamily.MONO -> Typeface.MONOSPACE
         WritingFontFamily.SANS -> Typeface.SANS_SERIF
@@ -1072,6 +1089,8 @@ fun NoteEditorScreen(
             hasFolder = folderId != null,
             isFindOpen = showFindReplace,
             isFocusActive = focusSession.isActive,
+            currentTextAlign = settings.resolvedWritingTextAlign,
+            onSelectTextAlign = { vm.setWritingTextAlign(it) },
             onUndo = {
                 if (undoStack.isNotEmpty()) {
                     val prev = undoStack.removeAt(undoStack.lastIndex)
@@ -1797,6 +1816,12 @@ fun NoteEditorScreen(
                 label = "pureCanvasMode",
             ) { reading ->
             if (reading) {
+                com.moryjin.moriyumi.core.ui.theme.ProvidePaperAwarePalette(
+                    paperBg = paperBgColor,
+                    paperText = paperTextColor,
+                    paperIsDark = if (hasCustomPaperTint) activePaperTint.isDark else c.isDark,
+                ) {
+                val rc = MoriyumiTheme.colors
                 // Virtualized LazyColumn Reading Engine with Bionic Reading & Collapsible Sections
                 LazyColumn(
                     state = readingListState,
@@ -1812,27 +1837,27 @@ fun NoteEditorScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (bionicReadingEnabled) c.primary.copy(alpha = 0.22f) else c.surface,
-                                border = BorderStroke(1.dp, if (bionicReadingEnabled) c.primary else c.border),
+                                color = if (bionicReadingEnabled) rc.primary.copy(alpha = 0.22f) else rc.surface,
+                                border = BorderStroke(1.dp, if (bionicReadingEnabled) rc.primary else rc.border),
                                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { bionicReadingEnabled = !bionicReadingEnabled },
                             ) {
                                 Text(
                                     text = if (bionicReadingEnabled) tr("قراءة بيونيك + طيّ: مفعّل") else tr("قراءة بيونيك + طيّ الأقسام"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (bionicReadingEnabled) c.primary else c.muted,
+                                    color = if (bionicReadingEnabled) rc.primary else rc.muted,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = c.surface,
-                                border = BorderStroke(1.dp, c.border),
+                                color = rc.surface,
+                                border = BorderStroke(1.dp, rc.border),
                                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { showAutoToc = true },
                             ) {
                                 Text(
                                     text = tr("فهرس تلقائي"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = c.foreground,
+                                    color = rc.foreground,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
@@ -1858,7 +1883,7 @@ fun NoteEditorScreen(
                             Text(
                                 text = tr("صفحة فارغة — اضغط «تحرير» في الأعلى للبدء."),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = c.muted,
+                                color = rc.muted,
                                 modifier = Modifier.padding(vertical = 32.dp),
                             )
                         }
@@ -1867,6 +1892,7 @@ fun NoteEditorScreen(
                             ReadingBlockCard(
                                 block = block,
                                 fontSizeSp = settings.fontSizeSp,
+                                textAlign = editorTextAlign,
                                 onToggleChecklist = { lineIdx ->
                                     val nextText = MoriyumiNoteTools.toggleChecklistItem(bodyField.text, lineIdx)
                                     applyTextMutation(nextText)
@@ -1911,6 +1937,7 @@ fun NoteEditorScreen(
                             )
                         }
                     }
+                }
                 }
             } else if (useSectionedMode && sections.isNotEmpty()) {
                 // H4: Sectioned Long-Document Editor — edits ONLY activeSectionDraft on keystrokes (0 full-doc join/split!)
@@ -1963,7 +1990,8 @@ fun NoteEditorScreen(
                     factory = { ctx ->
                         EditText(ctx).apply {
                             background = null
-                            gravity = Gravity.TOP or Gravity.START
+                            textAlignment = android.view.View.TEXT_ALIGNMENT_GRAVITY
+                            gravity = editorNativeGravity
                             setTextColor(textColorArgb)
                             setHintTextColor(hintColorArgb)
                             hint = editorGhostPlaceholder
@@ -1987,6 +2015,8 @@ fun NoteEditorScreen(
                         }
                     },
                     update = { et ->
+                        et.textAlignment = android.view.View.TEXT_ALIGNMENT_GRAVITY
+                        et.gravity = editorNativeGravity
                         et.setTextColor(textColorArgb)
                         et.textSize = settings.fontSizeSp
                         et.typeface = editorNativeTypeface
@@ -2844,6 +2874,8 @@ private fun NoteEditorUnifiedTopToolbar(
     hasFolder: Boolean,
     isFindOpen: Boolean,
     isFocusActive: Boolean,
+    currentTextAlign: WritingTextAlign,
+    onSelectTextAlign: (WritingTextAlign) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onInsert: (String) -> Unit,
@@ -2901,6 +2933,44 @@ private fun NoteEditorUnifiedTopToolbar(
                 }
                 item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("التنسيق"), highlight = true, onClick = onOpenNeonTools) }
                 item { RibbonActionChip(icon = Icons.Rounded.FormatColorFill, label = tr("الورقة"), highlight = hasCustomPaperTint, onClick = onOpenPageStyle) }
+                item {
+                    val alignChoices = listOf(
+                        WritingTextAlign.RIGHT to "يمين",
+                        WritingTextAlign.CENTER to "وسط",
+                        WritingTextAlign.LEFT to "يسار",
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = c.background.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, c.border),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            alignChoices.forEach { (al, lbl) ->
+                                val active = currentTextAlign == al
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { onSelectTextAlign(al) },
+                                ) {
+                                    Text(
+                                        text = tr(lbl),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (active) c.primary else c.foreground,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!isReadingMode) {
                     item { RibbonActionChip(icon = Icons.Rounded.RecordVoiceOver, label = tr("إملاء"), highlight = true, onClick = onVoiceDictation) }
                     item { RibbonActionChip(icon = Icons.Rounded.Spellcheck, label = tr("تدقيق"), highlight = true, onClick = onOpenProofread) }
