@@ -298,7 +298,7 @@ object FountainScreenplayParser {
 }
 
 object TransclusionResolver {
-    private val EMBED_REGEX = Regex("""!\[\[([^\]\n]{1,120})]]""")
+    private val EMBED_REGEX = Regex("""!\[\[([^\]\n]{1,120})\]\]""")
 
     /**
      * Resolves `![[Note Title]]` live transclusions safely with cycle protection (`maxDepth = 3`).

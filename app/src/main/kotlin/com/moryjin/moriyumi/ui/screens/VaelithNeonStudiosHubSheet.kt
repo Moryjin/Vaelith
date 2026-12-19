@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -48,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,8 +61,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moryjin.moriyumi.MoriyumiNoteTools
@@ -223,6 +227,7 @@ fun VaelithNeonStudiosHubSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
@@ -769,40 +774,42 @@ fun VaelithNeonStudiosHubSheet(
                                     color = c.foreground,
                                 )
                             }
-                            OutlinedTextField(
-                                value = mathExpr,
-                                onValueChange = { mathExpr = it },
-                                label = { Text(tr("تعبير حسابي (مثال: (125*4)+sqrt(144))")) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = mathEval.fold(
-                                    onSuccess = { "= ${SmartMathAndLatexEngine.formatNumber(it)}" },
-                                    onFailure = { it.message ?: "—" },
-                                ),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = c.primary,
-                            )
-
-                            OutlinedTextField(
-                                value = latexExpr,
-                                onValueChange = { latexExpr = it },
-                                label = { Text(tr("معادلة LaTeX أوفلاين")) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = c.surface,
-                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = latexRendered.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.foreground,
-                                    modifier = Modifier.padding(12.dp),
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = mathExpr,
+                                    onValueChange = { mathExpr = it },
+                                    label = { Text(tr("تعبير حسابي (مثال: (125*4)+sqrt(144))")) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
+                                Text(
+                                    text = mathEval.fold(
+                                        onSuccess = { "= ${SmartMathAndLatexEngine.formatNumber(it)}" },
+                                        onFailure = { it.message ?: "—" },
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = c.primary,
+                                )
+
+                                OutlinedTextField(
+                                    value = latexExpr,
+                                    onValueChange = { latexExpr = it },
+                                    label = { Text(tr("معادلة LaTeX أوفلاين")) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = c.surface,
+                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = latexRendered.ifBlank { "—" },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = c.foreground,
+                                        modifier = Modifier.padding(12.dp),
+                                    )
+                                }
                             }
                         }
                     }

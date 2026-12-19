@@ -72,4 +72,14 @@
   1. التصريح الصريح بـ `<queries><package android:name="com.google.android.apps.docs" /></queries>` داخل `AndroidManifest.xml` (صفر صلاحيات إضافية وصفر إذن إنترنت) مع حماية `runCatching` للرجوع إلى `Intent.createChooser` عند تعذّر التشغيل.
   2. التحقق الحي من استدعاء `UploadMenuActivity` على جهاز أندرويد حقيقي عند أي تعديل على مسار النسخ الاحتياطي.
 
+---
+
+## 8. انهيار `Android ICU PatternNative` بسبب `}` غير مُهرّبة داخل `Regex` في محرك `LaTeX` (نجح على `JVM` وانهار على `HONOR 200 Pro`)
+
+- **الخطأ / الملاحظة (`Mistake`)**: عند فتح تبويب «الرياضيات و`LaTeX`» على الهاتف الحقيقي (`HONOR 200 Pro` · `Android 17`) انهار التطبيق فوراً بـ `java.util.regex.PatternSyntaxException: Syntax error in regexp pattern near index 17: \\frac\{([^{}]+)}\{([^{}]+)}` رغم نجاح جميع اختبارات `JVM` الـ `173` بنسبة `100%`.
+- **السبب الجذري (`Root Cause`)**: محرك `OpenJDK` على سطح المكتب يتسامح مع حرف `}` غير المُهرّب خارج مكرّر الكمية `{n,m}`، بينما محرك `Android ICU` الأصلي (`com.android.icu.util.regex.PatternNative`) يرفض أي `}` حرفية غير مُهرّبة بـ `\}`.
+- **بروتوكول الوقاية (`Future Prevention Protocol`)**:
+  1. تهريب كل قوس إغلاق حرفي (`\}` و`\]`) صراحةً داخل جميع أنماط `Regex(...)` في الوحدات المشتركة (`:core:data` و`:app`).
+  2. اختبار جميع التبويبات الحساسة فعلياً على هاتف أندرويد حقيقي (بنسخة `R8` مضغوطة) قبل أي إطلاق رسمي.
+
 </div>

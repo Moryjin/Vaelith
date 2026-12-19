@@ -262,7 +262,7 @@ object SelectivePdfExportEngine {
         if (opt.includeBody && note.content.isNotBlank()) {
             val bodyLines = note.content.lines().filter { line ->
                 if (opt.includeChecklists) true
-                else !line.trimStart().matches(Regex("""^[-*]\s+\[[ xX]].*$"""))
+                else !line.trimStart().matches(Regex("""^[-*]\s+\[[ xX]\].*$"""))
             }
             appendLine(bodyLines.joinToString("\n").trim())
             appendLine()

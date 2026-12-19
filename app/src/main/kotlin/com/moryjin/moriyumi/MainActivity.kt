@@ -426,6 +426,14 @@ private fun MoriyumiShell(
     val dailyGoalBanner by vm.dailyGoalBannerMessage.collectAsState()
     val settings by vm.settings.collectAsState()
     val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
+    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsState()
+    val activeAmbientLayers by vm.ambientSounds.activeMixLayers.collectAsState()
+    val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
+    val capsuleTopReserve by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (settings.interactiveNotchEnabled && activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) 48.dp else 0.dp,
+        animationSpec = tween(if (settings.reduceMotion) 80 else 220),
+        label = "capsuleTopReserve",
+    )
 
     var showQuickSwitcher by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
@@ -612,7 +620,7 @@ private fun MoriyumiShell(
                 val isTablet = maxWidth >= 600.dp
                 val isExpandedTablet = maxWidth >= 840.dp
 
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize().padding(top = capsuleTopReserve)) {
                     if (isTablet) {
                         AtelierTabletNavigationRail(
                             currentRoute = currentRoute,
@@ -635,7 +643,7 @@ private fun MoriyumiShell(
                                 val activeSplitId = tabletSelectedNoteId
                                     ?.takeIf { id -> allSummaries.any { it.id == id } }
                                     ?: allSummaries.firstOrNull()?.id
-                                Row(modifier = Modifier.fillMaxSize()) {
+                                Row(modifier = Modifier.fillMaxSize().padding(top = capsuleTopReserve)) {
                                     Box(modifier = Modifier.width(360.dp).fillMaxHeight().clipToBounds()) {
                                         NotesStudioScreen(
                                             vm = vm,
@@ -925,9 +933,6 @@ private fun MoriyumiShell(
         )
     }
 
-    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsState()
-    val activeAmbientLayers by vm.ambientSounds.activeMixLayers.collectAsState()
-    val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
     val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec) {
         if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
             val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""

@@ -585,13 +585,12 @@ fun SolarSystemAndEarthScreen(
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Orbital Speed Controls in Orrery OR Active Planet Action Bar
                 if (stage == CelestialStage.ORRERY) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(trf("سرعة الدورة الفلكية: %1\$sx", "%.2f".format(timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(com.moryjin.moriyumi.core.model.SolarSpeedPreset.entries) { preset ->
                                 val active = kotlin.math.abs(timeSpeed - preset.multiplier) < 0.02f
                                 Surface(
@@ -600,7 +599,7 @@ fun SolarSystemAndEarthScreen(
                                     border = BorderStroke(1.dp, if (active) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { timeSpeed = preset.multiplier },
                                 ) {
-                                    Text(preset.label, fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Text(preset.label, fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
                             }
                         }
@@ -627,7 +626,8 @@ fun SolarSystemAndEarthScreen(
                                     border = BorderStroke(1.dp, if (isCur) VaelithPrimitives.Violet300 else VaelithPrimitives.Midnight600),
                                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { travelToPlanet(activePlanet, m) },
                                 ) {
-                                    Text(trf("قمر %1\$s", tr(m.nameAr)), style = MaterialTheme.typography.labelSmall, color = VaelithPrimitives.Platinum200, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                    val moonChipLabel = if (m.nameAr == "القمر") tr(m.nameAr) else trf("قمر %1\$s", tr(m.nameAr))
+                                    Text(moonChipLabel, style = MaterialTheme.typography.labelSmall, color = VaelithPrimitives.Platinum200, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
                             }
                         }
@@ -641,7 +641,7 @@ fun SolarSystemAndEarthScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
-                                    activeMoon != null -> trf("ملاحظات قمر %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size)
+                                    activeMoon != null -> if (activeMoon.nameAr == "القمر") trf("ملاحظات %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size) else trf("ملاحظات قمر %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size)
                                     else -> trf("ملاحظات %1\$s (%2\$s)", tr(activePlanet.nameAr), bodyNotes.size)
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

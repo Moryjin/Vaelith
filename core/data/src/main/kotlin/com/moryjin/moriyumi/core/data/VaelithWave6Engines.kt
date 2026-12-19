@@ -365,13 +365,13 @@ object SmartMathAndLatexEngine {
     fun renderOfflineLatex(latex: String): String {
         var s = latex.trim().removeSurrounding("$$").removeSurrounding("$").trim()
 
-        // Replace \frac{a}{b} -> (a)/(b)
-        val fracRegex = Regex("""\\frac\{([^{}]+)}\{([^{}]+)}""")
+        // Replace \frac{a}{b} -> (a)/(b) — escape \} strictly for Android ICU PatternNative!
+        val fracRegex = Regex("""\\frac\{([^{}]+)\}\{([^{}]+)\}""")
         repeat(4) {
             s = fracRegex.replace(s) { m -> "(${m.groupValues[1]})/(${m.groupValues[2]})" }
         }
         // Replace \sqrt{x} -> √(x)
-        val sqrtRegex = Regex("""\\sqrt\{([^{}]+)}""")
+        val sqrtRegex = Regex("""\\sqrt\{([^{}]+)\}""")
         s = sqrtRegex.replace(s) { m -> "√(${m.groupValues[1]})" }
 
         // Common LaTeX symbols & Greek letters
@@ -389,12 +389,12 @@ object SmartMathAndLatexEngine {
         symbolMap.forEach { (k, v) -> s = s.replace(k, v) }
 
         // Superscripts ^{...} or ^x
-        s = Regex("""\^\{([^{}]+)}|\^([0-9a-zA-Z+\-])""").replace(s) { m ->
+        s = Regex("""\^\{([^{}]+)\}|\^([0-9a-zA-Z+\-])""").replace(s) { m ->
             val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }
             raw.map { toSuperscript(it) }.joinToString("")
         }
         // Subscripts _{...} or _x
-        s = Regex("""_\{([^{}]+)}|_([0-9a-zA-Z+\-])""").replace(s) { m ->
+        s = Regex("""_\{([^{}]+)\}|_([0-9a-zA-Z+\-])""").replace(s) { m ->
             val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }
             raw.map { toSubscript(it) }.joinToString("")
         }

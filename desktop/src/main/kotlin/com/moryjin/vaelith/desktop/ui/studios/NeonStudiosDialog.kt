@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,8 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -424,34 +427,36 @@ fun NeonStudiosDialog(
                             val eval = remember(mathExpr) { SmartMathAndLatexEngine.evaluateExpression(mathExpr) }
                             val renderedLatex = remember(latexExpr) { SmartMathAndLatexEngine.renderOfflineLatex(latexExpr) }
 
-                            OutlinedTextField(
-                                value = mathExpr,
-                                onValueChange = { mathExpr = it },
-                                label = { Text("تعبير حسابي ذكي") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = eval.fold(
-                                    onSuccess = { "= ${SmartMathAndLatexEngine.formatNumber(it)}" },
-                                    onFailure = { it.message ?: "—" },
-                                ),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = c.primary,
-                            )
-                            OutlinedTextField(
-                                value = latexExpr,
-                                onValueChange = { latexExpr = it },
-                                label = { Text("معادلة LaTeX أوفلاين") },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = c.surface,
-                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(renderedLatex.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, color = c.foreground, modifier = Modifier.padding(12.dp))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = mathExpr,
+                                    onValueChange = { mathExpr = it },
+                                    label = { Text("تعبير حسابي ذكي") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = eval.fold(
+                                        onSuccess = { "= ${SmartMathAndLatexEngine.formatNumber(it)}" },
+                                        onFailure = { it.message ?: "—" },
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = c.primary,
+                                )
+                                OutlinedTextField(
+                                    value = latexExpr,
+                                    onValueChange = { latexExpr = it },
+                                    label = { Text("معادلة LaTeX أوفلاين") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = c.surface,
+                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(renderedLatex.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, color = c.foreground, modifier = Modifier.padding(12.dp))
+                                }
                             }
                         }
                     }

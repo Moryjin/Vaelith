@@ -354,25 +354,25 @@ fun NotesStudioScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = c.surface,
                     border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = onOpenDrawer,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Menu, contentDescription = tr("القائمة الجانبية"), tint = c.foreground, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Menu, contentDescription = tr("القائمة الجانبية"), tint = c.foreground, modifier = Modifier.size(19.dp))
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = drawerFolderFilter?.let { folderById[it]?.name } ?: tr(settings.vaultName),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = c.foreground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -392,23 +392,23 @@ fun NotesStudioScreen(
                         else -> Triple("GRID", Icons.AutoMirrored.Rounded.ViewList, tr("تبديل العرض (القائمة)"))
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = c.surface,
                         border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                         onClick = { vm.setHomeViewMode(nextMode) },
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(currentViewIcon, contentDescription = currentViewDesc, tint = c.foreground, modifier = Modifier.size(19.dp))
+                            Icon(currentViewIcon, contentDescription = currentViewDesc, tint = c.foreground, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
                 // Dedicated Standalone Soundscape Hub button (W1.6 — independent from note properties)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (hasActiveSoundscape) c.primary.copy(alpha = 0.22f) else c.surface,
                     border = BorderStroke(1.dp, if (hasActiveSoundscape) c.primary else c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = onOpenSoundscapes,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -416,16 +416,16 @@ fun NotesStudioScreen(
                             imageVector = Icons.Rounded.GraphicEq,
                             contentDescription = tr("أصوات التركيز"),
                             tint = if (hasActiveSoundscape) c.primary else c.foreground,
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 if (!settings.simpleModeEnabled) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = c.surface,
                         border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                         onClick = onOpenNeonStudios,
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -433,17 +433,17 @@ fun NotesStudioScreen(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = tr("استوديو VÆLITH 1.2 نيون"),
                                 tint = c.primary,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
                 // Filter & Color Tray Toggle (keeps filter/swatch controls out of sight until needed)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (showFilterPanel || hasActiveFilter) c.primary.copy(alpha = 0.16f) else c.surface,
                     border = BorderStroke(1.dp, if (showFilterPanel || hasActiveFilter) c.primary.copy(alpha = 0.55f) else c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = { showFilterPanel = !showFilterPanel },
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -451,16 +451,16 @@ fun NotesStudioScreen(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = tr("تصفية وألوان"),
                             tint = if (showFilterPanel || hasActiveFilter) c.primary else c.foreground,
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 // Expandable Search Toggle
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (showSearchBar) c.primary.copy(alpha = 0.16f) else c.surface,
                     border = BorderStroke(1.dp, if (showSearchBar) c.primary.copy(alpha = 0.55f) else c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = {
                         showSearchBar = !showSearchBar
                         if (!showSearchBar) searchQuery = ""
