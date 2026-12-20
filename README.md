@@ -1,52 +1,91 @@
 <div align="center">
 
-<img src="docs/images/vaelith-github-hero.svg" alt="VÆLITH — فاليث · Beyond the Ordinary" width="100%" />
+<img src="docs/images/vaelith-github-hero.svg" alt="VÆLITH (فاليث)" width="100%" />
 
 <br />
 <br />
 
 <p>
-  <a href="https://moryjin.github.io/Vaelith/"><img src="https://img.shields.io/badge/Website-V%C3%86LITH_Showcase-A78BFA?style=for-the-badge&labelColor=101019" alt="Official Website" /></a>
-  <a href="https://groups.google.com/g/vlith-vlith"><img src="https://img.shields.io/badge/Google_Play-Closed_Beta-5AD9A8?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=101019" alt="Google Play Closed Beta" /></a>
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/Releases-Android_%26_Windows-E8E2D8?style=for-the-badge&labelColor=171B31" alt="GitHub Releases" /></a>
-  <a href="#دعم-عالمي-لـ-12-لغة-توطين-كامل-0-تسرّب-نصي"><img src="https://img.shields.io/badge/Languages-12_Global_%C2%B7_RTL_%26_LTR-C084FC?style=for-the-badge&labelColor=101019" alt="12 Languages" /></a>
-  <a href="https://github.com/Moryjin/Vaelith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Moryjin/Vaelith/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=101019&color=5AD9A8" alt="CI Status" /></a>
-  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET_Permission-38BDF8?style=for-the-badge&labelColor=101019" alt="Zero Internet Permission" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D9D7E2?style=for-the-badge&labelColor=171B31" alt="MIT License" /></a>
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/v1.1.0-Android_%26_Windows-A78BFA?style=flat-square&labelColor=101019" alt="VÆLITH 1.1.0 for Android and Windows" /></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET-38BDF8?style=flat-square&labelColor=101019" alt="Zero Internet Permission" /></a>
+  <a href="https://github.com/Moryjin/Vaelith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Moryjin/Vaelith/ci.yml?branch=main&style=flat-square&label=CI&labelColor=101019&color=5AD9A8" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D9D7E2?style=flat-square&labelColor=171B31" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://moryjin.github.io/Vaelith/"><strong>الموقع الرسمي</strong></a> &nbsp;|&nbsp;
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><strong>التحميل والإصدارات</strong></a> &nbsp;|&nbsp;
-  <a href="https://groups.google.com/g/vlith-vlith"><strong>الاختبار المغلق على Google Play</strong></a> &nbsp;|&nbsp;
-  <a href="https://t.me/+N6sdjGl-5nEyMzE8"><strong>مجموعة تيليجرام</strong></a> &nbsp;|&nbsp;
-  <a href="https://moryjin.github.io/Vaelith/privacy.html"><strong>سياسة الخصوصية</strong></a> &nbsp;|&nbsp;
-  <a href="SECURITY.md"><strong>الأمان والتحقق</strong></a> &nbsp;|&nbsp;
-  <a href="CHANGELOG.md"><strong>سجل التغييرات</strong></a>
+  <a href="https://moryjin.github.io/Vaelith/">الموقع الرسمي</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest">التحميل (v1.1.0)</a> &nbsp;·&nbsp;
+  <a href="https://groups.google.com/g/vlith-vlith">الاختبار المغلق على Google Play</a> &nbsp;·&nbsp;
+  <a href="https://t.me/+N6sdjGl-5nEyMzE8">مجموعة تيليجرام</a> &nbsp;·&nbsp;
+  <a href="https://moryjin.github.io/Vaelith/privacy.html">سياسة الخصوصية</a> &nbsp;·&nbsp;
+  <a href="SECURITY.md">الأمان</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">سجل التغييرات</a>
 </p>
 
 <p>
-  🌐 <strong>العربية</strong> &nbsp;·&nbsp; <a href="README_EN.md">English</a> &nbsp;·&nbsp; <a href="docs/readme/README.it.md">Italiano</a> &nbsp;·&nbsp; <a href="docs/readme/README.tr.md">Türkçe</a> &nbsp;·&nbsp; <a href="docs/readme/README.fr.md">Français</a> &nbsp;·&nbsp; <a href="docs/readme/README.de.md">Deutsch</a> &nbsp;·&nbsp; <a href="docs/readme/README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <a href="docs/readme/README.ja.md">日本語</a> &nbsp;·&nbsp; <a href="docs/readme/README.es.md">Español</a> &nbsp;·&nbsp; <a href="docs/readme/README.pt-BR.md">Português</a> &nbsp;·&nbsp; <a href="docs/readme/README.ru.md">Русский</a> &nbsp;·&nbsp; <a href="docs/readme/README.ko.md">한국어</a>
+  <strong>العربية</strong> &nbsp;·&nbsp; <a href="README_EN.md">English</a> &nbsp;·&nbsp; <a href="docs/readme/README.it.md">Italiano</a> &nbsp;·&nbsp; <a href="docs/readme/README.tr.md">Türkçe</a> &nbsp;·&nbsp; <a href="docs/readme/README.fr.md">Français</a> &nbsp;·&nbsp; <a href="docs/readme/README.de.md">Deutsch</a> &nbsp;·&nbsp; <a href="docs/readme/README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <a href="docs/readme/README.ja.md">日本語</a> &nbsp;·&nbsp; <a href="docs/readme/README.es.md">Español</a> &nbsp;·&nbsp; <a href="docs/readme/README.pt-BR.md">Português</a> &nbsp;·&nbsp; <a href="docs/readme/README.ru.md">Русский</a> &nbsp;·&nbsp; <a href="docs/readme/README.ko.md">한국어</a>
 </p>
 
 </div>
 
-<p align="center"><img src="docs/images/vaelith-divider.svg" alt="" width="100%" /></p>
+<div dir="rtl" align="right">
+
+## ما هو `VÆLITH` (`فاليث`)؟
+
+بنيتُ فاليث ليكون المكان الذي أرتاح فيه للكتابة اليومية، وتنظيم الأفكار، وحفظ الملاحظات الخاصة دون قلق من اشتراكات شهرية أو خوادم سحابية تقرأ ما أكتب. يعمل التطبيق محلياً بالكامل على **أندرويد** و**ويندوز**، بصفر إذن `INTERNET`، وبواجهة كاملة بـ `12` لغة.
+
+الإصدار الحالي المتاح هنا هو **`VÆLITH 1.1.0 «رين»` (`Build 80002`)**. إذا كنت تستخدم `Moriyumi` أو `VÆLITH 1.0` من قبل، يمكنك الترقية مباشرةً فوق نسختك الحالية وستبقى كل ملاحظاتك في مكانها لأن معرّف الحزمة (`com.moryjin.moriyumi`) ومفتاح التوقيع كما هما.
+
+### كيف تجرّب `v1.1.0` الآن؟
+
+لأندرويد وويندوز مباشرةً، حمّل الحزمة الموقّعة (`APK` لأندرويد أو `Setup` و`Portable ZIP` لويندوز) من [صفحة الإصدار `v1.1.0`](https://github.com/Moryjin/Vaelith/releases/latest).
+
+ولمن يفضّل التثبيت من `Google Play` ضمن الاختبار المغلق، الخطوات بسيطة: انضم أولاً إلى [مجموعة المختبِرين](https://groups.google.com/g/vlith-vlith)، ثم فعّل المشاركة عبر [رابط الاختبار](https://play.google.com/apps/testing/com.moryjin.moriyumi)، وبعدها ثبّت التطبيق من [متجر `Google Play`](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi). وإذا صادفت أي مشكلة أو لديك فكرة، يسعدني وجودك في [مجموعة تيليجرام](https://t.me/+N6sdjGl-5nEyMzE8).
+
+## لمحة من داخل `VÆLITH 1.1`
+
+</div>
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/showcase/skill_tree_v11.webp" alt="شجرة المهارات السماوية في v1.1" width="260" /><br /><sub>شجرة المهارات السماوية (v1.1)</sub></td>
+    <td align="center" width="33%"><img src="docs/images/showcase/ar_02_editor.webp" alt="مرسم الكتابة والمحرر" width="260" /><br /><sub>مرسم الكتابة و52 قالباً</sub></td>
+    <td align="center" width="33%"><img src="docs/images/showcase/ar_01_vault.webp" alt="خزنة الملاحظات" width="260" /><br /><sub>خزنة الملاحظات والمجلدات</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/showcase/ar_04_solar.webp" alt="المجموعة الشمسية ثلاثية الأبعاد" width="260" /><br /><sub>المجموعة الشمسية 3D</sub></td>
+    <td align="center" width="33%"><img src="docs/images/showcase/ar_05_graph.webp" alt="شبكة الروابط المعرفية" width="260" /><br /><sub>شبكة الروابط بين الملاحظات</sub></td>
+    <td align="center" width="33%"><img src="docs/images/showcase/ar_06_settings.webp" alt="الإعدادات والخصوصية و12 لغة" width="260" /><br /><sub>الإعدادات و12 لغة بدون إنترنت</sub></td>
+  </tr>
+</table>
+</div>
 
 <div dir="rtl" align="right">
 
-## عن **`VÆLITH` (`فاليث` · `1.1.0 «رين»` · `Build 80002`)**
+## ما الجديد في إصدار `1.1.0 «رين»`؟
 
-**فاليث (`VÆLITH` — ما وراء المألوف)** استوديو معرفة وملاحظات ودفاتر حبر وخزنة مشفّرة يعمل محلياً بالكامل على **أندرويد** و**ويندوز** بـ **`12` لغة عالمية**، و**`9` أصوات تركيز طبيعية حقيقية أوفلاين**، وبصفر إذن `INTERNET`، و`0` مشاكل مفتوحة على `SonarQube Cloud`.
+جاء هذا التحديث بعد تجربة يومية طويلة وملاحظات حقيقية من المختبِرين، وركّز على أربعة أشياء ملموسة:
 
-> **التحميل والاختبار الرسمي:**
-> - **أندرويد (`APK` موقّع مباشر) وويندوز (`Setup` / `Portable`):** [أحدث إصدار `v1.1.0 «رين»` (`Build 80002`)](https://github.com/Moryjin/Vaelith/releases/latest)
-> - **الانضمام للاختبار المغلق على `Google Play`:** 1) انضم إلى [مجموعة المختبِرين](https://groups.google.com/g/vlith-vlith) ← 2) فعّل المشاركة عبر [رابط الاختبار على الويب](https://play.google.com/apps/testing/com.moryjin.moriyumi) ← 3) ثبّت من [صفحة `Google Play`](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi) · وللدعم والملاحظات انضم إلى [مجموعة تيليجرام للمختبِرين](https://t.me/+N6sdjGl-5nEyMzE8)
-> - **توافق الترقية الكامل:** يحافظ `VÆLITH` على معرّف الحزمة (`com.moryjin.moriyumi`) وقاعدة البيانات وشهادة التوقيع لتمكين الترقية السلسة فوق إصدارات `Moriyumi` و`VÆLITH 1.0` دون فقدان أي ملاحظة.
+أعدنا تصميم **شجرة المهارات السماوية** من الصفر لتظهر كأُسطرلاب بـ `36` علامة وشعار مثمّن وعقد سداسية واضحة بلا تداخل في العناوين، مع إصلاح عدّاد الحروف ليطابق ما تكتبه فعلياً وإعادة التحريك السلس بإصبع واحد والتكبير بإصبعين.
 
----
+واستبدلنا الأصوات المولّدة برمجياً بـ **`9` أصوات تركيز طبيعية حقيقية** تعمل أوفلاين (`2.35 MB` فقط بضبط `-18 LUFS` وتكرار سلس بلا طقطقة): مطر ناعم، أمواج بحر، رياح هادئة، رعد بعيد، موقد نار، غابة ليلية، مقهى دافئ، وعاء تأمل، وضوضاء بنية. جميع التراخيص المفتوحة موثّقة في [`AUDIO_LICENSES.md`](AUDIO_LICENSES.md).
 
-## عروض التحديث الرسمية (`v1.1.0` — النقاش الثلاثي + فيديو التشويق)
+وفي **مرسم الكتابة** أضفنا `52` قالباً جاهزاً للكتابة والدراسة والرواية، ووضعاً بسيطاً لمن يريد واجهة خفيفة بلا زوائد، وخيار كتابة العنوان أولاً، وشريط أدوات علوي واحد يمكنك إخفاؤه وقت التركيز، وألوان ورق مريحة للعين مع مظهر «مستند كلاسيكي»، وتدقيقاً لغوياً محلياً، وإملاءً صوتياً مع حذف مباشر للمقطع الصوتي، وقراءة `PDF` بالتقليب العرضي كالكتاب أو التمرير الطولي.
+
+أما من ناحية **الأمان والنظافة البرمجية** فقد ربطنا قفل البصمة (`BIOMETRIC_STRONG`) تشفيرياً بحيث يُغلق بأمان عند أي خلل، وأضفنا حماية ضد ثغرات `XXE` في ملفات `DOCX` وحراسة ضد ملفات `PDF` والصور المشبوهة، مع سقف `50 MB` لقراءة النسخ الاحتياطية، ووصل المشروع إلى `0` مشكلة مفتوحة على `SonarQube Cloud`.
+
+## ماذا يوجد داخل التطبيق أيضاً؟
+
+بعيداً عن قائمة تقنية جافة، هذا ما ستستخدمه فعلياً كل يوم في `v1.1.0`:
+
+في **الكتابة والتنظيم** تجد محرراً يتحمّل الملاحظات السريعة والفصول الطويلة حتى `200,000` حرف دون ثقل، مع دعم `Markdown` والجداول وروابط الويكي `[[...]]`، وقوائم المهام، وعرض البطاقات أو لوحة كانبان، وتقويم عربي بخريطة نشاط `12` أسبوعاً وذكريات «في مثل هذا اليوم»، وتذكيرات محلية وويدجت للشاشة الرئيسية.
+
+وفي **الدراسة والحبر** لديك دفاتر كتابة يدوية بـ `5` قوالب ورق مع قفل راحة اليد، وقارئ `PDF` يسمح بالكتابة والتظليل وتصدير الملف معلّقاً، وبطاقات مراجعة متباعدة (`SM-2`)، وبطاقات اقتباس بصيغة `PNG`، وتسجيل صوتي محلي بعلامات وقت متزامنة مع النص.
+
+وفي **استكشاف الأفكار** تنمو أشجار الأفكار والمهارات مع كتابتك، وترتبط ملاحظاتك في شبكة روابط تفاعلية ونظام شمسي ثلاثي الأبعاد تتحرك فيه الكواكب وفق قانون كبلر الثالث مع خريطة لقارات الأرض.
+
+## فيديوهات إصدار `v1.1.0`
 
 </div>
 
@@ -58,20 +97,20 @@
         <img src="docs/images/showcase/poster_debate_3way.webp" alt="نقاش التحديث الثلاثي: Mori × Artyom × L" width="100%" />
       </a>
       <br />
-      <strong>🎙️ نقاش التحديث الثلاثي (`Mori × Artyom × L`)</strong><br />
-      <sub>5:08 · Full HD 1080p · حوار مباشر بين المعمار والناقد الميداني والمحلل الاستنتاجي حول كل ميزة في التحديث</sub><br />
-      <a href="https://github.com/Moryjin/Vaelith/releases/download/v1.1.0/Vaelith_Mori_Artyom_L_Debate_1080p_5m08s.mp4"><strong>▶ مشاهدة / تحميل الفيديو (`MP4`)</strong></a> &nbsp;·&nbsp;
-      <a href="https://moryjin.github.io/Vaelith/#videos"><strong>تشغيل مباشر في الموقع</strong></a>
+      <strong>نقاش التحديث الثلاثي (`Mori × Artyom × L`)</strong><br />
+      <sub>5:08 · 1080p · حوار صريح حول كل ميزة في التحديث</sub><br />
+      <a href="https://github.com/Moryjin/Vaelith/releases/download/v1.1.0/Vaelith_Mori_Artyom_L_Debate_1080p_5m08s.mp4">مشاهدة أو تحميل (MP4)</a> &nbsp;·&nbsp;
+      <a href="https://moryjin.github.io/Vaelith/#videos">تشغيل من الموقع</a>
     </td>
     <td align="center" width="50%">
       <a href="https://github.com/Moryjin/Vaelith/releases/download/v1.1.0/Vaelith_Epic_Teaser_3Voices_1080p_3m42s.mp4">
-        <img src="docs/images/showcase/poster_teaser_epic.webp" alt="فيديو التشويق السينمائي: VÆLITH 3-Voice Teaser" width="100%" />
+        <img src="docs/images/showcase/poster_teaser_epic.webp" alt="فيديو التشويق: VÆLITH 3-Voice Teaser" width="100%" />
       </a>
       <br />
-      <strong>🎬 فيديو التشويق السينمائي (`3 Voices Teaser`)</strong><br />
-      <sub>3:42 · Full HD 1080p · عرض تشويقي هادئ مليء بالتلميحات الخفية للتحديث بأصوات `Mori` و`Verity` و`Artyom`</sub><br />
-      <a href="https://github.com/Moryjin/Vaelith/releases/download/v1.1.0/Vaelith_Epic_Teaser_3Voices_1080p_3m42s.mp4"><strong>▶ مشاهدة / تحميل الفيديو (`MP4`)</strong></a> &nbsp;·&nbsp;
-      <a href="https://moryjin.github.io/Vaelith/#videos"><strong>تشغيل مباشر في الموقع</strong></a>
+      <strong>فيديو التشويق (`3 Voices Teaser`)</strong><br />
+      <sub>3:42 · 1080p · عرض هادئ بأصوات Mori وVerity وArtyom</sub><br />
+      <a href="https://github.com/Moryjin/Vaelith/releases/download/v1.1.0/Vaelith_Epic_Teaser_3Voices_1080p_3m42s.mp4">مشاهدة أو تحميل (MP4)</a> &nbsp;·&nbsp;
+      <a href="https://moryjin.github.io/Vaelith/#videos">تشغيل من الموقع</a>
     </td>
   </tr>
 </table>
@@ -79,86 +118,40 @@
 
 <div dir="rtl" align="right">
 
----
+## اللغات الـ `12` المدعومة
 
-## جولة مرئية داخل التطبيق (`VÆLITH 1.1 «رين»`)
+التطبيق مترجم بالكامل عبر `1,680` نصّاً في `12` لغة تشمل الواجهات والكواكب والملصقات والويدجت والإشعارات، مع تبديل فوري للغة واتجاه `RTL / LTR` من داخل الإعدادات، وفحص آلي عبر `VaelithI18nContractTest` يمنع تسرب أي نص غير مترجم:
+
+| [العربية (`ar`)](README.md) | [English (`en`)](README_EN.md) | [Italiano (`it`)](docs/readme/README.it.md) | [Türkçe (`tr`)](docs/readme/README.tr.md) |
+| :---: | :---: | :---: | :---: |
+| [Français (`fr`)](docs/readme/README.fr.md) | [Deutsch (`de`)](docs/readme/README.de.md) | [简体中文 (`zh-CN`)](docs/readme/README.zh-CN.md) | [日本語 (`ja`)](docs/readme/README.ja.md) |
+| [Español (`es`)](docs/readme/README.es.md) | [Português (`pt-BR`)](docs/readme/README.pt-BR.md) | [Русский (`ru`)](docs/readme/README.ru.md) | [한국어 (`ko`)](docs/readme/README.ko.md) |
+
+## الخصوصية والأمان بأرقام وأوامر قابلة للتحقق
+
+لا يطلب التطبيق إذن `INTERNET` أصلاً، وهذا مفروض آلياً في بوابة `CI` على ملف المانيفست النهائي. الملاحظات السرية مشفّرة بـ `AES-256-GCM` عبر `AndroidKeyStore + PIN` مع إخفاء محتواها من الويدجت والإشعارات، والنسخ الاحتياطية مشفّرة بصيغة `MYV3` (`600,000` دورة `PBKDF2` مع ربط `AAD`) ويمكن حفظها على جهازك أو نقلها عبر `Google Drive` و`SAF` دون اتصال داخل التطبيق. وعلى ويندوز، قاعدة البيانات بأكملها مشفّرة بـ `SQLCipher` مع `Windows DPAPI` أو رمز سري للنسخة المحمولة.
+
+لمراجعة التفاصيل الكاملة وأوامر التدقيق بنفسك: [سياسة الأمان (`SECURITY.md`)](SECURITY.md)، [نموذج التهديدات](docs/security/THREAT_MODEL.md)، [خطة التحصين](docs/security/PROTECTION_PLAN.md)، و[سياسة الخصوصية الرسمية](https://moryjin.github.io/Vaelith/privacy.html).
+
+## الأداء المقاس على هاتف حقيقي (`10,000` ملاحظة)
+
+هذه الأرقام مقاسة على حزمة `R8` مع خزنة تحتوي `10,000` ملاحظة (أوامر إعادة القياس في [`docs/perf/STAGE5_RESULTS.md`](docs/perf/STAGE5_RESULTS.md)):
+
+| الاختبار (`10,000` ملاحظة) | قبل التحسين | بعد التحسين |
+| :--- | :---: | :---: |
+| الإقلاع البارد (الوسيط) | `309 ms` | **`203 ms`** (`min 168 ms`) |
+| تمرير قائمة `10,000` ملاحظة (`16` رمية سريعة) | `9.50%` تعثر · `P90 = 57 ms` | **`0.27%` تعثر · `P90 = 14 ms` · `Slow UI = 0`** |
+| محرر ملاحظة بطول `200,000` حرف | `4.17%` تعثر · `P90 = 18 ms` | **`1.30% - 1.84%` · `P50 = 8 ms` · `P90 = 10 ms`** |
+| استهلاك الذاكرة (`dumpsys meminfo`) | غير مقاس | **`TOTAL PSS = 139 MB` · `JavaHeap = 20.8 MB`** |
 
 </div>
 
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/showcase/skill_tree_v11.webp" alt="شجرة المهارات السماوية الجديدة" width="260" /><br /><sub><strong>شجرة المهارات السماوية (`v1.1`)</strong> · أسطرلاب بـ 36 علامة وتحريك بإصبع واحد</sub></td>
-    <td align="center" width="33%"><img src="docs/images/showcase/ar_02_editor.webp" alt="محرر Markdown ومرسم الكتابة" width="260" /><br /><sub><strong>مرسم الكتابة</strong> · 52 قالباً ومظهر مستند كلاسيكي ووضع بسيط</sub></td>
-    <td align="center" width="33%"><img src="docs/images/showcase/ar_01_vault.webp" alt="خزنة فاليث" width="260" /><br /><sub><strong>خزنة فاليث</strong> · مجلدات ملونة وقوائم مهام وبحث فوري</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/showcase/ar_04_solar.webp" alt="المجموعة الشمسية 3D" width="260" /><br /><sub><strong>المجموعة الشمسية 3D</strong> · مدارات كبلر الحقيقية</sub></td>
-    <td align="center" width="33%"><img src="docs/images/showcase/ar_05_graph.webp" alt="شبكة الروابط المعرفية" width="260" /><br /><sub><strong>شبكة الروابط</strong> · خريطة معرفية تفاعلية</sub></td>
-    <td align="center" width="33%"><img src="docs/images/showcase/ar_06_settings.webp" alt="12 لغة عالمية وخصوصية" width="260" /><br /><sub><strong>12 لغة وخصوصية مطلقة</strong> · 0 إذن إنترنت و0 ثغرات SonarQube</sub></td>
-  </tr>
-</table>
-</div>
+<details>
+<summary><strong>للمطوّرين: المعمارية وأوامر البناء والتحقق المحلي</strong></summary>
 
 <div dir="rtl" align="right">
 
----
-
-## دعم عالمي لـ `12` لغة (توطين كامل · `0` تسرّب نصي)
-
-تم توطين **`1,339` نصّاً × `12` لغة = `16,068` ترجمة موثّقة بالمعاجم** تشمل جميع الشاشات، الكواكب والأقمار، الملصقات، الويدجت، الإشعارات، والاختصارات — مع تبديل فوري حيّ داخل الإعدادات، اتجاه `RTL / LTR` تلقائي، ودعم `LocaleManager` لكل تطبيق على أندرويد `13+`، ومحمي باختبار عقد آلي (`VaelithI18nContractTest`):
-
-| **[العربية (`ar`)](README.md)** | **[English (`en`)](README_EN.md)** | **[Italiano (`it`)](docs/readme/README.it.md)** | **[Türkçe (`tr`)](docs/readme/README.tr.md)** |
-| :---: | :---: | :---: | :---: |
-| **[Français (`fr`)](docs/readme/README.fr.md)** | **[Deutsch (`de`)](docs/readme/README.de.md)** | **[简体中文 (`zh-CN`)](docs/readme/README.zh-CN.md)** | **[日本語 (`ja`)](docs/readme/README.ja.md)** |
-| **[Español (`es`)](docs/readme/README.es.md)** | **[Português (`pt-BR`)](docs/readme/README.pt-BR.md)** | **[Русский (`ru`)](docs/readme/README.ru.md)** | **[한국어 (`ko`)](docs/readme/README.ko.md)** |
-
----
-
-## أبرز تحديثات الإصدار الأحدث (`v1.1.0 «رين»` · `Build 80002`)
-
-- **شجرة المهارات السماوية (`Celestial Astrolabe Skill Tree`):** إعادة تصميم كاملة بأسطرلاب ذي `36` علامة وشعار مثمّن ومآخذ سداسية وملصقات زجاجية مانعة للتداخل، مع عدّاد حروف مطابق `100%` للكتابة الفعلية و**تحريك سلس بإصبع واحد** وتكبير بإصبعين.
-- **`9` أصوات تركيز طبيعية حقيقية أوفلاين (`2.35 MB` · `-18 LUFS`):** مطر ناعم، أمواج بحر، رياح هادئة، مطر ورعد بعيد، موقد نار، غابة ليلية، مقهى دافئ، وعاء تأمل (`Singing Bowl`)، وضوضاء بنية — بتسجيلات حقيقية مفتوحة الترخيص ([`AUDIO_LICENSES.md`](AUDIO_LICENSES.md)) وتكرار سلس بلا طقطقة عبر `MediaPlayer`.
-- **مرسم الكتابة المطوّر (`Writer's Atelier`):** `52` قالباً روائياً ومعرفياً، **الوضع البسيط (`Simple Mode`)**، إدخال العنوان أولاً، شريط أدوات علوي واحد قابل للإخفاء، ألوان صفحة مريحة ومظهر **«مستند كلاسيكي» (`Classic Document`)**، عدّاد كلمات أو حروف، تدقيق لغوي محلي، تحويل الصوت لنص + حذف المقطع الصوتي، وتقليب `PDF` عرضي كالكتاب أو طولي.
-- **تحصين أمني دفاعي وفحص `SonarQube Cloud` (`0` مشاكل مفتوحة):** قفل بصمة `BIOMETRIC_STRONG` مربوط تشفيرياً (`fail-closed`)، حارس تدفقي ضد `XXE` في `DOCX`، فحص `%PDF-` وقنابل البكسل وحدود `50 MB` للنسخ الاحتياطي، مع **`1,680` مفتاحاً موطّناً × `12` لغة** و**`0` إذن `INTERNET`**.
-
----
-
-## الركائز الأربع في `VÆLITH 1.0 «رين»`
-
-| الركيزة | القدرات الفعلية في التطبيق |
-| :--- | :--- |
-| **المرسم، المحرر، والتنظيم** | محرر سلس للملاحظات اليومية والمخطوطات الطويلة (`200,000` حرف بتقسيم أقسام)، دعم `Markdown` والجداول وروابط الويكي `[[...]]`، قوائم المهام، العرض الشبكي ولوحة كانبان، التقويم العربي مع خريطة النشاط وذكريات «في مثل هذا اليوم»، التذكيرات المحلية، وويدجت الشاشة الرئيسية الموطّنة. |
-| **دفتر الحبر، `PDF`، والدراسة** | دفاتر كتابة يدوية بـ `5` قوالب ورق متجهية مع قفل راحة اليد، قارئ `PDF` مع الكتابة والتظليل وتصدير `PDF` معلّق، بطاقات التكرار المتباعد (`SM-2`)، بطاقات اقتباس `PNG`، تسجيل صوتي محلي مع علامات وقت متزامنة، وأصوات تركيز محيطية مولّدة محلياً. |
-| **غابة الأفكار والنظام الشمسي `3D`** | أشجار أفكار ومهارات حية تنمو بكتابتك، شبكة روابط معرفية تفاعلية (`2D/3D`)، ونظام شمسي ثلاثي الأبعاد بحركة مدارية وفق قانون كبلر الثالث، أقمار وكواكب قابلة للتخصيص وتغيير الحجم، وكوكب الأرض بالقارات. |
-| **الخصوصية والأمان القابلان للتحقق** | صفر إذن `INTERNET` (مفروض ببوابة `CI` على المانيفست المدمج)، تشفير فعلي للملاحظات السرية (`AES-256-GCM` بجذر `AndroidKeyStore + PIN`)، قفل تطبيق مع تأخير متصاعد رتيب وتعتيم للويدجت والإشعارات، نسخ احتياطية مشفّرة `MYV3` (`600,000` دورة `PBKDF2` + ربط `AAD`) مع نسخ واستعادة عبر `Google Drive` و`SAF`، وتشفير كامل لقاعدة بيانات ويندوز عبر `SQLCipher` + `Windows DPAPI` + `PBKDF2-PIN` للوضع البورتابل. |
-
----
-
-## الأداء المقاس على هاتف حقيقي (`10,000` ملاحظة · حزمة `R8`)
-
-كل الأرقام التالية مقاسة فعلياً على حزمة القياس المعزولة (التفاصيل وأوامر إعادة الإنتاج في [`docs/perf/STAGE5_RESULTS.md`](docs/perf/STAGE5_RESULTS.md)):
-
-| السيناريو (`10,000` ملاحظة) | قبل التحسين (`Stage 5`) | بعد التحسين |
-| :--- | :---: | :---: |
-| **الإقلاع البارد (`Cold Startup` · الوسيط)** | `309 ms` | **`203 ms`** (`min 168 ms`) |
-| **قائمة `10,000` ملاحظة (16 رمية عنيفة `85 ms`)** | `9.50%` تعثر · `P90 = 57 ms` | **`0.27%` تعثر · `P90 = 14 ms` · `Slow UI = 0`** |
-| **محرر ملاحظة `200,000` حرف** | `4.17%` تعثر · `P90 = 18 ms` | **`1.30–1.84%` · `P50 = 8 ms` · `P90 = 10 ms`** |
-| **بصمة الذاكرة (`10,000` ملاحظة)** | — | **`TOTAL PSS = 139 MB` · `JavaHeap = 20.8 MB`** |
-
----
-
-## الأمان ونموذج التهديدات
-
-نعتمد مبدأ **الأمان القابل للتحقق بالأوامر** بدلاً من الشعارات التسويقية:
-- **سياسة الأمان وأوامر التدقيق المباشرة:** [`SECURITY.md`](SECURITY.md)
-- **نموذج التهديدات (ما في النطاق وما خارجه صراحةً):** [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
-- **خطة التحصين ومذكرة تشفير كامل الخزنة:** [`docs/security/PROTECTION_PLAN.md`](docs/security/PROTECTION_PLAN.md)
-- **سياسة الخصوصية الرسمية (`Google Play`):** [https://moryjin.github.io/Vaelith/privacy.html](https://moryjin.github.io/Vaelith/privacy.html)
-
----
-
-## المعمارية
+يتطلب البناء **`JDK 17`** (مع **`Android SDK API 36`** لنسخة أندرويد).
 
 </div>
 
@@ -169,7 +162,7 @@ flowchart TD
     DATA[":core:data<br/>Markdown Vault, Bounded DOCX (XXE Fail-Closed), Image Pixel-Bomb Validator,<br/>Knowledge Graph, SM-2, Kepler 3D & Book Compiler"]
     DB[":core:database<br/>Room SQLite v7 (Non-Destructive Migrations & NoteSummary) + DataStore"]
     SEC[":core:security<br/>AndroidKeyStore Root + PIN Composite KEK, AES-256-GCM, PBKDF2 600k & MYV3 AAD"]
-    MODEL[":core:model<br/>VÆLITH 1.0 Release Registry, Pure-JVM i18n Bridge & Celestial Models"]
+    MODEL[":core:model<br/>VÆLITH 1.1 Release Registry, Pure-JVM i18n Bridge & Celestial Models"]
     WIN[":desktop (Windows Native · Kotlin · Compose Desktop · Skia GPU)<br/>1:1 All 13 Studios, Full SQLCipher v7 DB, DPAPI/PIN, Media Foundation, PDFBox & Inno Setup 6"]
 
     APP --> UI & DATA & DB & SEC & MODEL
@@ -178,38 +171,26 @@ flowchart TD
     DB --> MODEL & SEC
 ```
 
-<div dir="rtl" align="right">
-
----
-
-## البناء والتحقق المحلي
-
-يتطلب **`JDK 17`** (ولنسخة أندرويد **`Android SDK (API 36)`**):
-
-</div>
-
 ```powershell
-# 1. تشغيل جميع اختبارات الوحدات المشتركة وأندرويد وويندوز (بما فيها التوطين الـ 12 لغة والأمان)
+# 1. تشغيل اختبارات الوحدات لجميع الوحدات (أندرويد وويندوز واللغات الـ 12 والأمان)
 .\gradlew.bat :core:model:test :core:security:test :core:data:test :core:database:testDebugUnitTest :app:testDebugUnitTest :desktop:test
 
-# 2. تشغيل حزمة التحقق الأمني الكاملة لأندرويد (اختبارات + Android Lint + aapt2 مانيفست + مصدّرات + أسرار)
+# 2. تشغيل حزمة التحقق الأمني الكاملة لأندرويد
 powershell -ExecutionPolicy Bypass -File .\scripts\security\run_security_suite.ps1
 
-# 3. تشغيل نسخة ويندوز الأصلية (Kotlin + Compose Desktop) أو بناء حزم التوزيع
+# 3. تشغيل نسخة ويندوز أو بناء حزمة التوزيع
 .\gradlew.bat :desktop:run
-powershell -ExecutionPolicy Bypass -File .\desktop\packaging\windows\build-windows-dist.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\desktop\packaging\windows\build-windows-dist.ps1 -Version 1.1.0
 ```
+
+</details>
 
 <div dir="rtl" align="right">
 
----
+## من يقف خلف فاليث
 
-## المطوّر والمساهمون
+يطوّر المشروع **عبدالعظيم الشريقي (موري)**، وساهم في أفكاره وميزاته كل من **مروان ابلول** و**`morax21hp`** و**رانيا طلحان** و**زياد مفرح** و**ريان فلكي**، كما ساعد في اكتشاف الأخطاء ورفع الجودة **محمد أمين** و**موسى علي**.
 
-- **المؤسس والمعماري والمطوّر الرئيسي:** **عبدالعظيم الشريقي / موري (`Abdelazim Al-Shuraiki / Mory`)**
-- **المساهمون في الأفكار والميزات:** **مروان ابلول (`Marwan Abloul`)** · **`morax21hp`** · **رانيا طلحان (`Rania Talhan`)** · **زياد مفرح (`Ziad Mofreh`)** · **ريان فلكي (`Rayan Falaki`)**
-- **مكتشفو الأخطاء وتحسين الجودة:** **محمد أمين (`Mohamed Amine`)** · **موسى علي (`Moussa Ali`)**
-
-للمساهمة في المشروع راجع [`CONTRIBUTING.md`](CONTRIBUTING.md). المشروع مرخّص تحت [`MIT License`](LICENSE).
+إذا أحببت المساهمة في الكود أو الترجمة راجع [`CONTRIBUTING.md`](CONTRIBUTING.md). المشروع مفتوح المصدر تحت رخصة [`MIT License`](LICENSE).
 
 </div>
