@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -222,6 +223,10 @@ import com.moryjin.moriyumi.core.ui.components.MoriyumiMotion
 import com.moryjin.moriyumi.core.ui.components.RollingOdometerText
 import com.moryjin.moriyumi.core.ui.components.StaggeredReveal
 import com.moryjin.moriyumi.core.ui.components.SwipeableNoteActionRow
+import com.moryjin.moriyumi.core.ui.components.VaelithFastScrubberMath
+import com.moryjin.moriyumi.core.ui.components.VaelithLazyListFastScrubber
+import com.moryjin.moriyumi.core.ui.components.VaelithLazyStaggeredGridFastScrubber
+import com.moryjin.moriyumi.core.ui.components.rememberVaelithSmoothFlingBehavior
 import com.moryjin.moriyumi.core.ui.components.tactilePressScale
 import com.moryjin.moriyumi.core.ui.theme.LocalReduceMotion
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
@@ -805,8 +810,13 @@ fun NotesStudioScreen(
                 }
             } else if (activeMode == "GRID") {
                 // 2-Column Masonry Sticky Mori Glass Grid (zero empty vertical row voids!)
+                val notesGridState = rememberLazyStaggeredGridState()
+                val smoothFling = rememberVaelithSmoothFlingBehavior()
+                Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
+                    state = notesGridState,
+                    flingBehavior = smoothFling,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
                     verticalItemSpacing = 10.dp,
@@ -877,10 +887,21 @@ fun NotesStudioScreen(
                         }
                     }
                 }
+                VaelithLazyStaggeredGridFastScrubber(
+                    staggeredState = notesGridState,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 112.dp),
+                    bubbleLabelProvider = { f -> VaelithFastScrubberMath.formatItemCounter(f, filtered.size) },
+                )
+                }
             } else {
                 // Notes Feed with Swipe Gestures, ColorNote Tints & Tapped-Item Shared-Element Morph (H2)
                 var transitioningNoteId by remember { mutableStateOf<String?>(null) }
+                val notesListState = rememberLazyListState()
+                val smoothFling = rememberVaelithSmoothFlingBehavior()
+                Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
+                    state = notesListState,
+                    flingBehavior = smoothFling,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1059,6 +1080,12 @@ fun NotesStudioScreen(
                             }
                         }
                     }
+                }
+                VaelithLazyListFastScrubber(
+                    listState = notesListState,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 112.dp),
+                    bubbleLabelProvider = { f -> VaelithFastScrubberMath.formatItemCounter(f, filtered.size) },
+                )
                 }
             }
             }
