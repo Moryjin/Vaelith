@@ -6,7 +6,7 @@
 <br />
 
 <p>
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/v1.1.0-Android_%26_Windows-A78BFA?style=flat-square&labelColor=101019" alt="VÆLITH 1.1.0 for Android and Windows" /></a>
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/v1.1.1-Android_%26_Windows-A78BFA?style=flat-square&labelColor=101019" alt="VÆLITH 1.1.1 for Android and Windows" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET-38BDF8?style=flat-square&labelColor=101019" alt="Zero Internet Permission" /></a>
   <a href="https://github.com/Moryjin/Vaelith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Moryjin/Vaelith/ci.yml?branch=main&style=flat-square&label=CI&labelColor=101019&color=5AD9A8" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D9D7E2?style=flat-square&labelColor=171B31" alt="MIT License" /></a>
@@ -14,7 +14,7 @@
 
 <p>
   <a href="https://moryjin.github.io/Vaelith/">الموقع الرسمي</a> &nbsp;·&nbsp;
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest">التحميل (v1.1.0)</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest">التحميل (v1.1.1)</a> &nbsp;·&nbsp;
   <a href="https://groups.google.com/g/vlith-vlith">الاختبار المغلق على Google Play</a> &nbsp;·&nbsp;
   <a href="https://t.me/+N6sdjGl-5nEyMzE8">مجموعة تيليجرام</a> &nbsp;·&nbsp;
   <a href="https://moryjin.github.io/Vaelith/privacy.html">سياسة الخصوصية</a> &nbsp;·&nbsp;
@@ -34,11 +34,11 @@
 
 بنيتُ فاليث ليكون المكان الذي أرتاح فيه للكتابة اليومية، وتنظيم الأفكار، وحفظ الملاحظات الخاصة دون قلق من اشتراكات شهرية أو خوادم سحابية تقرأ ما أكتب. يعمل التطبيق محلياً بالكامل على **أندرويد** و**ويندوز**، بصفر إذن `INTERNET`، وبواجهة كاملة بـ `12` لغة.
 
-الإصدار الحالي المتاح هنا هو **`VÆLITH 1.1.0 «رين»` (`Build 80002`)**. إذا كنت تستخدم `Moriyumi` أو `VÆLITH 1.0` من قبل، يمكنك الترقية مباشرةً فوق نسختك الحالية وستبقى كل ملاحظاتك في مكانها لأن معرّف الحزمة (`com.moryjin.moriyumi`) ومفتاح التوقيع كما هما.
+الإصدار الحالي المتاح هنا هو **`VÆLITH 1.1.1 «رين»` (`Build 80003`)**. إذا كنت تستخدم `Moriyumi` أو `VÆLITH 1.0` أو `1.1.0` من قبل، يمكنك الترقية مباشرةً فوق نسختك الحالية وستبقى كل ملاحظاتك في مكانها لأن معرّف الحزمة (`com.moryjin.moriyumi`) ومفتاح التوقيع كما هما.
 
-### كيف تجرّب `v1.1.0` الآن؟
+### كيف تجرّب `v1.1.1` الآن؟
 
-لأندرويد وويندوز مباشرةً، حمّل الحزمة الموقّعة (`APK` لأندرويد أو `Setup` و`Portable ZIP` لويندوز) من [صفحة الإصدار `v1.1.0`](https://github.com/Moryjin/Vaelith/releases/latest).
+لأندرويد مباشرةً، حمّل حزمة `APK` الموقّعة من [صفحة الإصدار `v1.1.1`](https://github.com/Moryjin/Vaelith/releases/latest) (وحزم ويندوز `v1.1.0` متاحة في [صفحة الإصدارات](https://github.com/Moryjin/Vaelith/releases)).
 
 ولمن يفضّل التثبيت من `Google Play` ضمن الاختبار المغلق، الخطوات بسيطة: انضم أولاً إلى [مجموعة المختبِرين](https://groups.google.com/g/vlith-vlith)، ثم فعّل المشاركة عبر [رابط الاختبار](https://play.google.com/apps/testing/com.moryjin.moriyumi)، وبعدها ثبّت التطبيق من [متجر `Google Play`](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi). وإذا صادفت أي مشكلة أو لديك فكرة، يسعدني وجودك في [مجموعة تيليجرام](https://t.me/+N6sdjGl-5nEyMzE8).
 
@@ -63,9 +63,11 @@
 
 <div dir="rtl" align="right">
 
-## ما الجديد في إصدار `1.1.0 «رين»`؟
+## ما الجديد في `1.1.1` و`1.1.0 «رين»`؟
 
-جاء هذا التحديث بعد تجربة يومية طويلة وملاحظات حقيقية من المختبِرين، وركّز على أربعة أشياء ملموسة:
+جاء التحديث الإصلاحي **`v1.1.1`** استجابةً مباشرة لملاحظات المستخدمين حول سرعة التمرير في الملاحظات الطويلة: أضفنا **شريط تمرير جانبي شفاف يظهر فقط عند الحركة** مع سحب فوري من `0%` إلى `100%` وفقاعة معاينة تعرض النسبة المئوية وأقرب عنوان (أو رقم الملاحظة في القائمة)، مع تسريع انسيابي للتمرير السريع وربط كامل بوضع النصوص الضخمة.
+
+أما التحديث الرئيسي **`1.1.0`** فركّز على أربعة محاور أساسية:
 
 أعدنا تصميم **شجرة المهارات السماوية** من الصفر لتظهر كأُسطرلاب بـ `36` علامة وشعار مثمّن وعقد سداسية واضحة بلا تداخل في العناوين، مع إصلاح عدّاد الحروف ليطابق ما تكتبه فعلياً وإعادة التحريك السلس بإصبع واحد والتكبير بإصبعين.
 

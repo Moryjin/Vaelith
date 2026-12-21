@@ -6,7 +6,7 @@
 <br />
 
 <p>
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/v1.1.0-Android_%26_Windows-A78BFA?style=flat-square&labelColor=101019" alt="VÆLITH 1.1.0 for Android and Windows" /></a>
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/v1.1.1-Android_%26_Windows-A78BFA?style=flat-square&labelColor=101019" alt="VÆLITH 1.1.1 for Android and Windows" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET-38BDF8?style=flat-square&labelColor=101019" alt="Zero Internet Permission" /></a>
   <a href="https://github.com/Moryjin/Vaelith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Moryjin/Vaelith/ci.yml?branch=main&style=flat-square&label=CI&labelColor=101019&color=5AD9A8" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D9D7E2?style=flat-square&labelColor=171B31" alt="MIT License" /></a>
@@ -14,7 +14,7 @@
 
 <p>
   <a href="https://moryjin.github.io/Vaelith/">Website</a> &nbsp;·&nbsp;
-  <a href="https://github.com/Moryjin/Vaelith/releases/latest">Downloads (v1.1.0)</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Moryjin/Vaelith/releases/latest">Downloads (v1.1.1)</a> &nbsp;·&nbsp;
   <a href="https://groups.google.com/g/vlith-vlith">Google Play Beta</a> &nbsp;·&nbsp;
   <a href="https://t.me/+N6sdjGl-5nEyMzE8">Telegram Testers</a> &nbsp;·&nbsp;
   <a href="https://moryjin.github.io/Vaelith/privacy.html">Privacy Policy</a> &nbsp;·&nbsp;
@@ -32,11 +32,11 @@
 
 I built VÆLITH to be a quiet place to write every day, organize long projects, and keep personal notes private without subscriptions or cloud servers reading them. It runs completely offline on **Android** and **Windows**, requests zero `INTERNET` permission, and works in 12 languages.
 
-The current stable release here is **`VÆLITH 1.1.0 "Ren"` (`Build 80002`)**. If you already have `Moriyumi` or `VÆLITH 1.0` installed, you can install `1.1.0` right over it without losing your notes: the package ID (`com.moryjin.moriyumi`), Room migration path, and signing key stay the same.
+The current stable release here is **`VÆLITH 1.1.1 "Ren"` (`Build 80003`)**. If you already have `Moriyumi`, `VÆLITH 1.0`, or `1.1.0` installed, you can install `1.1.1` right over it without losing your notes: the package ID (`com.moryjin.moriyumi`), Room migration path, and signing key stay the same.
 
-### Trying v1.1.0
+### Trying v1.1.1
 
-For direct downloads on Android (signed `APK`) and Windows (`Setup.exe` or `Portable ZIP`), head to the [v1.1.0 release page](https://github.com/Moryjin/Vaelith/releases/latest).
+For Android, download the signed `APK` from the [v1.1.1 release page](https://github.com/Moryjin/Vaelith/releases/latest) (Windows `v1.1.0` installers are also listed on the [releases page](https://github.com/Moryjin/Vaelith/releases)).
 
 If you prefer installing through the Google Play Closed Beta, join the [VÆLITH Google Group](https://groups.google.com/g/vlith-vlith), opt in on the [Google Play testing page](https://play.google.com/apps/testing/com.moryjin.moriyumi), and install from [Google Play](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi). Feedback and bug reports are always welcome in the [Telegram Testers Group](https://t.me/+N6sdjGl-5nEyMzE8).
 
@@ -57,9 +57,11 @@ If you prefer installing through the Google Play Closed Beta, join the [VÆLITH 
 </table>
 </div>
 
-## What's new in 1.1.0 "Ren"
+## What's new in 1.1.1 & 1.1.0 "Ren"
 
-Version `1.1.0` grew out of daily writing sessions and real feedback from early testers, focusing on four areas:
+Hotfix **`v1.1.1`** directly addresses scrolling speed on long documents and large note libraries by adding an **auto-hiding translucent side fast-scrubber** (invisible while reading or typing, fades in smoothly when scrolling, drag to jump `0%..100%` with a floating percentage/heading bubble), smoother fast-fling glide, and full native massive-text `EditText` scrolling support.
+
+Version **`1.1.0`** grew out of daily writing sessions and real feedback from early testers, focusing on four areas:
 
 We rebuilt the **Celestial Astrolabe Skill Tree** with a 36-tick astrolabe ring, octagonal crest, hexagonal sockets, and non-overlapping glass labels. Character counts now match what you actually type, and smooth single-finger pan works alongside two-finger pinch zoom.
 
