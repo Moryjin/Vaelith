@@ -13,8 +13,8 @@ android {
         applicationId = "com.moryjin.moriyumi"
         minSdk = 24
         targetSdk = 36
-        versionCode = 80002
-        versionName = "1.1.0"
+        versionCode = 80003
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

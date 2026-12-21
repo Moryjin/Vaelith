@@ -39,8 +39,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Vaelith"
-            packageVersion = "1.1.0"
-            description = "VÆLITH 1.1.0 «رين» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
+            packageVersion = "1.1.1"
+            description = "VÆLITH 1.1.1 «رين» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
             vendor = "Moryjin"
             modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported")
             windows {

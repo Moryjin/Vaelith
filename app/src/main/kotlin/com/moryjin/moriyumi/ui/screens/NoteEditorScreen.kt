@@ -241,6 +241,11 @@ import com.moryjin.moriyumi.core.ui.components.MoriyumiMotion
 import com.moryjin.moriyumi.core.ui.components.RollingOdometerText
 import com.moryjin.moriyumi.core.ui.components.StaggeredReveal
 import com.moryjin.moriyumi.core.ui.components.SwipeableNoteActionRow
+import com.moryjin.moriyumi.core.ui.components.VaelithFastScrubberMath
+import com.moryjin.moriyumi.core.ui.components.VaelithFastScrubberOverlay
+import com.moryjin.moriyumi.core.ui.components.VaelithLazyListFastScrubber
+import com.moryjin.moriyumi.core.ui.components.VaelithScrollStateFastScrubber
+import com.moryjin.moriyumi.core.ui.components.rememberVaelithSmoothFlingBehavior
 import com.moryjin.moriyumi.core.ui.components.tactilePressScale
 import com.moryjin.moriyumi.core.ui.theme.LocalReduceMotion
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
@@ -414,6 +419,11 @@ fun NoteEditorScreen(
 
     val readingListState = rememberLazyListState()
     val editScrollState = rememberScrollState()
+    val smoothFling = rememberVaelithSmoothFlingBehavior()
+    var massiveEditTextRef by remember { mutableStateOf<EditText?>(null) }
+    var massiveScrollFraction by remember { mutableStateOf(0f) }
+    var massiveIsScrollable by remember { mutableStateOf(false) }
+    var massiveScrollPing by remember { mutableStateOf(0) }
 
     LaunchedEffect(noteId) {
         vm.openTab(noteId)
@@ -1796,6 +1806,7 @@ fun NoteEditorScreen(
                 // Virtualized LazyColumn Reading Engine with Bionic Reading & Collapsible Sections
                 LazyColumn(
                     state = readingListState,
+                    flingBehavior = smoothFling,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 56.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1913,7 +1924,7 @@ fun NoteEditorScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(editScrollState)
+                        .verticalScroll(editScrollState, flingBehavior = smoothFling)
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     BasicTextField(
@@ -1967,9 +1978,18 @@ fun NoteEditorScreen(
                             typeface = editorNativeTypeface
                             setLineSpacing(8f, 1.35f)
                             setPadding(52, 24, 52, 96)
-                            isVerticalScrollBarEnabled = true
+                            isVerticalScrollBarEnabled = false
                             tag = externalEditVersion
                             setText(bodyField.text)
+                            setOnScrollChangeListener { v, _, scrollY, _, _ ->
+                                val etView = v as? EditText ?: return@setOnScrollChangeListener
+                                val contentH = (etView.layout?.height ?: 0) + etView.totalPaddingTop + etView.totalPaddingBottom
+                                val maxY = (contentH - etView.height).coerceAtLeast(0)
+                                massiveIsScrollable = maxY > 64
+                                massiveScrollFraction = VaelithFastScrubberMath.fractionFromScroll(scrollY, maxY)
+                                massiveScrollPing += 1
+                            }
+                            massiveEditTextRef = this
                             addTextChangedListener(object : TextWatcher {
                                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -1983,9 +2003,13 @@ fun NoteEditorScreen(
                         }
                     },
                     update = { et ->
+                        massiveEditTextRef = et
                         et.setTextColor(textColorArgb)
                         et.textSize = settings.fontSizeSp
                         et.typeface = editorNativeTypeface
+                        val contentH = (et.layout?.height ?: 0) + et.totalPaddingTop + et.totalPaddingBottom
+                        val maxY = (contentH - et.height).coerceAtLeast(0)
+                        massiveIsScrollable = maxY > 64
                         if (et.tag != externalEditVersion) {
                             et.tag = externalEditVersion
                             val sel = bodyField.selection.start.coerceIn(0, bodyField.text.length)
@@ -2000,7 +2024,7 @@ fun NoteEditorScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(editScrollState)
+                        .verticalScroll(editScrollState, flingBehavior = smoothFling)
                         .padding(horizontal = 20.dp),
                 ) {
                     if (noteKind == NoteKind.CHECKLIST) {
@@ -2102,6 +2126,70 @@ fun NoteEditorScreen(
             }
             }
 
+            // Smart Auto-Hide Translucent Fast-Scrubber (appears only while scrolling, drag to jump 0%..100%)
+            val outlineLinePairs = remember(asyncIndex.outline) {
+                asyncIndex.outline.map { it.lineIndex to it.text }
+            }
+            val estimatedEditLines = remember(bodyField.text) {
+                bodyField.text.count { it == '\n' } + 1
+            }
+            val readingHeadingPairs = remember(asyncIndex.readingBlocks) {
+                asyncIndex.readingBlocks.mapIndexedNotNull { idx, block ->
+                    if (block is ReadingBlock.Heading) idx to block.text else null
+                }
+            }
+            if (isReadingMode) {
+                VaelithLazyListFastScrubber(
+                    listState = readingListState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    bubbleLabelProvider = { f ->
+                        val nearest = VaelithFastScrubberMath.findNearestLineHeading(
+                            fraction = f,
+                            totalLines = asyncIndex.readingBlocks.size.coerceAtLeast(1),
+                            headingsByLine = readingHeadingPairs,
+                        )
+                        VaelithFastScrubberMath.formatPercentWithContext(f, nearest)
+                    },
+                )
+            } else if (isMassiveText && !useSectionedMode) {
+                VaelithFastScrubberOverlay(
+                    fraction = massiveScrollFraction,
+                    isScrollable = massiveIsScrollable,
+                    isScrolling = false,
+                    scrollActivityKey = massiveScrollPing,
+                    onScrubToFraction = { f ->
+                        val et = massiveEditTextRef ?: return@VaelithFastScrubberOverlay
+                        val contentH = (et.layout?.height ?: 0) + et.totalPaddingTop + et.totalPaddingBottom
+                        val maxY = (contentH - et.height).coerceAtLeast(0)
+                        val targetY = VaelithFastScrubberMath.targetOffsetForFraction(f, maxY)
+                        et.scrollTo(0, targetY)
+                        massiveScrollFraction = f
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    bubbleLabelProvider = { f ->
+                        val nearest = VaelithFastScrubberMath.findNearestLineHeading(
+                            fraction = f,
+                            totalLines = estimatedEditLines,
+                            headingsByLine = outlineLinePairs,
+                        )
+                        VaelithFastScrubberMath.formatPercentWithContext(f, nearest)
+                    },
+                )
+            } else {
+                VaelithScrollStateFastScrubber(
+                    scrollState = editScrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    bubbleLabelProvider = { f ->
+                        val nearest = VaelithFastScrubberMath.findNearestLineHeading(
+                            fraction = f,
+                            totalLines = estimatedEditLines,
+                            headingsByLine = outlineLinePairs,
+                        )
+                        VaelithFastScrubberMath.formatPercentWithContext(f, nearest)
+                    },
+                )
+            }
+
             // Ultra-Smooth Floating Quick-Jump Navigator Pill (Top / Outline / Bottom)
             // Lives in outer BoxScope (NOT inside AnimatedContent!) so it wraps tightly around its 3 icons!
             if (!isZenMode && bodyField.text.length >= 420) {
@@ -2121,8 +2209,11 @@ fun NoteEditorScreen(
                         IconButton(
                             onClick = {
                                 scope.launch {
-                                    if (isReadingMode) readingListState.animateScrollToItem(0)
-                                    else editScrollState.animateScrollTo(0)
+                                    when {
+                                        isReadingMode -> readingListState.animateScrollToItem(0)
+                                        isMassiveText && !useSectionedMode -> massiveEditTextRef?.scrollTo(0, 0)
+                                        else -> editScrollState.animateScrollTo(0)
+                                    }
                                 }
                             },
                             modifier = Modifier.size(34.dp),
@@ -2138,10 +2229,19 @@ fun NoteEditorScreen(
                         IconButton(
                             onClick = {
                                 scope.launch {
-                                    if (isReadingMode && asyncIndex.readingBlocks.isNotEmpty()) {
-                                        readingListState.animateScrollToItem(asyncIndex.readingBlocks.lastIndex)
-                                    } else {
-                                        editScrollState.animateScrollTo(editScrollState.maxValue)
+                                    when {
+                                        isReadingMode && asyncIndex.readingBlocks.isNotEmpty() -> {
+                                            readingListState.animateScrollToItem(asyncIndex.readingBlocks.lastIndex)
+                                        }
+                                        isMassiveText && !useSectionedMode -> {
+                                            val et = massiveEditTextRef
+                                            if (et != null) {
+                                                val contentH = (et.layout?.height ?: 0) + et.totalPaddingTop + et.totalPaddingBottom
+                                                val maxY = (contentH - et.height).coerceAtLeast(0)
+                                                et.scrollTo(0, maxY)
+                                            }
+                                        }
+                                        else -> editScrollState.animateScrollTo(editScrollState.maxValue)
                                     }
                                 }
                             },
