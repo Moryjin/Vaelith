@@ -600,20 +600,62 @@ class VaelithDesktopDatabase(
             .replace("%", "\\%")
             .replace("_", "\\_")
         val pattern = "%$escaped%"
+        val nowMs = System.currentTimeMillis()
         connection.prepareStatement(
             """
             SELECT id FROM notes
             WHERE isTrashed = 0 AND isSecretLocked = 0
+              AND (timeCapsuleUnlockAtMs IS NULL OR timeCapsuleUnlockAtMs <= ?)
               AND (title LIKE ? ESCAPE '\' OR content LIKE ? ESCAPE '\')
             ORDER BY isPinned DESC, updatedAtMs DESC
             LIMIT 200
             """.trimIndent(),
         ).use { ps ->
-            ps.setString(1, pattern)
+            ps.setLong(1, nowMs)
             ps.setString(2, pattern)
+            ps.setString(3, pattern)
             ps.executeQuery().use { rs ->
                 buildList { while (rs.next()) add(rs.getString(1)) }
             }
+        }
+    }
+
+    /**
+     * Flushes the SQLite WAL on the active locked connection before copying [sourceDb] to [targetDb]
+     * so portable bundles never see a torn or busy WAL file.
+     */
+    fun checkpointWalAndCopyAtomically(sourceDb: java.nio.file.Path, targetDb: java.nio.file.Path) = synchronized(lock) {
+        ensureOpen()
+        connection.createStatement().use { stmt ->
+            var completed = false
+            for (attempt in 1..3) {
+                stmt.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)").use { rs ->
+                    if (rs.next()) {
+                        val busy = rs.getInt(1)
+                        val logFrames = rs.getInt(2)
+                        val checkpointedFrames = rs.getInt(3)
+                        if (busy == 0 && (logFrames < 0 || logFrames == checkpointedFrames)) {
+                            completed = true
+                        }
+                    }
+                }
+                if (completed) break
+                if (attempt < 3) Thread.sleep(40L)
+            }
+            check(completed) { "Could not flush SQLite WAL frames cleanly before exporting portable database" }
+        }
+        targetDb.parent?.let { java.nio.file.Files.createDirectories(it) }
+        val tmp = targetDb.resolveSibling("${targetDb.fileName}.${java.util.UUID.randomUUID()}.tmp")
+        try {
+            java.nio.file.Files.copy(sourceDb, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            try {
+                java.nio.file.Files.move(tmp, targetDb, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(tmp, targetDb, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (t: Throwable) {
+            runCatching { java.nio.file.Files.deleteIfExists(tmp) }
+            throw t
         }
     }
 
@@ -1424,9 +1466,9 @@ class VaelithDesktopDatabase(
             """
             SELECT id,
                    CASE WHEN isSecretLocked = 1 THEN '' ELSE title END AS title,
-                   CASE WHEN isSecretLocked = 1 THEN '' ELSE cachedExcerpt END AS excerpt,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN '' ELSE cachedExcerpt END AS excerpt,
                    CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWordCount END AS cachedWordCount,
-                   CASE WHEN isSecretLocked = 1 THEN 0 ELSE LENGTH(cachedExcerpt) END AS charCount,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE LENGTH(cachedExcerpt) END AS charCount,
                    folderId, isFavorite, isPinned,
                    timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId, treeNodeImageUri,
                    colorHex, noteKind, moodEmoji, kanbanStatus, reminderAtMs, isStatusBarPinned,

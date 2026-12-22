@@ -87,8 +87,11 @@ fun NeonStudiosDialog(
 
     // Tab 0: Books, Wrapped & Prose Radar
     val wrapped = remember(summaries) { VaelithWrappedEngine.buildReport(summaries) }
-    val proseRadar = remember(activeEditor?.note?.content) {
-        ProseRadarAnalyzer.analyze(activeEditor?.note?.content.orEmpty())
+    val proseRadar = remember(activeEditor?.note?.content, activeEditor?.isTimeCapsuleLocked, activeEditor?.note?.isLockedContentUnavailable) {
+        val ed = activeEditor
+        val sealed = ed == null || ed.isTimeCapsuleLocked || ed.note.isLockedContentUnavailable ||
+            (ed.note.timeCapsuleUnlockAtMs != null && ed.note.timeCapsuleUnlockAtMs!! > System.currentTimeMillis())
+        ProseRadarAnalyzer.analyze(if (sealed) "" else ed.note.content)
     }
     var bookTitle by remember { mutableStateOf("مخطوطة VÆLITH") }
     var bookAuthor by remember { mutableStateOf("") }
@@ -352,9 +355,18 @@ fun NeonStudiosDialog(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        val note = activeEditor?.note
+                                        val ed = activeEditor
+                                        val note = ed?.note
+                                        val isCapsuleSealed = ed != null && (
+                                            ed.isTimeCapsuleLocked ||
+                                                (note?.timeCapsuleUnlockAtMs != null && note.timeCapsuleUnlockAtMs!! > System.currentTimeMillis())
+                                            )
                                         if (note == null) {
                                             feedback = "افتح ملاحظة لتوليد رمز مشاركة لها."
+                                        } else if (note.isLockedContentUnavailable) {
+                                            feedback = "افتح الملاحظة السرّية أولاً قبل توليد رمز المشاركة."
+                                        } else if (isCapsuleSealed) {
+                                            feedback = "لا يمكن مشاركة ملاحظة داخل كبسولة زمنية قبل موعد فتحها."
                                         } else {
                                             OfflineQrNoteCodec.encode(note.title, note.content).onSuccess { code ->
                                                 qrGenerated = code

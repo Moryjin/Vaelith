@@ -197,6 +197,7 @@ class DesktopAmbientSoundEngine : AutoCloseable {
                 activeLine = line
                 line.open(format, BLOCK_FRAMES * 2 * 2 * 4)
                 line.start()
+                val workerMixer = VaelithSoundscapeMixer(sampleRate = SAMPLE_RATE)
                 val stereoBuf = ShortArray(BLOCK_FRAMES * 2)
                 val byteBuf = ByteArray(BLOCK_FRAMES * 4)
                 val bb = ByteBuffer.wrap(byteBuf).order(ByteOrder.LITTLE_ENDIAN)
@@ -206,20 +207,21 @@ class DesktopAmbientSoundEngine : AutoCloseable {
                     var fade = 1.0f
                     val deadline = sleepDeadlineMs
                     if (deadline > 0L) {
-                        val remSec = ((deadline - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
+                        val remMs = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+                        val remSec = (remMs / 1000L).toInt()
                         _sleepRemainingSec.value = remSec
-                        if (remSec <= 0) {
+                        if (remMs <= 0L) {
                             _activePreset.value = DesktopAmbientPreset.OFF
                             _activeLayers.value = emptyList()
                             sleepDeadlineMs = 0L
                             _sleepRemainingSec.value = null
                             break
                         }
-                        if (remSec <= 30) {
-                            fade = (remSec / 30f).coerceIn(0f, 1f)
+                        if (remMs <= 30_000L) {
+                            fade = (remMs.toFloat() / 30_000f).coerceIn(0f, 1f)
                         }
                     }
-                    liveMixer.fillMixedStereoPcm16(
+                    workerMixer.fillMixedStereoPcm16(
                         layers = layers,
                         out = stereoBuf,
                         frameCount = BLOCK_FRAMES,

@@ -2,12 +2,16 @@ package com.moryjin.vaelith.desktop.media
 
 import com.moryjin.moriyumi.core.data.FlashcardSm2Engine
 import com.moryjin.moriyumi.core.data.InkNotebookEngine
+import com.moryjin.moriyumi.core.model.BookProjectRecord
+import com.moryjin.moriyumi.core.model.BookTrimSize
+import com.moryjin.moriyumi.core.model.BookTypesettingConfig
 import com.moryjin.moriyumi.core.model.FlashcardGrade
 import com.moryjin.moriyumi.core.model.FlashcardItem
 import com.moryjin.moriyumi.core.model.InkNotebook
 import com.moryjin.moriyumi.core.model.InkPoint
 import com.moryjin.moriyumi.core.model.InkStroke
 import com.moryjin.moriyumi.core.model.InkToolType
+import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.PaperTemplate
 import com.moryjin.moriyumi.core.model.StudyTapeStrip
 import com.moryjin.vaelith.desktop.ui.studios.QuoteCardPngExporter
@@ -100,5 +104,33 @@ class InkPdfAndStudyTest {
         val img = ImageIO.read(pngOut.toFile())
         assertEquals(1080, img.width)
         assertEquals(1350, img.height)
+    }
+
+    @Test
+    fun typesetBookPdfStreamsLongArabicParagraphAcrossMultiplePagesCleanly() {
+        val longParagraph = (1..220).joinToString(" ") { "كلمة_اختبار_طباعة_$it" }
+        val book = BookProjectRecord(
+            id = "b_pdf_stream",
+            title = "اختبار التصفح الممتد",
+            author = "موري",
+            typesetting = BookTypesettingConfig(
+                trimSize = BookTrimSize.TRIM_5X8,
+                includeTitlePage = true,
+                includeCopyrightPage = true,
+                includeTableOfContents = true,
+                runningHeaderEnabled = true,
+            ),
+        )
+        val outPdf = Files.createTempDirectory("vaelith-book-pdf").resolve("typeset-book.pdf")
+        DesktopPdfEngine.exportTypesetBookPdf(
+            book = book,
+            chapterNotes = listOf(NoteItem(id = "ch1", title = "الفصل الأول", content = longParagraph)),
+            outputPdf = outPdf,
+        )
+        assertTrue(Files.isRegularFile(outPdf))
+        Loader.loadPDF(outPdf.toFile()).use { doc ->
+            // Title + Copyright + TOC + at least 2 content pages for 220 long Arabic words on 5x8 trim
+            assertTrue("Expected multi-page streaming pagination, got ${doc.numberOfPages}", doc.numberOfPages >= 5)
+        }
     }
 }

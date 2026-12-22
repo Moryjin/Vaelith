@@ -255,10 +255,12 @@ class DesktopVaultRepository(
                 db.detachChildrenOfNote(noteId)
                 db.clearLinkedNote(noteId)
                 db.deleteNoteForever(noteId)
+                pruneAuthorStudioNoteIdsSync(setOf(noteId))
             }
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _authorStudio.value = loadAuthorStudioSync()
         }
     }
 
@@ -266,15 +268,50 @@ class DesktopVaultRepository(
         withContext(Dispatchers.IO) {
             ensureOpen()
             db.withTransaction {
+                val trashedIds = db.queryTrashedNotes().map { it.id }.toSet()
                 db.deleteSnapshotsForTrashedNotes()
                 db.deleteFlashcardsForTrashedNotes()
                 db.detachChildrenOfTrashedNotes()
                 db.clearLinkedNotesForTrashedNotes()
                 db.emptyTrash()
+                if (trashedIds.isNotEmpty()) pruneAuthorStudioNoteIdsSync(trashedIds)
             }
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _authorStudio.value = loadAuthorStudioSync()
+        }
+    }
+
+    private fun pruneAuthorStudioNoteIdsSync(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        val ws = loadAuthorStudioSync()
+        val nextBooks = ws.books.map { bk ->
+            val filtered = bk.chapters.filterNot { it.noteId in deletedIds }
+            if (filtered.size == bk.chapters.size) bk
+            else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+        }
+        val nextEntities = ws.entities.map { ent ->
+            if (ent.linkedNoteId in deletedIds) ent.copy(linkedNoteId = null) else ent
+        }
+        val nextEvents = ws.timelineEvents.map { ev ->
+            if (ev.linkedChapterNoteId in deletedIds) ev.copy(linkedChapterNoteId = null) else ev
+        }
+        val nextPins = ws.mapPins.map { pin ->
+            if (pin.linkedNoteId in deletedIds) pin.copy(linkedNoteId = null) else pin
+        }
+        val updated = ws.copy(books = nextBooks, entities = nextEntities, timelineEvents = nextEvents, mapPins = nextPins)
+        if (updated != ws) {
+            db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(updated))
+        }
+    }
+
+    suspend fun exportConsistentDatabaseCopy(targetDb: Path) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            val sourceDb = vaultDir.toAbsolutePath().normalize().resolve("vaelith.db")
+            require(Files.isRegularFile(sourceDb)) { "Source encrypted vault database not found: $sourceDb" }
+            db.checkpointWalAndCopyAtomically(sourceDb, targetDb)
         }
     }
 
@@ -492,14 +529,16 @@ class DesktopVaultRepository(
         val id = UUID.randomUUID().toString()
         val originalName = source.fileName?.toString()?.takeIf { it.isNotBlank() } ?: "attachment"
         val safeName = sanitizeFilename(originalName)
-        val target = attachmentsDir.resolve("${id}_${safeName}")
+        val fileName = "${id}_${safeName}"
+        val target = attachmentsDir.resolve(fileName)
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
 
         NoteAttachment(
             id = id,
             type = type,
             name = originalName,
-            uri = target.toAbsolutePath().normalize().toUri().toString(),
+            // Store vault-relative path so attachments remain 100% portable across USB drive letters & PCs
+            uri = "$ATTACHMENTS_DIR_NAME/$fileName",
             sizeBytes = Files.size(target),
             durationSec = durationSec.coerceAtLeast(0),
             createdAtMs = System.currentTimeMillis(),

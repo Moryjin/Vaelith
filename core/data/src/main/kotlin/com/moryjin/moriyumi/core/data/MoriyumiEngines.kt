@@ -216,7 +216,7 @@ object MoriyumiGamificationEngine {
  * Pure Offline Backup Encoder/Decoder (backward-compatible with v2.x, v3.x & v4.x bundles).
  */
 object MoriyumiBackupEngine {
-    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
 
     fun encode(bundle: MoriyumiBackupBundle): String = json.encodeToString(bundle)
     fun decode(rawJson: String): Result<MoriyumiBackupBundle> = runCatching {

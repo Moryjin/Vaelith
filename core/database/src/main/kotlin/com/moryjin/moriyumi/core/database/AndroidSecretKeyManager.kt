@@ -44,17 +44,23 @@ class AndroidSecretKeyManager(
     private val dataStore: DataStore<Preferences>,
 ) {
     private val lock = Mutex()
-    @Volatile
+    private val dekLock = Any()
     private var activeDek: ByteArray? = null
 
-    fun isUnlocked(): Boolean = activeDek != null
+    fun isUnlocked(): Boolean = synchronized(dekLock) { activeDek != null }
 
-    fun getActiveDekCopy(): ByteArray? = activeDek?.copyOf()
+    fun getActiveDekCopy(): ByteArray? = synchronized(dekLock) { activeDek?.copyOf() }
+
+    private fun replaceActiveDekLocked(newDek: ByteArray?) {
+        synchronized(dekLock) {
+            val prev = activeDek
+            activeDek = newDek
+            MoriyumiSecurityEngine.wipe(prev)
+        }
+    }
 
     fun wipeActiveDek() {
-        val current = activeDek
-        activeDek = null
-        MoriyumiSecurityEngine.wipe(current)
+        replaceActiveDekLocked(null)
     }
 
     /**
@@ -63,7 +69,7 @@ class AndroidSecretKeyManager(
      * If no PIN-protected DEK exists yet, uses/initializes Keystore-backed device DEK so plaintext never hits disk.
      */
     suspend fun getOrProvisionActiveDekForWrite(): ByteArray? = lock.withLock {
-        activeDek?.let { return it.copyOf() }
+        getActiveDekCopy()?.let { return it }
         val prefs = dataStore.data.first()
         if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank()) {
             // PIN-protected DEK exists; must unlock with PIN/biometric first
@@ -87,7 +93,7 @@ class AndroidSecretKeyManager(
                     dataStore.edit { p -> p[KEY_DEK_DEVICE_WRAPPED] = wrapped }
                     freshDek
                 }
-                activeDek = dek.copyOf()
+                replaceActiveDekLocked(dek.copyOf())
                 return dek
             } finally {
                 MoriyumiSecurityEngine.wipe(deviceKek)
@@ -106,7 +112,11 @@ class AndroidSecretKeyManager(
         val prefs = dataStore.data.first()
         val rootSecret = getOrCreateRootSecretLocked(prefs)
         try {
-            val existingDek = activeDek?.copyOf() ?: run {
+            val existingDek = getActiveDekCopy() ?: run {
+                // Fail closed: if a PIN-protected DEK already exists, NEVER regenerate a new random DEK (would destroy all encrypted secret notes!)
+                if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank()) {
+                    throw IllegalStateException(tr("يجب فتح القفل بالرمز السري الحالي أولاً قبل تغيير الحماية"))
+                }
                 val devWrapped = prefs[KEY_DEK_DEVICE_WRAPPED]
                 if (!devWrapped.isNullOrBlank()) {
                     val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
@@ -134,8 +144,7 @@ class AndroidSecretKeyManager(
                     p[KEY_DEK_SALT] = dekSalt
                     p.remove(KEY_DEK_DEVICE_WRAPPED)
                 }
-                MoriyumiSecurityEngine.wipe(activeDek)
-                activeDek = existingDek.copyOf()
+                replaceActiveDekLocked(existingDek.copyOf())
             } finally {
                 MoriyumiSecurityEngine.wipe(pinFactor)
                 MoriyumiSecurityEngine.wipe(compositeKek)
@@ -180,8 +189,7 @@ class AndroidSecretKeyManager(
                         p[KEY_DEK_SALT] = newSalt
                         p.remove(KEY_DEK_DEVICE_WRAPPED)
                     }
-                    MoriyumiSecurityEngine.wipe(activeDek)
-                    activeDek = dek.copyOf()
+                    replaceActiveDekLocked(dek.copyOf())
                     return true
                 } finally {
                     MoriyumiSecurityEngine.wipe(pinFactor)
@@ -199,8 +207,7 @@ class AndroidSecretKeyManager(
         return try {
             val unwrapped = MoriyumiSecurityEngine.unwrapKey(compositeKek, pinWrapped, AAD_PIN_DEK).getOrNull()
                 ?: return false
-            MoriyumiSecurityEngine.wipe(activeDek)
-            activeDek = unwrapped
+            replaceActiveDekLocked(unwrapped)
             true
         } finally {
             MoriyumiSecurityEngine.wipe(rootSecret)
@@ -215,32 +222,37 @@ class AndroidSecretKeyManager(
      */
     suspend fun downgradePinToDeviceKeystore() {
         lock.withLock {
-            val dek = activeDek?.copyOf() ?: return@withLock
-        val prefs = dataStore.data.first()
-        val rootSecret = getOrCreateRootSecretLocked(prefs)
-        val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
-            rootSecret,
-            DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
-        )
-        try {
-            val wrapped = MoriyumiSecurityEngine.wrapKey(devKek, dek, AAD_DEVICE_DEK)
-            dataStore.edit { p ->
-                p[KEY_DEK_DEVICE_WRAPPED] = wrapped
-                p.remove(KEY_DEK_PIN_WRAPPED)
-                p.remove(KEY_DEK_SALT)
+            val prefs = dataStore.data.first()
+            val dek = getActiveDekCopy() ?: run {
+                if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank()) {
+                    throw IllegalStateException(tr("يجب فتح القفل بالرمز السري الحالي أولاً قبل تعطيل الحماية"))
+                }
+                return@withLock
             }
-        } finally {
-            MoriyumiSecurityEngine.wipe(dek)
-            MoriyumiSecurityEngine.wipe(rootSecret)
-            MoriyumiSecurityEngine.wipe(devKek)
-        }
+            val rootSecret = getOrCreateRootSecretLocked(prefs)
+            val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
+                rootSecret,
+                DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
+            )
+            try {
+                val wrapped = MoriyumiSecurityEngine.wrapKey(devKek, dek, AAD_DEVICE_DEK)
+                dataStore.edit { p ->
+                    p[KEY_DEK_DEVICE_WRAPPED] = wrapped
+                    p.remove(KEY_DEK_PIN_WRAPPED)
+                    p.remove(KEY_DEK_SALT)
+                }
+            } finally {
+                MoriyumiSecurityEngine.wipe(dek)
+                MoriyumiSecurityEngine.wipe(rootSecret)
+                MoriyumiSecurityEngine.wipe(devKek)
+            }
         }
     }
 
     /** Enables optional Recovery Key wrapping for the currently unlocked DEK. */
     suspend fun enableOptionalRecoveryKey(): Result<String> = lock.withLock {
         runCatching {
-            val dek = activeDek?.copyOf()
+            val dek = getActiveDekCopy()
                 ?: error(tr("يجب فتح القفل أولاً لتوليد مفتاح الاسترداد"))
             val recoveryKey = MoriyumiSecurityEngine.generateRecoveryKey()
             val salt = MoriyumiSecurityEngine.generateSaltHex(16)
@@ -285,8 +297,7 @@ class AndroidSecretKeyManager(
                     p[KEY_DEK_SALT] = newDekSalt
                     p.remove(KEY_DEK_DEVICE_WRAPPED)
                 }
-                MoriyumiSecurityEngine.wipe(activeDek)
-                activeDek = dek.copyOf()
+                replaceActiveDekLocked(dek.copyOf())
             } finally {
                 MoriyumiSecurityEngine.wipe(dek)
                 MoriyumiSecurityEngine.wipe(rootSecret)
@@ -302,23 +313,23 @@ class AndroidSecretKeyManager(
      * - Decryption uses the hardware-bound private key with `setUserAuthenticationRequired(true)` and
      *   `setInvalidatedByBiometricEnrollment(true)`, requiring a verified `BiometricPrompt.CryptoObject`.
      */
-    suspend fun syncBiometricWrappedDek() {
-        lock.withLock {
-            val dek = activeDek?.copyOf() ?: return@withLock
-            try {
-                val keyPair = getOrCreateBiometricRsaKeyPair()
-                val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
-                cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
-                val ct = cipher.doFinal(dek)
-                val envelope = "KS2:${ct.toHex()}"
-                dataStore.edit { p -> p[KEY_DEK_BIO_WRAPPED] = envelope }
-                // Clean up any legacy unauthenticated symmetric biometric key
-                deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
-            } catch (_: Throwable) {
-                // Gracefully skip if device lacks enrolled biometrics or hardware keystore capability
-            } finally {
-                MoriyumiSecurityEngine.wipe(dek)
-            }
+    suspend fun syncBiometricWrappedDek(): Boolean = lock.withLock {
+        val dek = getActiveDekCopy() ?: return@withLock false
+        try {
+            val keyPair = getOrCreateBiometricRsaKeyPair()
+            val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
+            val ct = cipher.doFinal(dek)
+            val envelope = "KS2:${ct.toHex()}"
+            dataStore.edit { p -> p[KEY_DEK_BIO_WRAPPED] = envelope }
+            // Clean up any legacy unauthenticated symmetric biometric key
+            deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+            true
+        } catch (_: Throwable) {
+            // Gracefully skip if device lacks enrolled biometrics or hardware keystore capability
+            false
+        } finally {
+            MoriyumiSecurityEngine.wipe(dek)
         }
     }
 
@@ -363,8 +374,7 @@ class AndroidSecretKeyManager(
                 MoriyumiSecurityEngine.wipe(dek)
                 return@runCatching false
             }
-            MoriyumiSecurityEngine.wipe(activeDek)
-            activeDek = dek
+            replaceActiveDekLocked(dek)
             true
         }.getOrDefault(false)
     }

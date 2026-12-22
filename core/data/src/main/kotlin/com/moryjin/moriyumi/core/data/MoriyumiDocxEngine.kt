@@ -11,7 +11,6 @@ import org.xml.sax.helpers.DefaultHandler
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.io.PushbackInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -115,7 +114,7 @@ object MoriyumiDocxEngine {
             if (rolling.length > 48) {
                 rolling.delete(0, rolling.length - 24)
             }
-            if (rolling.contains("<!DOCTYPE") || rolling.contains("<!ENTITY")) {
+            if ((ch == 'E' || ch == 'Y') && (rolling.contains("<!DOCTYPE") || rolling.contains("<!ENTITY"))) {
                 throw SecurityException(tr("تم رفض مستند Word لاحتوائه على تعريف DOCTYPE/ENTITY غير آمن"))
             }
         }
@@ -162,11 +161,12 @@ object MoriyumiDocxEngine {
         var entryCount = 0
 
         val factory = SAXParserFactory.newInstance().also { configureSecureSaxFactory(it) }
-        val parser = factory.newSAXParser()
 
         val quotedByCommentId = LinkedHashMap<String, StringBuilder>()
         val activeCommentIds = LinkedHashSet<String>()
         val rawComments = mutableListOf<EditorialReviewComment>()
+        val maxTrackedComments = 500
+        val maxConcurrentCommentRanges = 64
 
         val docHandler = object : DefaultHandler() {
             private var inParagraph = false
@@ -187,14 +187,17 @@ object MoriyumiDocxEngine {
                 val tag = qName.substringAfter(':')
                 when (tag) {
                     "commentRangeStart" -> {
-                        val cid = attributes.getValue("w:id") ?: attributes.getValue("id")
-                        if (!cid.isNullOrBlank()) {
+                        val cid = (attributes.getValue("w:id") ?: attributes.getValue("id"))?.trim()
+                        if (!cid.isNullOrBlank() &&
+                            activeCommentIds.size < maxConcurrentCommentRanges &&
+                            (quotedByCommentId.containsKey(cid) || quotedByCommentId.size < maxTrackedComments)
+                        ) {
                             activeCommentIds.add(cid)
                             quotedByCommentId.getOrPut(cid) { StringBuilder() }
                         }
                     }
                     "commentRangeEnd" -> {
-                        val cid = attributes.getValue("w:id") ?: attributes.getValue("id")
+                        val cid = (attributes.getValue("w:id") ?: attributes.getValue("id"))?.trim()
                         if (!cid.isNullOrBlank()) activeCommentIds.remove(cid)
                     }
                     "tr" -> {
@@ -228,15 +231,21 @@ object MoriyumiDocxEngine {
 
             override fun characters(ch: CharArray, start: Int, length: Int) {
                 if (inText && inParagraph) {
-                    if (output.length + paragraphBuf.length + length > MAX_OUTPUT_CHARS) {
+                    if (output.length + paragraphBuf.length + cellBuf.length + length > MAX_OUTPUT_CHARS) {
                         throw IllegalArgumentException(tr("النص المستخرج من مستند Word يتجاوز الحد الأقصى المسموح"))
                     }
                     paragraphBuf.append(ch, start, length)
                     if (activeCommentIds.isNotEmpty()) {
-                        for (cid in activeCommentIds) {
+                        val iter = activeCommentIds.iterator()
+                        while (iter.hasNext()) {
+                            val cid = iter.next()
                             val sb = quotedByCommentId[cid] ?: continue
-                            if (sb.length < 240) {
-                                sb.append(ch, start, length.coerceAtMost(240 - sb.length))
+                            val remaining = 240 - sb.length
+                            if (remaining <= 0) {
+                                iter.remove()
+                            } else {
+                                sb.append(ch, start, length.coerceAtMost(remaining))
+                                if (sb.length >= 240) iter.remove()
                             }
                         }
                     }
@@ -366,17 +375,17 @@ object MoriyumiDocxEngine {
                     tr("اسم عنصر غير آمن داخل ملف Word")
                 }
                 when {
-                    name.equals("word/document.xml", ignoreCase = true) -> {
+                    !foundDocumentXml && name.equals("word/document.xml", ignoreCase = true) -> {
                         foundDocumentXml = true
                         val bounded = BoundedZipEntryStream(zis, maxUncompressedBytes)
                         val guarded = DoctypeRejectingInputStream(bounded)
-                        parser.parse(guarded, docHandler)
+                        factory.newSAXParser().parse(guarded, docHandler)
                     }
-                    name.equals("word/comments.xml", ignoreCase = true) -> {
+                    !foundCommentsXml && name.equals("word/comments.xml", ignoreCase = true) -> {
                         foundCommentsXml = true
                         val bounded = BoundedZipEntryStream(zis, (maxUncompressedBytes / 4L).coerceAtLeast(1024L * 1024L))
                         val guarded = DoctypeRejectingInputStream(bounded)
-                        parser.parse(guarded, commentsHandler)
+                        factory.newSAXParser().parse(guarded, commentsHandler)
                     }
                     else -> {
                         val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
@@ -523,7 +532,22 @@ object MoriyumiDocxEngine {
 
     private fun escapeXml(s: String): String {
         val out = StringBuilder(s.length + 16)
-        for (ch in s) {
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch.isHighSurrogate()) {
+                if (i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+                    out.append(ch).append(s[i + 1])
+                    i += 2
+                    continue
+                }
+                i++
+                continue
+            }
+            if (ch.isLowSurrogate() || ch == '\uFFFE' || ch == '\uFFFF') {
+                i++
+                continue
+            }
             when (ch) {
                 '&' -> out.append("&amp;")
                 '<' -> out.append("&lt;")
@@ -532,6 +556,7 @@ object MoriyumiDocxEngine {
                 '\'' -> out.append("&apos;")
                 else -> if (ch.code >= 0x20 || ch == '\t' || ch == '\n') out.append(ch)
             }
+            i++
         }
         return out.toString()
     }

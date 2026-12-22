@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Warning
@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +116,7 @@ internal fun VaelithAuthorStudioSection(
 ) {
     val c = MoriyumiTheme.colors
     val workspace by vm.authorStudio.collectAsStateWithLifecycle()
+    val isDecoySession by vm.isDecoySessionActive.collectAsStateWithLifecycle()
 
     var selectedBookId by remember { mutableStateOf<String?>(null) }
     val activeBook = workspace.books.firstOrNull { it.id == selectedBookId } ?: workspace.books.firstOrNull()
@@ -129,7 +131,7 @@ internal fun VaelithAuthorStudioSection(
     // DOCX editorial review comment importer
     val docxReviewImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val book = activeBook ?: return@rememberLauncherForActivityResult
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || isDecoySession) return@rememberLauncherForActivityResult
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
@@ -142,14 +144,24 @@ internal fun VaelithAuthorStudioSection(
                 if (review.comments.isEmpty()) {
                     onStatusMessage(tr("لم يُعثر على تعليقات هامشية داخل مستند Word."))
                 } else {
-                    vm.updateAuthorStudio { ws ->
-                        val existing = ws.reviewCommentsByBookId[book.id].orEmpty()
-                        val merged = existing + review.comments.filterNot { nc ->
-                            existing.any { it.id == nc.id && it.commentText == nc.commentText }
+                    val currentExisting = workspace.reviewCommentsByBookId[book.id].orEmpty()
+                    val newlyAdded = review.comments.filterNot { nc ->
+                        currentExisting.any {
+                            it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText
                         }
-                        ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (book.id to merged))
                     }
-                    onStatusMessage(trf("تم استيراد %1\$s تعليق مراجعة من Word بنجاح ✨", review.comments.size))
+                    if (newlyAdded.isNotEmpty()) {
+                        vm.updateAuthorStudio { ws ->
+                            val existing = ws.reviewCommentsByBookId[book.id].orEmpty()
+                            val uniqueIncoming = review.comments.filterNot { nc ->
+                                existing.any {
+                                    it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText
+                                }
+                            }
+                            ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (book.id to (existing + uniqueIncoming)))
+                        }
+                    }
+                    onStatusMessage(trf("تم استيراد %1\$s تعليق مراجعة من Word بنجاح ✨", newlyAdded.size))
                 }
             }.onFailure { err ->
                 onStatusMessage(err.message ?: tr("فشل استيراد تعليقات المراجعة."))
@@ -275,6 +287,7 @@ internal fun VaelithAuthorStudioSection(
                         )
                         Button(
                             onClick = {
+                                if (isDecoySession) return@Button
                                 val title = newBookTitle.trim().ifBlank { tr("مخطوطة جديدة") }
                                 val id = "book_${UUID.randomUUID()}"
                                 val created = BookProjectRecord(
@@ -365,6 +378,8 @@ internal fun VaelithAuthorStudioSection(
                                 restWeekdays = activeBook.restWeekdays,
                             )
                         }
+                        var bookTitleInput by remember(activeBook.id) { mutableStateOf(activeBook.title) }
+                        var bookAuthorInput by remember(activeBook.id) { mutableStateOf(activeBook.author) }
                         var deadlineInput by remember(activeBook.id, activeBook.deadlineEpochDay) {
                             mutableStateOf(activeBook.deadlineEpochDay?.let { VaelithAuthorSuiteEngine.formatEpochDayIso(it) }.orEmpty())
                         }
@@ -418,6 +433,23 @@ internal fun VaelithAuthorStudioSection(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
+                                value = bookTitleInput,
+                                onValueChange = { bookTitleInput = it },
+                                label = { Text(tr("عنوان الكتاب / الرواية")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            OutlinedTextField(
+                                value = bookAuthorInput,
+                                onValueChange = { bookAuthorInput = it },
+                                label = { Text(tr("اسم المؤلف")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.9f),
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
                                 value = deadlineInput,
                                 onValueChange = { deadlineInput = it },
                                 label = { Text(tr("موعد التسليم (YYYY-MM-DD)")) },
@@ -453,8 +485,18 @@ internal fun VaelithAuthorStudioSection(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
-                                            val nextRest = if (isRest) activeBook.restWeekdays - dow else activeBook.restWeekdays + dow
-                                            updateActiveBook { it.copy(restWeekdays = nextRest.distinct()) }
+                                            updateActiveBook { bk ->
+                                                val already = dow in bk.restWeekdays
+                                                val nextRest = if (already) {
+                                                    bk.restWeekdays - dow
+                                                } else if (bk.restWeekdays.distinct().size >= 6) {
+                                                    // Keep at least 1 writing day per week
+                                                    bk.restWeekdays
+                                                } else {
+                                                    bk.restWeekdays + dow
+                                                }
+                                                bk.copy(restWeekdays = nextRest.distinct())
+                                            }
                                         },
                                 ) {
                                     Text(dayLabel, style = MaterialTheme.typography.labelSmall, color = if (isRest) c.primary else c.foreground, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
@@ -470,42 +512,81 @@ internal fun VaelithAuthorStudioSection(
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        Button(
-                            onClick = {
-                                val parsedDeadline = deadlineInput.trim().takeIf { it.isNotEmpty() }?.let {
-                                    VaelithAuthorSuiteEngine.parseIsoDateToEpochDay(it)
-                                }
-                                if (deadlineInput.isNotBlank() && parsedDeadline == null) {
-                                    onStatusMessage(tr("صيغة التاريخ يجب أن تكون YYYY-MM-DD مثل 2026-12-30."))
-                                    return@Button
-                                }
-                                updateActiveBook {
-                                    it.copy(
-                                        deadlineEpochDay = parsedDeadline,
-                                        targetWordCount = (targetInput.toIntOrNull() ?: it.targetWordCount).coerceIn(500, 1_000_000),
-                                        seriesName = seriesInput.trim(),
-                                    )
-                                }
-                                VaelithHaptics.confirm(view, hapticsPreset)
-                                onStatusMessage(tr("تم تحديث خطة الكتاب وموعد التسليم ✨"))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.primary),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(tr("حفظ الهدف والموعد"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    if (isDecoySession) return@Button
+                                    val parsedDeadline = deadlineInput.trim().takeIf { it.isNotEmpty() }?.let {
+                                        VaelithAuthorSuiteEngine.parseIsoDateToEpochDay(it)
+                                    }
+                                    if (deadlineInput.isNotBlank() && parsedDeadline == null) {
+                                        onStatusMessage(tr("صيغة التاريخ يجب أن تكون YYYY-MM-DD مثل 2026-12-30."))
+                                        return@Button
+                                    }
+                                    updateActiveBook {
+                                        it.copy(
+                                            title = bookTitleInput.trim().ifBlank { it.title },
+                                            author = bookAuthorInput.trim(),
+                                            deadlineEpochDay = parsedDeadline,
+                                            targetWordCount = (targetInput.toIntOrNull() ?: it.targetWordCount).coerceIn(500, 1_000_000),
+                                            seriesName = seriesInput.trim(),
+                                        )
+                                    }
+                                    VaelithHaptics.confirm(view, hapticsPreset)
+                                    onStatusMessage(tr("تم تحديث خطة الكتاب وموعد التسليم ✨"))
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = c.primary),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(tr("حفظ الهدف والموعد"))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (isDecoySession) return@OutlinedButton
+                                    val deleteId = activeBook.id
+                                    vm.updateAuthorStudio { ws ->
+                                        val removedEntityIds = ws.entities.filter { it.bookId == deleteId }.map { it.id }.toSet()
+                                        ws.copy(
+                                            books = ws.books.filterNot { it.id == deleteId },
+                                            entities = ws.entities.filterNot { it.bookId == deleteId },
+                                            relations = ws.relations.filterNot {
+                                                it.bookId == deleteId || it.fromEntityId in removedEntityIds || it.toEntityId in removedEntityIds
+                                            },
+                                            timelineEvents = ws.timelineEvents
+                                                .filterNot { it.bookId == deleteId }
+                                                .map { ev -> ev.copy(linkedCharacterIds = ev.linkedCharacterIds.filterNot { it in removedEntityIds }) },
+                                            mapPins = ws.mapPins.filterNot { it.bookId == deleteId },
+                                            reviewCommentsByBookId = ws.reviewCommentsByBookId - deleteId,
+                                        )
+                                    }
+                                    selectedBookId = null
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.error, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
 
                     // ==================== SUB-TAB 1: SCRIVENER CORKBOARD CARDS ====================
                     1 -> {
-                        var showNotePicker by remember { mutableStateOf(false) }
-                        var editingChapterNoteId by remember { mutableStateOf<String?>(null) }
-                        var editSynopsis by remember { mutableStateOf("") }
-                        var editPov by remember { mutableStateOf("") }
+                        var showNotePicker by remember(activeBook.id) { mutableStateOf(false) }
+                        var chapterSearch by remember(activeBook.id) { mutableStateOf("") }
+                        var editingChapterNoteId by remember(activeBook.id) { mutableStateOf<String?>(null) }
+                        var editSynopsis by remember(activeBook.id) { mutableStateOf("") }
+                        var editPov by remember(activeBook.id) { mutableStateOf("") }
 
                         val existingIds = remember(activeBook.chapters) { activeBook.chapters.map { it.noteId }.toSet() }
-                        val availableNotes = remember(summaries, existingIds) {
-                            summaries.filter { !it.isSecretLocked && it.id !in existingIds }.take(25)
+                        val availableNotes = remember(summaries, existingIds, chapterSearch) {
+                            val nowMs = System.currentTimeMillis()
+                            val q = chapterSearch.trim()
+                            summaries
+                                .filter {
+                                    !it.isSecretLocked &&
+                                        (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                                        it.id !in existingIds &&
+                                        (q.isEmpty() || it.displayTitle.contains(q, ignoreCase = true))
+                                }
+                                .take(40)
                         }
 
                         Row(
@@ -526,6 +607,13 @@ internal fun VaelithAuthorStudioSection(
                         }
 
                         if (showNotePicker) {
+                            OutlinedTextField(
+                                value = chapterSearch,
+                                onValueChange = { chapterSearch = it },
+                                label = { Text(tr("بحث")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             if (availableNotes.isEmpty()) {
                                 Text(tr("كل ملاحظاتك النشطة مضافة بالفعل أو لا توجد ملاحظات متاحة."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                             } else {
@@ -538,14 +626,20 @@ internal fun VaelithAuthorStudioSection(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable {
-                                                    val ref = BookChapterRef(
-                                                        noteId = ns.id,
-                                                        title = ns.displayTitle,
-                                                        orderIndex = activeBook.chapters.size,
-                                                        wordCount = ns.cachedWordCount,
-                                                        synopsis = ns.excerpt.take(120),
-                                                    )
-                                                    updateActiveBook { it.copy(chapters = it.chapters + ref) }
+                                                    updateActiveBook { bk ->
+                                                        if (bk.chapters.any { it.noteId == ns.id }) {
+                                                            bk
+                                                        } else {
+                                                            val ref = BookChapterRef(
+                                                                noteId = ns.id,
+                                                                title = ns.displayTitle,
+                                                                orderIndex = bk.chapters.size,
+                                                                wordCount = ns.cachedWordCount,
+                                                                synopsis = ns.excerpt.take(120),
+                                                            )
+                                                            bk.copy(chapters = bk.chapters + ref)
+                                                        }
+                                                    }
                                                     VaelithHaptics.tick(view, hapticsPreset)
                                                 },
                                         ) {
@@ -680,7 +774,9 @@ internal fun VaelithAuthorStudioSection(
                                                     enabled = idx > 0,
                                                     onClick = {
                                                         updateActiveBook { bk ->
-                                                            bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(sortedChapters, idx, idx - 1))
+                                                            val cur = bk.chapters.sortedBy { it.orderIndex }
+                                                            val curIdx = cur.indexOfFirst { it.noteId == ch.noteId }
+                                                            if (curIdx > 0) bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(cur, curIdx, curIdx - 1)) else bk
                                                         }
                                                     },
                                                     modifier = Modifier.size(30.dp),
@@ -689,7 +785,9 @@ internal fun VaelithAuthorStudioSection(
                                                     enabled = idx < sortedChapters.lastIndex,
                                                     onClick = {
                                                         updateActiveBook { bk ->
-                                                            bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(sortedChapters, idx, idx + 1))
+                                                            val cur = bk.chapters.sortedBy { it.orderIndex }
+                                                            val curIdx = cur.indexOfFirst { it.noteId == ch.noteId }
+                                                            if (curIdx in 0 until cur.lastIndex) bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(cur, curIdx, curIdx + 1)) else bk
                                                         }
                                                     },
                                                     modifier = Modifier.size(30.dp),
@@ -700,7 +798,7 @@ internal fun VaelithAuthorStudioSection(
                                                         onOpenNote(ch.noteId)
                                                     },
                                                     modifier = Modifier.size(30.dp),
-                                                ) { Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = c.primary, modifier = Modifier.size(16.dp)) }
+                                                ) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = c.primary, modifier = Modifier.size(16.dp)) }
                                                 IconButton(
                                                     onClick = {
                                                         updateActiveBook { bk ->
@@ -719,13 +817,13 @@ internal fun VaelithAuthorStudioSection(
 
                     // ==================== SUB-TAB 2: AEON DUAL TIMELINE + AUTO CHARACTER AGE ====================
                     2 -> {
-                        var sortMode by remember { mutableStateOf(VaelithAuthorSuiteEngine.TimelineSortMode.CHRONOLOGICAL) }
-                        var evTitle by remember { mutableStateOf("") }
-                        var evYearText by remember { mutableStateOf("") }
-                        var evChapterText by remember { mutableStateOf("") }
-                        var evDesc by remember { mutableStateOf("") }
-                        var evSeriesScope by remember { mutableStateOf(activeBook.seriesName.isNotBlank()) }
-                        var selectedCharIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+                        var sortMode by remember(activeBook.id) { mutableStateOf(VaelithAuthorSuiteEngine.TimelineSortMode.CHRONOLOGICAL) }
+                        var evTitle by remember(activeBook.id) { mutableStateOf("") }
+                        var evYearText by remember(activeBook.id) { mutableStateOf("") }
+                        var evChapterText by remember(activeBook.id) { mutableStateOf("") }
+                        var evDesc by remember(activeBook.id) { mutableStateOf("") }
+                        var evSeriesScope by remember(activeBook.id, activeBook.seriesName) { mutableStateOf(activeBook.seriesName.isNotBlank()) }
+                        var selectedCharIds by remember(activeBook.id) { mutableStateOf<Set<String>>(emptySet()) }
 
                         val characters = remember(resolvedEntities) {
                             resolvedEntities.filter { it.kind == StoryEntityKind.CHARACTER }
@@ -846,19 +944,23 @@ internal fun VaelithAuthorStudioSection(
                                 if (title.isEmpty()) return@Button
                                 val yr = evYearText.trim().toIntOrNull()
                                 val chIdx = evChapterText.trim().toIntOrNull()
-                                val event = StoryTimelineEvent(
-                                    id = "ev_${UUID.randomUUID()}",
-                                    bookId = activeBook.id,
-                                    eraLabel = yr?.toString() ?: tr("بلا تاريخ"),
-                                    title = title,
-                                    description = evDesc.trim(),
-                                    orderIndex = workspace.timelineEvents.size,
-                                    chronologicalYear = yr,
-                                    narrativeChapterIndex = chIdx,
-                                    linkedCharacterIds = selectedCharIds.toList(),
-                                    seriesScope = evSeriesScope && activeBook.seriesName.isNotBlank(),
-                                )
-                                vm.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents + event) }
+                                val linkedIds = selectedCharIds.toList()
+                                val shareInSeries = evSeriesScope && activeBook.seriesName.isNotBlank()
+                                vm.updateAuthorStudio { ws ->
+                                    val event = StoryTimelineEvent(
+                                        id = "ev_${UUID.randomUUID()}",
+                                        bookId = activeBook.id,
+                                        eraLabel = yr?.toString() ?: tr("بلا تاريخ"),
+                                        title = title,
+                                        description = evDesc.trim(),
+                                        orderIndex = ws.timelineEvents.size,
+                                        chronologicalYear = yr,
+                                        narrativeChapterIndex = chIdx,
+                                        linkedCharacterIds = linkedIds,
+                                        seriesScope = shareInSeries,
+                                    )
+                                    ws.copy(timelineEvents = ws.timelineEvents + event)
+                                }
                                 evTitle = ""
                                 evYearText = ""
                                 evChapterText = ""
@@ -898,12 +1000,14 @@ internal fun VaelithAuthorStudioSection(
                                                 Text("↺ ${tr("فلاشباك")}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
                                             }
                                         }
-                                        IconButton(
-                                            onClick = {
-                                                vm.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents.filterNot { it.id == tv.event.id }) }
-                                            },
-                                            modifier = Modifier.size(26.dp),
-                                        ) { Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(15.dp)) }
+                                        if (tv.event.bookId == activeBook.id) {
+                                            IconButton(
+                                                onClick = {
+                                                    vm.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents.filterNot { it.id == tv.event.id }) }
+                                                },
+                                                modifier = Modifier.size(26.dp),
+                                            ) { Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(15.dp)) }
+                                        }
                                     }
                                     Text(tv.event.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                                     if (tv.event.description.isNotBlank()) {
@@ -941,12 +1045,12 @@ internal fun VaelithAuthorStudioSection(
 
                     // ==================== SUB-TAB 3: WORLD ANVIL SERIES STORY BIBLE ====================
                     3 -> {
-                        var entityName by remember { mutableStateOf("") }
-                        var entityKind by remember { mutableStateOf(StoryEntityKind.CHARACTER) }
-                        var entitySummary by remember { mutableStateOf("") }
-                        var entityBirthYear by remember { mutableStateOf("") }
-                        var entityDeathYear by remember { mutableStateOf("") }
-                        var entitySeriesScope by remember { mutableStateOf(activeBook.seriesName.isNotBlank()) }
+                        var entityName by remember(activeBook.id) { mutableStateOf("") }
+                        var entityKind by remember(activeBook.id) { mutableStateOf(StoryEntityKind.CHARACTER) }
+                        var entitySummary by remember(activeBook.id) { mutableStateOf("") }
+                        var entityBirthYear by remember(activeBook.id) { mutableStateOf("") }
+                        var entityDeathYear by remember(activeBook.id) { mutableStateOf("") }
+                        var entitySeriesScope by remember(activeBook.id, activeBook.seriesName) { mutableStateOf(activeBook.seriesName.isNotBlank()) }
 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             StoryEntityKind.entries.forEach { k ->
@@ -1055,7 +1159,15 @@ internal fun VaelithAuthorStudioSection(
                                     if (ent.bookId == activeBook.id) {
                                         IconButton(
                                             onClick = {
-                                                vm.updateAuthorStudio { ws -> ws.copy(entities = ws.entities.filterNot { it.id == ent.id }) }
+                                                vm.updateAuthorStudio { ws ->
+                                                    ws.copy(
+                                                        entities = ws.entities.filterNot { it.id == ent.id },
+                                                        relations = ws.relations.filterNot { it.fromEntityId == ent.id || it.toEntityId == ent.id },
+                                                        timelineEvents = ws.timelineEvents.map { ev ->
+                                                            ev.copy(linkedCharacterIds = ev.linkedCharacterIds.filterNot { it == ent.id })
+                                                        },
+                                                    )
+                                                }
                                             },
                                             modifier = Modifier.size(28.dp),
                                         ) { Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp)) }
@@ -1068,8 +1180,20 @@ internal fun VaelithAuthorStudioSection(
                     // ==================== SUB-TAB 4: ATTICUS PRINT TYPESETTING + OFFLINE DOCX REVIEW ====================
                     else -> {
                         val cfg = activeBook.typesetting
-                        var dedicationDraft by remember(activeBook.id, cfg.dedicationText) { mutableStateOf(cfg.dedicationText) }
-                        var aboutDraft by remember(activeBook.id, cfg.aboutAuthorText) { mutableStateOf(cfg.aboutAuthorText) }
+                        var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
+                        var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
+                        LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
+                            if (dedicationDraft == cfg.dedicationText && aboutDraft == cfg.aboutAuthorText) return@LaunchedEffect
+                            kotlinx.coroutines.delay(400L)
+                            updateActiveBook { bk ->
+                                bk.copy(
+                                    typesetting = bk.typesetting.copy(
+                                        dedicationText = dedicationDraft,
+                                        aboutAuthorText = aboutDraft,
+                                    ),
+                                )
+                            }
+                        }
 
                         Text(tr("مقاس الطباعة الاحترافي:"), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1125,20 +1249,14 @@ internal fun VaelithAuthorStudioSection(
 
                         OutlinedTextField(
                             value = dedicationDraft,
-                            onValueChange = {
-                                dedicationDraft = it
-                                updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(dedicationText = it)) }
-                            },
+                            onValueChange = { dedicationDraft = it },
                             label = { Text(tr("نص الإهداء (اختياري)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = aboutDraft,
-                            onValueChange = {
-                                aboutDraft = it
-                                updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(aboutAuthorText = it)) }
-                            },
+                            onValueChange = { aboutDraft = it },
                             label = { Text(tr("نبذة عن المؤلف في آخر الكتاب (اختياري)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -1157,9 +1275,15 @@ internal fun VaelithAuthorStudioSection(
                                                 return@launch
                                             }
                                             val file = withContext(Dispatchers.IO) {
+                                                val exportBook = activeBook.copy(
+                                                    typesetting = activeBook.typesetting.copy(
+                                                        dedicationText = dedicationDraft,
+                                                        aboutAuthorText = aboutDraft,
+                                                    ),
+                                                )
                                                 val dir = File(context.cacheDir, "exports").apply { mkdirs() }
                                                 val out = File(dir, "Vaelith_Print_${System.currentTimeMillis()}.pdf")
-                                                out.outputStream().use { MoriyumiPdfEngine.exportTypesetBookPdf(activeBook, chNotes, it) }
+                                                out.outputStream().use { MoriyumiPdfEngine.exportTypesetBookPdf(exportBook, chNotes, it) }
                                                 out
                                             }
                                             onStatusMessage(trf("تم إخراج كتاب PDF للطباعة (%1\$s · %2\$s فصول) ✨", tr(cfg.trimSize.labelAr), chNotes.size))
@@ -1185,7 +1309,13 @@ internal fun VaelithAuthorStudioSection(
                                                 return@launch
                                             }
                                             val file = withContext(Dispatchers.IO) {
-                                                val epubBytes = VaelithEpub3Compiler.compileToBytes(activeBook, chNotes)
+                                                val exportBook = activeBook.copy(
+                                                    typesetting = activeBook.typesetting.copy(
+                                                        dedicationText = dedicationDraft,
+                                                        aboutAuthorText = aboutDraft,
+                                                    ),
+                                                )
+                                                val epubBytes = VaelithEpub3Compiler.compileToBytes(exportBook, chNotes)
                                                 val dir = File(context.cacheDir, "exports").apply { mkdirs() }
                                                 File(dir, "Vaelith_Book_${System.currentTimeMillis()}.epub").apply { writeBytes(epubBytes) }
                                             }
@@ -1305,6 +1435,17 @@ internal fun VaelithAuthorStudioSection(
                                                 textDecoration = if (cm.resolved) TextDecoration.LineThrough else TextDecoration.None,
                                             )
                                         }
+                                        IconButton(
+                                            onClick = {
+                                                vm.updateAuthorStudio { ws ->
+                                                    val next = ws.reviewCommentsByBookId[activeBook.id].orEmpty().filterNot {
+                                                        it.id == cm.id && it.author == cm.author && it.commentText == cm.commentText
+                                                    }
+                                                    ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBook.id to next))
+                                                }
+                                            },
+                                            modifier = Modifier.size(26.dp),
+                                        ) { Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(15.dp)) }
                                     }
                                 }
                             }
@@ -1316,13 +1457,11 @@ internal fun VaelithAuthorStudioSection(
     }
 }
 
-private fun selectedBookIdOrNull(books: List<BookProjectRecord>): String? = books.firstOrNull()?.id
-
 private suspend fun loadBookNotes(
     vm: MoriyumiViewModel,
     book: BookProjectRecord,
 ): List<com.moryjin.moriyumi.core.model.NoteItem> {
     val orderedIds = book.chapters.sortedBy { it.orderIndex }.map { it.noteId }
-    val specific = if (orderedIds.isNotEmpty()) vm.loadNotesByIdsForExport(orderedIds) else emptyList()
-    return specific.ifEmpty { vm.loadFirstActiveNotesForExport(limit = 30) }
+    if (orderedIds.isEmpty()) return emptyList()
+    return vm.loadNotesByIdsForExport(orderedIds)
 }

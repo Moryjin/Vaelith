@@ -699,7 +699,7 @@ fun SettingsAndBackupStudio(
                                             )
                                         } ?: return@launch
                                         runCatching {
-                                            val report = controller.backupService.importMoriOrJson(src, backupPassphrase.ifBlank { null })
+                                            val report = controller.importBackup(src, backupPassphrase.ifBlank { null })
                                             controller.postStatusMessage("تمت استعادة ${report.notesCount} ملاحظة بنجاح")
                                         }.onFailure { controller.postStatusMessage("فشلت الاستعادة: ${it.message}") }
                                     }

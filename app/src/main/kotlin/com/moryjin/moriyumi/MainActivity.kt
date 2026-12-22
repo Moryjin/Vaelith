@@ -265,6 +265,12 @@ class MainActivity : FragmentActivity() {
                         directNoteOpenTrigger = directNoteOpenTrigger,
                         pendingSharedTextTrigger = pendingSharedTextTrigger,
                         pendingSharedImageTrigger = pendingSharedImageTrigger,
+                        onConsumeQuickNewNote = { openNewNoteTrigger = 0 },
+                        onConsumeQuickNewChecklist = { openNewChecklistTrigger = 0 },
+                        onConsumeDeepLinkTab = { deepLinkTabTrigger = null },
+                        onConsumeDirectNoteOpen = { directNoteOpenTrigger = null },
+                        onConsumeSharedText = { pendingSharedTextTrigger = null },
+                        onConsumeSharedImage = { pendingSharedImageTrigger = null },
                     )
                 }
                 }
@@ -366,9 +372,10 @@ class MainActivity : FragmentActivity() {
 
     private fun promptBiometricUnlock() {
         lifecycleScope.launch {
-            val hasWrappedBio = vm.storage.secretKeyManager.hasBiometricWrappedDek()
-            val decryptCipher = vm.storage.secretKeyManager.prepareBiometricDecryptCipher()
-            if (hasWrappedBio && decryptCipher == null) {
+            val decryptCipher = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                vm.storage.secretKeyManager.prepareBiometricDecryptCipher()
+            }
+            if (decryptCipher == null) {
                 Toast.makeText(this@MainActivity, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -378,7 +385,15 @@ class MainActivity : FragmentActivity() {
                 executor,
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        vm.unlockWithBiometricSuccess(result.cryptoObject?.cipher)
+                        vm.unlockWithBiometricSuccess(result.cryptoObject?.cipher) { ok ->
+                            if (!ok) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -393,11 +408,7 @@ class MainActivity : FragmentActivity() {
                 .setNegativeButtonText(tr("استخدام الرمز السري"))
                 .build()
             runCatching {
-                if (decryptCipher != null) {
-                    prompt.authenticate(info, BiometricPrompt.CryptoObject(decryptCipher))
-                } else {
-                    prompt.authenticate(info)
-                }
+                prompt.authenticate(info, BiometricPrompt.CryptoObject(decryptCipher))
             }
         }
     }
@@ -413,6 +424,12 @@ private fun MoriyumiShell(
     directNoteOpenTrigger: Pair<Int, String>? = null,
     pendingSharedTextTrigger: Pair<Int, Pair<String, String?>>? = null,
     pendingSharedImageTrigger: Pair<Int, android.net.Uri>? = null,
+    onConsumeQuickNewNote: () -> Unit = {},
+    onConsumeQuickNewChecklist: () -> Unit = {},
+    onConsumeDeepLinkTab: () -> Unit = {},
+    onConsumeDirectNoteOpen: () -> Unit = {},
+    onConsumeSharedText: () -> Unit = {},
+    onConsumeSharedImage: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -495,38 +512,41 @@ private fun MoriyumiShell(
     }
 
     LaunchedEffect(quickNewNoteTrigger) {
+        if (quickNewNoteTrigger <= 0) return@LaunchedEffect
+        onConsumeQuickNewNote()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        if (quickNewNoteTrigger > 0) {
-            val id = vm.createNewNote()
-            openNoteRoute(id)
-        }
+        val id = vm.createNewNote()
+        openNoteRoute(id)
     }
 
     LaunchedEffect(quickNewChecklistTrigger) {
+        if (quickNewChecklistTrigger <= 0) return@LaunchedEffect
+        onConsumeQuickNewChecklist()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        if (quickNewChecklistTrigger > 0) {
-            val id = vm.createChecklistNote()
-            openNoteRoute(id)
-        }
+        val id = vm.createChecklistNote()
+        openNoteRoute(id)
     }
 
     LaunchedEffect(directNoteOpenTrigger) {
-        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val targetId = directNoteOpenTrigger?.second ?: return@LaunchedEffect
+        onConsumeDirectNoteOpen()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         openNoteRoute(targetId)
     }
 
     LaunchedEffect(pendingSharedTextTrigger) {
-        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val payload = pendingSharedTextTrigger?.second ?: return@LaunchedEffect
+        onConsumeSharedText()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val id = vm.createNoteFromSharedText(payload.first, payload.second)
         Toast.makeText(shellContext, tr("تم التقاط النص المشترك داخل فاليث"), Toast.LENGTH_SHORT).show()
         openNoteRoute(id)
     }
 
     LaunchedEffect(pendingSharedImageTrigger) {
-        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val imgUri = pendingSharedImageTrigger?.second ?: return@LaunchedEffect
+        onConsumeSharedImage()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val id = vm.createOrAttachSharedImage(imgUri)
         if (id != null) {
             Toast.makeText(shellContext, tr("تم حفظ الصورة محلياً داخل ملاحظة جديدة"), Toast.LENGTH_SHORT).show()
@@ -536,6 +556,7 @@ private fun MoriyumiShell(
 
     LaunchedEffect(deepLinkTabTrigger) {
         val targetRoute = deepLinkTabTrigger?.second ?: return@LaunchedEffect
+        onConsumeDeepLinkTab()
         val tab = MoriyumiTab.entries.firstOrNull { it.route == targetRoute }
         if (tab != null) {
             navigateTopTab(tab)

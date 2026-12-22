@@ -595,7 +595,15 @@ class DesktopVaultController(
 
         if (lower.startsWith("file://")) {
             val filePath = runCatching { Path.of(URI(trimmed)).toAbsolutePath().normalize() }.getOrNull() ?: return null
-            return filePath.takeIf { runCatching { Files.isRegularFile(it) }.getOrDefault(false) }
+            if (runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)) return filePath
+            val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() } ?: return null
+            val attachmentsDir = repo.vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
+            val fallback = attachmentsDir.resolve(fileName).normalize()
+            return if (fallback.startsWith(attachmentsDir) && runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)) {
+                fallback
+            } else {
+                null
+            }
         }
 
         val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return null
@@ -828,6 +836,18 @@ class DesktopVaultController(
         postStatusMessage("تم تصدير مستند Word إلى ${target.fileName}")
     }
 
+    suspend fun importBackup(
+        sourceFile: Path,
+        passphrase: String? = null,
+    ): com.moryjin.vaelith.desktop.storage.BackupImportReport = saveMutex.withLock {
+        cancelAutoSave()
+        val report = backupService.importMoriOrJson(sourceFile = sourceFile, passphrase = passphrase)
+        _activeEditor.value = null
+        lastSavedWordCountByNoteId.clear()
+        tabs.closeAllNoteTabs()
+        report
+    }
+
     suspend fun compileFolderIntoBookNote(
         folderId: String,
         bookTitle: String,
@@ -835,8 +855,13 @@ class DesktopVaultController(
     ): NoteItem = saveMutex.withLock {
         cancelAutoSave()
         saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
+        val nowMs = nowProvider()
         val chapters = repo.getAllActiveNotesOnce(unlockSecrets = false)
-            .filter { !it.isTrashed && !it.isSecretLocked && it.folderId == folderId }
+            .filter {
+                !it.isTrashed && !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    it.folderId == folderId
+            }
             .sortedBy { it.createdAtMs }
         require(chapters.isNotEmpty()) { "المجلد لا يحتوي على فصول صالحة للتجميع" }
 
@@ -1299,8 +1324,9 @@ class DesktopVaultController(
      */
     suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            val nowMs = nowProvider()
             val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
-                .filter { !it.isSecretLocked }
+                .filter { !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
                 .take(50)
             require(notes.isNotEmpty()) { "لا توجد ملاحظات متاحة لتصدير كتاب EPUB 3." }
             val project = com.moryjin.moriyumi.core.model.BookProjectRecord(
@@ -1384,25 +1410,38 @@ class DesktopVaultController(
                     fallbackTitle = sourcePath.fileName?.toString() ?: "review.docx",
                 ).getOrThrow()
             }
+            var addedCount = 0
             if (review.comments.isNotEmpty()) {
                 repo.updateAuthorStudio { ws ->
                     val existing = ws.reviewCommentsByBookId[bookId].orEmpty()
-                    val merged = existing + review.comments.filterNot { nc ->
-                        existing.any { it.id == nc.id && it.commentText == nc.commentText }
+                    val uniqueIncoming = review.comments.filterNot { nc ->
+                        existing.any {
+                            it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText
+                        }
                     }
-                    ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (bookId to merged))
+                    addedCount = uniqueIncoming.size
+                    if (uniqueIncoming.isEmpty()) ws
+                    else ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (bookId to (existing + uniqueIncoming)))
                 }
             }
-            postStatusMessage("تم استيراد ${review.comments.size} تعليق مراجعة من Word ✨")
-            review.comments.size
+            if (review.comments.isEmpty()) {
+                postStatusMessage("لم يُعثر على تعليقات هامشية داخل مستند Word.")
+            } else {
+                postStatusMessage("تم استيراد $addedCount تعليق مراجعة من Word ✨")
+            }
+            addedCount
         }
     }
 
     private suspend fun resolveBookChapterNotes(book: com.moryjin.moriyumi.core.model.BookProjectRecord): List<NoteItem> {
+        val nowMs = nowProvider()
         val orderedIds = book.chapters.sortedBy { it.orderIndex }.map { it.noteId }
-        val loaded = orderedIds.mapNotNull { id -> repo.getNoteById(id, unlockSecret = false)?.takeIf { !it.isSecretLocked } }
-        if (loaded.isNotEmpty()) return loaded
-        return repo.getAllActiveNotesOnce(unlockSecrets = false).filter { !it.isSecretLocked }.take(40)
+        if (orderedIds.isEmpty()) return emptyList()
+        return orderedIds.mapNotNull { id ->
+            repo.getNoteById(id, unlockSecret = false)?.takeIf {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
+        }
     }
 
     /**
@@ -1510,7 +1549,7 @@ class DesktopVaultController(
     }
 
     private suspend fun maybeMirrorNote(note: NoteItem) {
-        if (note.isSecretLocked || note.isLockedContentUnavailable) return
+        if (note.isSecretLocked || note.isLockedContentUnavailable || isTimeCapsuleCurrentlyLocked(note)) return
         val settings = repo.settings.value
         if (!settings.markdownMirrorAutoSync || settings.markdownMirrorDir.isBlank()) return
         runCatching {

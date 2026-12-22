@@ -110,10 +110,28 @@ object VaelithEpub3Compiler {
 
     private fun escapeXml(s: String): String {
         val sb = StringBuilder(s.length)
-        for (ch in s) {
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch.isHighSurrogate()) {
+                if (i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+                    sb.append(ch).append(s[i + 1])
+                    i += 2
+                    continue
+                }
+                i++
+                continue
+            }
+            if (ch.isLowSurrogate() || ch == '\uFFFE' || ch == '\uFFFF') {
+                i++
+                continue
+            }
             val code = ch.code
             // Strip illegal XML 1.0 control chars while preserving \t (0x09), \n (0x0A), \r (0x0D)
-            if (code < 0x20 && code != 0x09 && code != 0x0A && code != 0x0D) continue
+            if (code < 0x20 && code != 0x09 && code != 0x0A && code != 0x0D) {
+                i++
+                continue
+            }
             when (ch) {
                 '&' -> sb.append("&amp;")
                 '<' -> sb.append("&lt;")
@@ -122,21 +140,36 @@ object VaelithEpub3Compiler {
                 '\'' -> sb.append("&apos;")
                 else -> sb.append(ch)
             }
+            i++
         }
         return sb.toString()
     }
+
+    private fun hasRtlScript(text: String): Boolean =
+        text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
 
     fun compileToBytes(
         book: BookProjectRecord,
         chapterNotes: List<NoteItem>,
     ): ByteArray {
-        val safeLang = book.languageTag.trim().ifBlank { "ar" }
-        val isRtl = safeLang.startsWith("ar", ignoreCase = true)
+        val hasArabicTitle = hasRtlScript(book.title) || chapterNotes.firstOrNull()?.let { hasRtlScript(it.title) || hasRtlScript(it.content.take(200)) } == true
+        val safeLang = book.languageTag.trim().ifBlank { if (hasArabicTitle) "ar" else "en" }
+        val isRtl = hasArabicTitle ||
+            safeLang.startsWith("ar", ignoreCase = true) ||
+            safeLang.startsWith("fa", ignoreCase = true) ||
+            safeLang.startsWith("ur", ignoreCase = true) ||
+            safeLang.startsWith("he", ignoreCase = true)
         val dirAttr = if (isRtl) "rtl" else "ltr"
         val pageProgression = if (isRtl) "rtl" else "ltr"
         val safeTitle = escapeXml(book.title.ifBlank { "VÆLITH Book" })
         val safeAuthor = escapeXml(book.author.ifBlank { "VÆLITH Author" })
-        val bookUid = "urn:uuid:${escapeXml(book.id.ifBlank { "vaelith-book" })}"
+        val canonicalUuid = java.util.UUID.nameUUIDFromBytes(
+            book.id.ifBlank { "vaelith-book" }.toByteArray(Charsets.UTF_8),
+        ).toString()
+        val bookUid = "urn:uuid:$canonicalUuid"
+        val modifiedIsoUtc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date())
 
         return ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
@@ -359,7 +392,7 @@ $navItems    </ol>
     <dc:title>$safeTitle</dc:title>
     <dc:creator>$safeAuthor</dc:creator>
     <dc:language>${escapeXml(safeLang)}</dc:language>
-    <meta property="dcterms:modified">2026-12-19T12:00:00Z</meta>
+    <meta property="dcterms:modified">$modifiedIsoUtc</meta>
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
@@ -410,7 +443,7 @@ object FountainScreenplayParser {
                     inDialogue = false
                     out += FountainElement(FountainElementKind.TRANSITION, line)
                 }
-                line.startsWith("@") || (line == line.uppercase() && line.any { it.isLetter() } && line.length <= 36 && !line.endsWith(".")) -> {
+                line.startsWith("@") || (line == line.uppercase() && line.any { it in 'A'..'Z' } && line.length <= 36 && !line.endsWith(".")) -> {
                     inDialogue = true
                     out += FountainElement(FountainElementKind.CHARACTER, line.removePrefix("@").trim())
                 }

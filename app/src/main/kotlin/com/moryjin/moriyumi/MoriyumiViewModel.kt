@@ -318,6 +318,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     // ==================== VÆLITH 1.2 «NEON» Wave W1 Preferences & .vaelith Import ====================
 
     fun setWorkspaceProfile(profile: com.moryjin.moriyumi.core.model.WorkspaceProfile) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { s ->
                 when (profile) {
@@ -348,6 +349,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setActiveCustomFontId(fontId: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { s -> s.copy(activeCustomFontId = fontId.trim()) }
         }
@@ -395,12 +397,14 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setHapticsPreset(preset: com.moryjin.moriyumi.core.model.VaelithHapticsPreset) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { s -> s.copy(hapticsPreset = preset.name) }
         }
     }
 
     fun setInteractiveNotchEnabled(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { s -> s.copy(interactiveNotchEnabled = enabled) }
         }
@@ -480,45 +484,59 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         if (_decoySessionActive.value) null else storage.getNoteById(noteId)
     }
 
-    suspend fun loadFirstActiveNotesForExport(limit: Int = 20): List<NoteItem> {
-        if (_decoySessionActive.value) return emptyList()
+    suspend fun loadFirstActiveNotesForExport(limit: Int = 20): List<NoteItem> = withContext(Dispatchers.IO) {
+        if (_decoySessionActive.value) return@withContext emptyList()
+        val nowMs = System.currentTimeMillis()
         val ids = activeSummaries.value
-            .filter { !it.isSecretLocked }
+            .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
             .take(limit)
             .map { it.id }
-        return ids.mapNotNull { id -> storage.getNoteById(id) }
+        ids.mapNotNull { id ->
+            storage.getNoteById(id)?.takeIf {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
+        }
     }
 
-    suspend fun loadNotesByIdsForExport(noteIds: List<String>): List<NoteItem> {
-        if (_decoySessionActive.value) return emptyList()
-        return noteIds.mapNotNull { id ->
-            storage.getNoteById(id)?.takeIf { !it.isSecretLocked }
+    suspend fun loadNotesByIdsForExport(noteIds: List<String>): List<NoteItem> = withContext(Dispatchers.IO) {
+        if (_decoySessionActive.value) return@withContext emptyList()
+        val nowMs = System.currentTimeMillis()
+        noteIds.mapNotNull { id ->
+            storage.getNoteById(id)?.takeIf {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
         }
     }
 
     fun setThemeMode(mode: MoriyumiThemeMode) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(themeMode = mode) } }
     }
 
     fun cycleThemeMode() {
+        if (_decoySessionActive.value) return
         val entries = MoriyumiThemeMode.entries
         val next = entries[(entries.indexOf(settings.value.themeMode) + 1) % entries.size]
         setThemeMode(next)
     }
 
     fun setFontSize(sp: Float) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(fontSizeSp = sp.coerceIn(13f, 28f)) } }
     }
 
     fun setVaultName(name: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(vaultName = name) } }
     }
 
     fun setPinnedEmblem(stickerId: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(pinnedEmblemId = stickerId) } }
     }
 
     fun setReduceMotion(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings {
                 it.copy(
@@ -538,9 +556,13 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.Default) {
             if (!settings.value.securityEnabled) return@launch
             if (enabled) {
-                storage.secretKeyManager.syncBiometricWrappedDek()
+                val synced = storage.secretKeyManager.syncBiometricWrappedDek()
+                if (!synced) return@launch
+                storage.updateSettings { it.copy(biometricEnabled = true) }
+            } else {
+                storage.secretKeyManager.clearBiometricWrappedDek()
+                storage.updateSettings { it.copy(biometricEnabled = false) }
             }
-            storage.updateSettings { it.copy(biometricEnabled = enabled) }
         }
     }
 
@@ -553,10 +575,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setQuietAchievements(quiet: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(quietAchievements = quiet) } }
     }
 
     fun markAchievementsSeen() {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateGamification { cur ->
                 if (cur.unseenAchievementsCount == 0) cur else cur.copy(unseenAchievementsCount = 0)
@@ -592,10 +616,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setHomeViewMode(mode: String) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(homeViewMode = mode) } }
     }
 
     fun setBionicReading(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(bionicReadingEnabled = enabled) } }
     }
 
@@ -604,6 +630,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setSimpleMode(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings {
                 it.copy(
@@ -621,36 +648,44 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAskTitleBeforeNewNote(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(askTitleBeforeNewNote = enabled) } }
     }
 
     fun setCounterUnitMode(mode: com.moryjin.moriyumi.core.model.CounterUnitMode) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(counterUnitMode = mode.name) } }
     }
 
     fun setWritingPaperTint(tint: com.moryjin.moriyumi.core.model.WritingPaperTint) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(writingPaperTint = tint.name) } }
     }
 
     fun setWritingLineSpacing(spacing: com.moryjin.moriyumi.core.model.WritingLineSpacing) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(writingLineSpacing = spacing.name) } }
     }
 
     fun setWritingTextAlign(align: com.moryjin.moriyumi.core.model.WritingTextAlign) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(writingTextAlign = align.name) } }
     }
 
     fun setPdfFlipHorizontal(horizontal: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(pdfFlipHorizontal = horizontal) } }
     }
 
     fun setWritingFontFamily(font: com.moryjin.moriyumi.core.model.WritingFontFamily) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { it.copy(writingFontFamily = font.name, activeCustomFontId = "") }
         }
     }
 
     fun setFocusParagraphMode(enabled: Boolean) {
+        if (_decoySessionActive.value) return
         viewModelScope.launch { storage.updateSettings { it.copy(focusParagraphMode = enabled) } }
     }
 
@@ -675,8 +710,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     fun recordUserActivity() = securityCoordinator.recordUserActivity()
     fun checkAutoLockOnResume() = securityCoordinator.checkAutoLockOnResume()
     fun lockNow() = securityCoordinator.lockNow()
-    fun unlockWithBiometricSuccess(authenticatedCipher: Cipher? = null) =
-        securityCoordinator.unlockWithBiometricSuccess(authenticatedCipher)
+    fun unlockWithBiometricSuccess(
+        authenticatedCipher: Cipher? = null,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = securityCoordinator.unlockWithBiometricSuccess(authenticatedCipher, onResult)
 
     suspend fun verifyPinAndUnlock(pin: String): PinVerifyResult =
         securityCoordinator.verifyPinAndUnlock(pin)
@@ -687,26 +724,38 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     suspend fun unlockSecretVaultWithDeviceKeystore(): Boolean =
         securityCoordinator.unlockSecretVaultWithDeviceKeystore()
 
-    suspend fun loadUnlockedNote(noteId: String): Result<NoteItem?> =
-        securityCoordinator.loadUnlockedNote(noteId)
+    suspend fun loadUnlockedNote(noteId: String): Result<NoteItem?> {
+        if (_decoySessionActive.value) return Result.success(null)
+        return securityCoordinator.loadUnlockedNote(noteId)
+    }
 
     suspend fun configurePinLock(
         newPin: String,
         biometricEnabled: Boolean,
         autoLockMinutes: Int,
         currentPin: String? = null,
-    ): Result<Unit> = securityCoordinator.configurePinLock(newPin, biometricEnabled, autoLockMinutes, currentPin)
+    ): Result<Unit> {
+        if (_decoySessionActive.value) return Result.success(Unit)
+        return securityCoordinator.configurePinLock(newPin, biometricEnabled, autoLockMinutes, currentPin)
+    }
 
-    suspend fun disableSecurityLock(currentPin: String): Result<Unit> =
-        securityCoordinator.disableSecurityLock(currentPin)
+    suspend fun disableSecurityLock(currentPin: String): Result<Unit> {
+        if (_decoySessionActive.value) return Result.success(Unit)
+        return securityCoordinator.disableSecurityLock(currentPin)
+    }
 
-    suspend fun enableRecoveryKey(): Result<String> =
-        securityCoordinator.enableRecoveryKey()
+    suspend fun enableRecoveryKey(): Result<String> {
+        if (_decoySessionActive.value) return Result.failure(IllegalStateException(tr("تعذر إنشاء مفتاح الاسترداد")))
+        return securityCoordinator.enableRecoveryKey()
+    }
 
     suspend fun recoverVaultWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> =
         securityCoordinator.recoverVaultWithRecoveryKey(recoveryKey, newPin)
 
-    fun toggleNoteSecretLock(noteId: String) = securityCoordinator.toggleNoteSecretLock(noteId)
+    fun toggleNoteSecretLock(noteId: String) {
+        if (_decoySessionActive.value) return
+        securityCoordinator.toggleNoteSecretLock(noteId)
+    }
 
     // ==================== Focus Timer & Onboarding (delegated) ====================
 
@@ -772,6 +821,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun recordDriveBackupSuccess() {
+        if (_decoySessionActive.value) return
         viewModelScope.launch {
             storage.updateSettings { it.copy(lastDriveBackupAtMs = System.currentTimeMillis()) }
         }
@@ -851,7 +901,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     suspend fun openOrCreateDailyNote(dateKey: String = dateKeyOffset(0)): String {
         if (_decoySessionActive.value) return "decoy-note"
         val title = MoriyumiKnowledgeEngine.dailyNoteTitle(dateKey)
-        val existing = MoriyumiKnowledgeEngine.resolveTargetNote(title, activeNotes.value)
+        val freshActiveNotes = withContext(Dispatchers.IO) {
+            storage.snapshotAllForBackup().first.filterNot { it.isTrashed }
+        }
+        val existing = MoriyumiKnowledgeEngine.resolveTargetNote(title, freshActiveNotes)
         if (existing != null) {
             openTab(existing.id)
             return existing.id
@@ -875,7 +928,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     suspend fun openOrCreateNoteByTitle(targetTitle: String, fallbackFolderId: String? = null): String {
         if (_decoySessionActive.value) return "decoy-note"
         val clean = targetTitle.trim()
-        val existing = MoriyumiKnowledgeEngine.resolveTargetNote(clean, activeNotes.value)
+        val freshActiveNotes = withContext(Dispatchers.IO) {
+            storage.snapshotAllForBackup().first.filterNot { it.isTrashed }
+        }
+        val existing = MoriyumiKnowledgeEngine.resolveTargetNote(clean, freshActiveNotes)
         if (existing != null) {
             openTab(existing.id)
             return existing.id
@@ -917,9 +973,16 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             val updated = note.copy(title = autoTitle, updatedAtMs = System.currentTimeMillis())
             val saved = runCatching { storage.saveNote(updated) }.isSuccess
             if (!saved) return@launch
+            val widgetNotes = if (rawSettings.value.securityEnabled) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) {
+                    storage.snapshotAllForBackup().first.filterNot { it.isTrashed }
+                }
+            }
             MoriyumiVisualWidgets.refreshAll(
                 context = appContext,
-                activeNotes = activeNotes.value,
+                activeNotes = widgetNotes,
                 claimedTreeIds = gamification.value.completedTreeIds.toSet(),
                 streakDays = gamification.value.currentStreak,
                 appLockEnabled = rawSettings.value.securityEnabled,
@@ -1115,22 +1178,34 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         title: String,
         wordGoal: Int = IdeaTreeGrowthEngine.DEFAULT_GOAL_SILVER,
         visualStyle: IdeaTreeVisualStyle = IdeaTreeVisualStyle.ORGANIC_TREE,
-    ): String = forestCosmosCoordinator.plantSeedIdea(title, wordGoal, visualStyle)
+    ): String {
+        if (_decoySessionActive.value) return "decoy-note"
+        return forestCosmosCoordinator.plantSeedIdea(title, wordGoal, visualStyle)
+    }
 
     fun convertNoteToSeedTree(
         note: NoteItem,
         wordGoal: Int = IdeaTreeGrowthEngine.DEFAULT_GOAL_SILVER,
         visualStyle: IdeaTreeVisualStyle = IdeaTreeVisualStyle.ORGANIC_TREE,
-    ) = forestCosmosCoordinator.convertNoteToSeedTree(note, wordGoal, visualStyle)
+    ) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.convertNoteToSeedTree(note, wordGoal, visualStyle)
+    }
 
-    suspend fun growBranchNote(parentNote: NoteItem, branchTitle: String, slotIndex: Int = -1): String =
-        forestCosmosCoordinator.growBranchNote(parentNote, branchTitle, slotIndex)
+    suspend fun growBranchNote(parentNote: NoteItem, branchTitle: String, slotIndex: Int = -1): String {
+        if (_decoySessionActive.value) return "decoy-note"
+        return forestCosmosCoordinator.growBranchNote(parentNote, branchTitle, slotIndex)
+    }
 
-    fun attachExistingNoteToTree(note: NoteItem, treeId: String, parentNoteId: String, slotIndex: Int = -1) =
+    fun attachExistingNoteToTree(note: NoteItem, treeId: String, parentNoteId: String, slotIndex: Int = -1) {
+        if (_decoySessionActive.value) return
         forestCosmosCoordinator.attachExistingNoteToTree(note, treeId, parentNoteId, slotIndex)
+    }
 
-    fun updateTreeVisualStyle(treeId: String, style: IdeaTreeVisualStyle) =
+    fun updateTreeVisualStyle(treeId: String, style: IdeaTreeVisualStyle) {
+        if (_decoySessionActive.value) return
         forestCosmosCoordinator.updateTreeVisualStyle(treeId, style)
+    }
 
     fun updateTreeNodePlacement(
         noteId: String,
@@ -1138,16 +1213,25 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         slotIndex: Int = -1,
         posX: Float? = null,
         posY: Float? = null,
-    ) = forestCosmosCoordinator.updateTreeNodePlacement(noteId, newParentNoteId, slotIndex, posX, posY)
+    ) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.updateTreeNodePlacement(noteId, newParentNoteId, slotIndex, posX, posY)
+    }
 
-    fun updateTreeNodeImage(noteId: String, imageUri: String?) =
+    fun updateTreeNodeImage(noteId: String, imageUri: String?) {
+        if (_decoySessionActive.value) return
         forestCosmosCoordinator.updateTreeNodeImage(noteId, imageUri)
+    }
 
-    fun removeNoteFromTree(noteId: String) =
+    fun removeNoteFromTree(noteId: String) {
+        if (_decoySessionActive.value) return
         forestCosmosCoordinator.removeNoteFromTree(noteId)
+    }
 
-    suspend fun claimIdeaTreeReward(status: IdeaTreeStatus): StickerDef? =
-        forestCosmosCoordinator.claimIdeaTreeReward(status)
+    suspend fun claimIdeaTreeReward(status: IdeaTreeStatus): StickerDef? {
+        if (_decoySessionActive.value) return null
+        return forestCosmosCoordinator.claimIdeaTreeReward(status)
+    }
 
     suspend fun createNoteForCelestialLocation(
         title: String = "",
@@ -1156,7 +1240,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         countryCode: String? = null,
         geoLat: Float? = null,
         geoLon: Float? = null,
-    ): String = forestCosmosCoordinator.createNoteForCelestialLocation(title, planetId, moonId, countryCode, geoLat, geoLon)
+    ): String {
+        if (_decoySessionActive.value) return "decoy-note"
+        return forestCosmosCoordinator.createNoteForCelestialLocation(title, planetId, moonId, countryCode, geoLat, geoLon)
+    }
 
     fun moveNoteToCelestialBody(
         noteId: String,
@@ -1165,11 +1252,23 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         countryCode: String? = null,
         geoLat: Float? = null,
         geoLon: Float? = null,
-    ) = forestCosmosCoordinator.moveNoteToCelestialBody(noteId, planetId, moonId, countryCode, geoLat, geoLon)
+    ) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.moveNoteToCelestialBody(noteId, planetId, moonId, countryCode, geoLat, geoLon)
+    }
 
-    fun saveCustomPlanet(record: CustomPlanetRecord) = forestCosmosCoordinator.saveCustomPlanet(record)
-    fun resizePlanet(planetId: String, radiusScale: Float) = forestCosmosCoordinator.resizePlanet(planetId, radiusScale)
-    fun deleteCustomPlanet(planetId: String) = forestCosmosCoordinator.deleteCustomPlanet(planetId)
+    fun saveCustomPlanet(record: CustomPlanetRecord) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.saveCustomPlanet(record)
+    }
+    fun resizePlanet(planetId: String, radiusScale: Float) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.resizePlanet(planetId, radiusScale)
+    }
+    fun deleteCustomPlanet(planetId: String) {
+        if (_decoySessionActive.value) return
+        forestCosmosCoordinator.deleteCustomPlanet(planetId)
+    }
 
     // ==================== Diagrams, Study, Reminders & Ink Notebooks ====================
 
@@ -1396,6 +1495,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun createPdfLinkedStudyNote(pdfUri: String, pdfTitle: String, pageIndex: Int, excerpt: String): String {
+        if (_decoySessionActive.value) return "decoy-note"
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val note = NoteItem(
@@ -1413,6 +1513,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun compileFolderOrTreeIntoBookNote(bookTitle: String, chapters: List<NoteItem>): String {
+        if (_decoySessionActive.value) return "decoy-note"
         val md = BookCompilerEngine.compileToMarkdown(
             bookTitle = bookTitle,
             authorName = settings.value.vaultName,
@@ -1445,6 +1546,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAppLanguage(tag: String) {
+        if (_decoySessionActive.value) return
         val normalized = com.moryjin.moriyumi.core.model.VaelithLanguage.fromTag(tag).tag
         com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.persistLanguageTagSync(appContext, normalized)
         com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.applyLocale(appContext, normalized)

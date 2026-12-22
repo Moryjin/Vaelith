@@ -353,6 +353,11 @@ class MoriyumiStorage(context: Context) {
     }
 
     suspend fun saveNote(note: NoteItem) {
+        if (note.isLockedContentUnavailable && !note.isSecretLocked) {
+            throw IllegalStateException(
+                "Cannot clear secret lock on note '${note.id}' while content is locked/unavailable; unlock secret note first",
+            )
+        }
         val entity = if (note.isSecretLocked) {
             if (note.isLockedContentUnavailable) {
                 // Preserve existing encrypted payload when metadata (e.g. folder/pin/trash) changes while locked
@@ -381,7 +386,13 @@ class MoriyumiStorage(context: Context) {
         } else {
             note.toEntity()
         }
-        db.noteDao().upsert(entity)
+        db.withTransaction {
+            db.noteDao().upsert(entity)
+            if (note.isSecretLocked) {
+                // SEC-03: Never retain plaintext version history for secret-locked notes
+                db.noteSnapshotDao().deleteForNote(note.id)
+            }
+        }
     }
 
     private suspend fun encryptNoteToEntity(note: NoteItem): NoteEntity {
@@ -518,6 +529,7 @@ class MoriyumiStorage(context: Context) {
             db.inkNotebookDao().clearLinkedNote(id)
             db.noteDao().deleteForever(id)
         }
+        pruneDeletedNoteIdsFromAuthorStudio(setOf(id))
     }
 
     suspend fun emptyTrash(): List<String> {
@@ -530,7 +542,31 @@ class MoriyumiStorage(context: Context) {
             db.inkNotebookDao().clearLinkedNotesForTrashedNotes()
             db.noteDao().emptyTrash()
         }
+        if (deletedIds.isNotEmpty()) {
+            pruneDeletedNoteIdsFromAuthorStudio(deletedIds.toSet())
+        }
         return deletedIds
+    }
+
+    private suspend fun pruneDeletedNoteIdsFromAuthorStudio(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        updateAuthorStudio { ws ->
+            val nextBooks = ws.books.map { bk ->
+                val filtered = bk.chapters.filterNot { it.noteId in deletedIds }
+                if (filtered.size == bk.chapters.size) bk
+                else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+            }
+            val nextEntities = ws.entities.map { ent ->
+                if (ent.linkedNoteId in deletedIds) ent.copy(linkedNoteId = null) else ent
+            }
+            val nextEvents = ws.timelineEvents.map { ev ->
+                if (ev.linkedChapterNoteId in deletedIds) ev.copy(linkedChapterNoteId = null) else ev
+            }
+            val nextPins = ws.mapPins.map { pin ->
+                if (pin.linkedNoteId in deletedIds) pin.copy(linkedNoteId = null) else pin
+            }
+            ws.copy(books = nextBooks, entities = nextEntities, timelineEvents = nextEvents, mapPins = nextPins)
+        }
     }
 
     suspend fun saveFolder(folder: FolderItem) = db.folderDao().upsert(FolderEntity(folder.id, folder.name, folder.colorHex, folder.createdAtMs))
@@ -662,8 +698,46 @@ class MoriyumiStorage(context: Context) {
             }
         }
         updateGamification { gam }
-        if (authorStudio != null && (authorStudio.books.isNotEmpty() || authorStudio.entities.isNotEmpty() || authorStudio.timelineEvents.isNotEmpty())) {
-            updateAuthorStudio { authorStudio }
+        if (authorStudio != null && authorStudio != AuthorStudioWorkspace()) {
+            updateAuthorStudio { current ->
+                val booksById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.BookProjectRecord>()
+                current.books.forEach { booksById[it.id] = it }
+                authorStudio.books.forEach { booksById[it.id] = it }
+
+                val entitiesById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryBibleEntity>()
+                current.entities.forEach { entitiesById[it.id] = it }
+                authorStudio.entities.forEach { entitiesById[it.id] = it }
+
+                val relationsById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.CharacterRelationEdge>()
+                current.relations.forEach { relationsById[it.id] = it }
+                authorStudio.relations.forEach { relationsById[it.id] = it }
+
+                val eventsById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryTimelineEvent>()
+                current.timelineEvents.forEach { eventsById[it.id] = it }
+                authorStudio.timelineEvents.forEach { eventsById[it.id] = it }
+
+                val pinsById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryMapPin>()
+                current.mapPins.forEach { pinsById[it.id] = it }
+                authorStudio.mapPins.forEach { pinsById[it.id] = it }
+
+                val mergedComments = LinkedHashMap(current.reviewCommentsByBookId)
+                authorStudio.reviewCommentsByBookId.forEach { (bookId, incoming) ->
+                    val existing = mergedComments[bookId].orEmpty()
+                    val combined = existing + incoming.filterNot { nc ->
+                        existing.any { it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText }
+                    }
+                    mergedComments[bookId] = combined
+                }
+
+                AuthorStudioWorkspace(
+                    books = booksById.values.toList(),
+                    entities = entitiesById.values.toList(),
+                    relations = relationsById.values.toList(),
+                    timelineEvents = eventsById.values.toList(),
+                    mapPins = pinsById.values.toList(),
+                    reviewCommentsByBookId = mergedComments,
+                )
+            }
         }
     }
 

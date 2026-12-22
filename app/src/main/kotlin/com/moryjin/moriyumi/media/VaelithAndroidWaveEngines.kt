@@ -17,6 +17,8 @@ import com.moryjin.moriyumi.core.model.CustomFontRecord
 import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.PageFrameStyle
 import com.moryjin.moriyumi.core.model.PdfExportOptions
+import com.moryjin.moriyumi.core.model.tr
+import com.moryjin.moriyumi.core.model.trf
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.multipdf.Splitter
@@ -48,7 +50,7 @@ object VaelithCustomFontManager {
             val read = stream.read(buf)
             if (read <= 0) break
             total += read
-            require(total <= maxBytes) { "حجم الملف يتجاوز الحد الآمن (${maxBytes / (1024 * 1024)} MB)." }
+            require(total <= maxBytes) { trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", maxBytes / (1024 * 1024)) }
             out.write(buf, 0, read)
         }
         return out.toByteArray()
@@ -93,17 +95,17 @@ object VaelithCustomFontManager {
         runCatching {
             val resolvedName = resolveUriDisplayName(context, uri, fallbackName)
             val bytes = context.contentResolver.openInputStream(uri)?.use { readStreamBounded(it, MAX_IMPORT_BYTES) }
-                ?: error("تعذّر قراءة ملف الخط المحدد.")
+                ?: error(tr("تعذّر قراءة ملف الخط المحدد."))
             val extracted = CustomFontValidator.extractFontsFromInput(resolvedName, bytes).getOrThrow()
             require(extracted.isNotEmpty()) {
-                "الملف لا يحتوي على خط TTF أو OTF صالح (أو تجاوز الحد الآمن 15 MB)."
+                tr("الملف لا يحتوي على خط TTF أو OTF صالح (أو تجاوز الحد الآمن 15 MB).")
             }
             val dir = fontsDir(context)
             val canonicalDir = dir.canonicalFile
             val saved = mutableListOf<CustomFontRecord>()
             extracted.forEach { font ->
                 val target = File(dir, File(font.fileName).name)
-                require(target.canonicalFile.parentFile == canonicalDir) { "مسار ملف خط غير آمن" }
+                require(target.canonicalFile.parentFile == canonicalDir) { tr("مسار ملف خط غير آمن") }
                 // Validate into a temporary file first so corrupt imports never overwrite an existing valid font
                 val tmp = File(dir, ".tmp_${System.nanoTime()}_${target.name}")
                 try {
@@ -131,7 +133,7 @@ object VaelithCustomFontManager {
                     if (tmp.exists()) runCatching { tmp.delete() }
                 }
             }
-            require(saved.isNotEmpty()) { "تعذّر تحميل الخط داخل النظام، قد يكون الملف تالفاً." }
+            require(saved.isNotEmpty()) { tr("تعذّر تحميل الخط داخل النظام، قد يكون الملف تالفاً.") }
             saved
         }
 
@@ -267,13 +269,13 @@ object SelectivePdfExportEngine {
 
     private fun buildSelectiveExportText(note: NoteItem, opt: PdfExportOptions): String = buildString {
         if (opt.includeTitle) {
-            appendLine(note.title.ifBlank { "ملاحظة بدون عنوان" })
+            appendLine(note.title.ifBlank { tr("ملاحظة بدون عنوان") })
             appendLine("━━━━━━━━━━━━━━━━━━━━━━")
             appendLine()
         }
         if (opt.includeMetadata) {
             val df = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-            appendLine("التاريخ: ${df.format(Date(note.updatedAtMs))}  |  الكلمات: ${note.wordCount}")
+            appendLine(trf("التاريخ: %1\$s  |  الكلمات: %2\$d", df.format(Date(note.updatedAtMs)), note.wordCount))
             appendLine()
         }
         if (opt.includeBody && note.content.isNotBlank()) {
@@ -285,7 +287,7 @@ object SelectivePdfExportEngine {
             appendLine()
         }
         if (opt.includeChecklists && note.checklistItems.isNotEmpty()) {
-            appendLine("قائمة المهام:")
+            appendLine(tr("قائمة المهام:"))
             note.checklistItems.forEach { item ->
                 val mark = if (item.isDone) "☑" else "☐"
                 appendLine("$mark ${item.text}")
@@ -295,12 +297,12 @@ object SelectivePdfExportEngine {
         if (opt.includeTags) {
             val inlineTags = Regex("""#[\p{L}\p{N}_-]+""").findAll(note.content).map { it.value }.distinct().toList()
             if (inlineTags.isNotEmpty()) {
-                appendLine("الوسوم: ${inlineTags.joinToString("  ")}")
+                appendLine(trf("الوسوم: %1\$s", inlineTags.joinToString("  ")))
                 appendLine()
             }
         }
         if (opt.includeAttachmentsList && note.attachments.isNotEmpty()) {
-            appendLine("المرفقات (${note.attachments.size}):")
+            appendLine(trf("المرفقات (%1\$d):", note.attachments.size))
             note.attachments.forEach { att -> appendLine("• ${att.name}") }
         }
     }.trim().ifBlank { " " }
@@ -378,7 +380,7 @@ object OfflinePdfToolkitAndroid {
     private const val MAX_SINGLE_PDF_BYTES = 40 * 1024 * 1024
 
     fun mergePdfUris(context: Context, uris: List<Uri>): Result<File> = runCatching {
-        require(uris.size in 2..MAX_MERGE_FILES) { "اختر ملفَّي PDF أو أكثر للدمج (الحد الأقصى $MAX_MERGE_FILES)." }
+        require(uris.size in 2..MAX_MERGE_FILES) { trf("اختر ملفَّي PDF أو أكثر للدمج (الحد الأقصى %1\$d).", MAX_MERGE_FILES) }
         PDFBoxResourceLoader.init(context.applicationContext)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val scratchDir = File(context.cacheDir, "pdf_tmp").apply { mkdirs() }
@@ -392,9 +394,9 @@ object OfflinePdfToolkitAndroid {
                 tempFiles += tmp
                 val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
                     VaelithCustomFontManager.readStreamBounded(input, MAX_SINGLE_PDF_BYTES)
-                } ?: error("تعذّر فتح أحد ملفات PDF المحددة.")
+                } ?: error(tr("تعذّر فتح أحد ملفات PDF المحددة."))
                 require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
-                    "أحد الملفات المختارة ليس ملف PDF صالحاً."
+                    tr("أحد الملفات المختارة ليس ملف PDF صالحاً.")
                 }
                 FileOutputStream(tmp).use { output -> output.write(bytes) }
                 merger.addSource(tmp)
@@ -415,16 +417,16 @@ object OfflinePdfToolkitAndroid {
         val outFile = File(exportsDir, "Vaelith_Split_${fromPage}_to_${toPage}_${System.currentTimeMillis()}.pdf")
         val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
             VaelithCustomFontManager.readStreamBounded(stream, MAX_SINGLE_PDF_BYTES)
-        } ?: error("تعذّر قراءة ملف PDF المحدد.")
+        } ?: error(tr("تعذّر قراءة ملف PDF المحدد."))
         require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
-            "الملف المختار ليس ملف PDF صالحاً."
+            tr("الملف المختار ليس ملف PDF صالحاً.")
         }
         try {
             java.io.ByteArrayInputStream(bytes).use { stream ->
                 PDDocument.load(stream).use { sourceDoc ->
-                    require(!sourceDoc.isEncrypted) { "ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه." }
+                    require(!sourceDoc.isEncrypted) { tr("ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه.") }
                     val total = sourceDoc.numberOfPages
-                    require(total > 0) { "ملف PDF فارغ." }
+                    require(total > 0) { tr("ملف PDF فارغ.") }
                     val start = fromPage.coerceIn(1, total)
                     val end = toPage.coerceIn(start, total)
                     val splitter = Splitter().apply {
@@ -433,7 +435,7 @@ object OfflinePdfToolkitAndroid {
                         setSplitAtPage(end - start + 1)
                     }
                     val parts = splitter.split(sourceDoc)
-                    require(parts.isNotEmpty()) { "لم يتم العثور على صفحات في النطاق المحدد." }
+                    require(parts.isNotEmpty()) { tr("لم يتم العثور على صفحات في النطاق المحدد.") }
                     try {
                         parts.first().save(outFile)
                     } finally {

@@ -304,7 +304,9 @@ internal class SecurityLockCoordinator(
                     }
                     error(tr("الرمز السري الحالي غير صحيح"))
                 }
-                storage.secretKeyManager.unlockWithPin(currentPin)
+                if (!storage.secretKeyManager.unlockWithPin(currentPin)) {
+                    error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                }
             }
             require(MoriyumiSecurityEngine.validateNewPin(newPin)) {
                 trf("الرمز السري الجديد يجب أن يتكون من %1\$s أرقام على الأقل", MoriyumiSecurityEngine.MIN_NEW_PIN_LENGTH)
@@ -368,7 +370,9 @@ internal class SecurityLockCoordinator(
                     }
                     error(tr("الرمز السري الحالي غير صحيح"))
                 }
-                storage.secretKeyManager.unlockWithPin(currentPin)
+                if (!storage.secretKeyManager.unlockWithPin(currentPin)) {
+                    error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                }
                 storage.secretKeyManager.downgradePinToDeviceKeystore()
                 storage.secretKeyManager.clearBiometricWrappedDek()
             }

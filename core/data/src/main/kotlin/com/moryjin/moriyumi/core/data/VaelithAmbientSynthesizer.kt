@@ -618,13 +618,7 @@ data class SoundscapeLayer(
 class VaelithSoundscapeMixer(
     private val sampleRate: Int = VaelithAmbientSynthesizer.DEFAULT_SAMPLE_RATE,
 ) {
-    private val synths = Array(MAX_LAYERS) { idx ->
-        VaelithAmbientSynthesizer(
-            sampleRate = sampleRate,
-            seed = 0x5641454C495448L + idx * 7919L,
-        )
-    }
-    private val activeKinds = Array(MAX_LAYERS) { AmbientSoundKind.OFF }
+    private val synthByKind = LinkedHashMap<AmbientSoundKind, VaelithAmbientSynthesizer>()
     private var scratch = ShortArray(0)
 
     fun fillMixedStereoPcm16(
@@ -659,13 +653,17 @@ class VaelithSoundscapeMixer(
             else -> 0.66
         }
 
-        for (slot in effectiveLayers.indices) {
-            val layer = effectiveLayers[slot]
-            if (activeKinds[slot] != layer.kind) {
-                activeKinds[slot] = layer.kind
-                synths[slot].reset(layer.kind)
+        val activeSet = effectiveLayers.map { it.kind }.toSet()
+        synthByKind.keys.retainAll(activeSet)
+
+        for (layer in effectiveLayers) {
+            val synth = synthByKind.getOrPut(layer.kind) {
+                VaelithAmbientSynthesizer(
+                    sampleRate = sampleRate,
+                    seed = 0x5641454C495448L + layer.kind.ordinal * 7919L,
+                ).apply { reset(layer.kind) }
             }
-            synths[slot].fillStereoPcm16(
+            synth.fillStereoPcm16(
                 kind = layer.kind,
                 out = scratch,
                 frameCount = frameCount,
@@ -674,9 +672,6 @@ class VaelithSoundscapeMixer(
             for (i in 0 until totalSamples) {
                 accum[i] += (scratch[i].toDouble() / Short.MAX_VALUE.toDouble()) * layerScale
             }
-        }
-        for (slot in effectiveLayers.size until MAX_LAYERS) {
-            activeKinds[slot] = AmbientSoundKind.OFF
         }
 
         for (i in 0 until totalSamples) {

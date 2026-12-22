@@ -291,6 +291,11 @@ fun InkNotebookEditorView(
     val pageData = currentNb.pages.firstOrNull { it.pageIndex == currentPageIndex } ?: InkPage(currentPageIndex)
     val isBookmarked = currentPageIndex in currentNb.bookmarkedPages
 
+    androidx.activity.compose.BackHandler {
+        onSave(currentNb.copy(lastPageIndex = currentPageIndex))
+        onBack()
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
         // Top Compact Studio Bar
         AtelierTopBar(

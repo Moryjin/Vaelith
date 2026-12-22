@@ -588,10 +588,12 @@ fun SettingsScreen(
                         expanded = isGroupExpanded(SettingsGroupId.WRITING_PDF, cats),
                         onToggle = { toggleGroup(SettingsGroupId.WRITING_PDF) },
                     ) {
-                        Text(trf("حجم خط المحرّر: %1\$s", settings.fontSizeSp.toInt()), style = MaterialTheme.typography.labelMedium, color = c.muted)
+                        var draftFontSizeSp by remember(settings.fontSizeSp) { mutableStateOf(settings.fontSizeSp) }
+                        Text(trf("حجم خط المحرّر: %1\$s", draftFontSizeSp.toInt()), style = MaterialTheme.typography.labelMedium, color = c.muted)
                         Slider(
-                            value = settings.fontSizeSp,
-                            onValueChange = { vm.setFontSize(it) },
+                            value = draftFontSizeSp,
+                            onValueChange = { draftFontSizeSp = it },
+                            onValueChangeFinished = { vm.setFontSize(draftFontSizeSp) },
                             valueRange = 13f..28f,
                             colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary),
                         )

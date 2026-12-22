@@ -674,9 +674,10 @@ class VaelithDesktopDatabaseTest {
 
         VaelithDesktopDatabase(dbPath, dbKeyHex).use { db ->
             DesktopVaultRepository(vaultDir, db, secretKey).use { repo ->
-                // 1. Attachment copy into <vaultDir>/attachments/<uuid>_<safeName>
+                // 1. Attachment copy into <vaultDir>/attachments/<uuid>_<safeName> stored as portable vault-relative path
                 val savedAtt = repo.saveAttachmentFromFile(sourceFile, AttachmentType.MARKDOWN, durationSec = 0)
-                val copiedPath = Path.of(URI.create(savedAtt.uri))
+                assertTrue("Attachment URI must be vault-relative for portable vaults", savedAtt.uri.startsWith("attachments/"))
+                val copiedPath = vaultDir.resolve(savedAtt.uri)
                 assertTrue("Attachment must exist in vault attachments dir", Files.exists(copiedPath))
                 assertEquals(vaultDir.resolve("attachments").normalize(), copiedPath.parent.normalize())
                 assertEquals("محتوى المرفق الاختباري", Files.readString(copiedPath, Charsets.UTF_8))

@@ -94,11 +94,13 @@ object PowerSearchQueryParser {
         rawQuery: String,
         folders: List<FolderItem> = emptyList(),
     ): List<NoteSummary> {
-        if (rawQuery.isBlank()) return summaries
+        if (rawQuery.isBlank()) return summaries.filterNot { it.isSecretLocked }
         val q = parse(rawQuery)
         val folderNameById = folders.associate { it.id to it.name.lowercase() }
 
         return summaries.filter { note ->
+            // SEC-03: Never leak secret-locked note metadata (checklists, links, tags, folders) via Power Search
+            if (note.isSecretLocked) return@filter false
             if (q.onlyPinned && !note.isPinned) return@filter false
             if (q.onlyFavorites && !note.isFavorite) return@filter false
             if (q.onlyChecklists && note.cachedChecklistTotal <= 0) return@filter false
@@ -132,6 +134,7 @@ object PowerSearchQueryParser {
         summaries: List<NoteSummary>,
     ): List<NoteSummary> {
         return summaries.filter { note ->
+            if (note.isSecretLocked) return@filter false
             if (rule.onlyPinned && !note.isPinned) return@filter false
             if (rule.onlyFavorites && !note.isFavorite) return@filter false
             if (rule.onlyWithChecklists && note.cachedChecklistTotal <= 0) return@filter false
@@ -328,8 +331,12 @@ object TrackersAndSparkEngine {
     /**
      * Picks a non-secret, non-empty random note for "Random Spark" serendipity recall.
      */
-    fun pickRandomSpark(summaries: List<NoteSummary>, seed: Long = System.currentTimeMillis()): NoteSummary? {
-        val eligible = summaries.filter { !it.isSecretLocked && (it.title.isNotBlank() || it.excerpt.isNotBlank()) }
+    fun pickRandomSpark(summaries: List<NoteSummary>, seed: Long = System.currentTimeMillis(), nowMs: Long = System.currentTimeMillis()): NoteSummary? {
+        val eligible = summaries.filter {
+            !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                (it.title.isNotBlank() || it.excerpt.isNotBlank())
+        }
         if (eligible.isEmpty()) return null
         return eligible[Random(seed).nextInt(eligible.size)]
     }

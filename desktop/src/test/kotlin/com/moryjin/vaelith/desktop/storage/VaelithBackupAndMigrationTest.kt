@@ -340,7 +340,13 @@ class VaelithBackupAndMigrationTest {
                 assertEquals(androidInternalPath, restoredNormal.treeNodeImageUri)
                 assertEquals(2, restoredNormal.attachments.size)
                 assertFalse(isLocalAttachmentAvailable(dstVaultDir, androidContentUri))
-                assertTrue(isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
+                assertFalse("Vault-relative attachment should not resolve in a different vault until copied", isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
+                // Copy attachments directory as portable bundle / drive move and verify vault-relative resolution
+                val srcAttFile = srcVaultDir.resolve(localAttachmentUri)
+                val dstAttFile = dstVaultDir.resolve(localAttachmentUri)
+                Files.createDirectories(dstAttFile.parent)
+                Files.copy(srcAttFile, dstAttFile)
+                assertTrue("Vault-relative attachment resolves after vault move", isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
 
                 // Verify secret-locked note flag & SEC-03 re-encryption in destination DB
                 val lockedView = dstRepo.getNoteById("note-secret", unlockSecret = false)

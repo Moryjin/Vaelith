@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -25,8 +26,6 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Checkbox
@@ -41,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +71,7 @@ import com.moryjin.vaelith.desktop.ui.theme.parseHexColor
 import com.moryjin.vaelith.desktop.win32.WindowsFileDialogs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -198,15 +199,15 @@ internal fun DesktopAuthorStudioSection(
                                 seriesName = newBookSeries.trim(),
                                 targetWordCount = (newBookTargetWords.toIntOrNull() ?: 50_000).coerceIn(500, 1_000_000),
                             )
-                            scope.launch {
+                            controller.scope.launch {
                                 controller.repo.updateAuthorStudio { ws -> ws.copy(books = ws.books + created) }
-                                selectedBookId = id
-                                newBookTitle = ""
-                                newBookAuthor = ""
-                                newBookSeries = ""
-                                showNewBookForm = false
-                                onFeedback("تم إنشاء مشروع الكتاب «$title» ✨")
                             }
+                            selectedBookId = id
+                            newBookTitle = ""
+                            newBookAuthor = ""
+                            newBookSeries = ""
+                            showNewBookForm = false
+                            onFeedback("تم إنشاء مشروع الكتاب «$title» ✨")
                         },
                     )
                 }
@@ -244,10 +245,11 @@ internal fun DesktopAuthorStudioSection(
                     }
                 }
 
+                val activeBookId = activeBook.id
                 fun updateActiveBook(transform: (BookProjectRecord) -> BookProjectRecord) {
-                    scope.launch {
+                    controller.scope.launch {
                         controller.repo.updateAuthorStudio { ws ->
-                            ws.copy(books = ws.books.map { if (it.id == activeBook.id) transform(it) else it })
+                            ws.copy(books = ws.books.map { if (it.id == activeBookId) transform(it) else it })
                         }
                     }
                 }
@@ -262,6 +264,8 @@ internal fun DesktopAuthorStudioSection(
                                 restWeekdays = activeBook.restWeekdays,
                             )
                         }
+                        var bookTitleInput by remember(activeBook.id, activeBook.title) { mutableStateOf(activeBook.title) }
+                        var bookAuthorInput by remember(activeBook.id, activeBook.author) { mutableStateOf(activeBook.author) }
                         var deadlineInput by remember(activeBook.id, activeBook.deadlineEpochDay) {
                             mutableStateOf(activeBook.deadlineEpochDay?.let { VaelithAuthorSuiteEngine.formatEpochDayIso(it) }.orEmpty())
                         }
@@ -271,6 +275,7 @@ internal fun DesktopAuthorStudioSection(
                         var seriesInput by remember(activeBook.id, activeBook.seriesName) {
                             mutableStateOf(activeBook.seriesName)
                         }
+                        var confirmDeleteBook by remember(activeBook.id) { mutableStateOf(false) }
 
                         LinearProgressIndicator(
                             progress = { pace.progressRatio },
@@ -291,6 +296,22 @@ internal fun DesktopAuthorStudioSection(
                         }
                         Text(paceText, style = MaterialTheme.typography.bodySmall, color = c.primary)
 
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = bookTitleInput,
+                                onValueChange = { bookTitleInput = it },
+                                label = { Text("عنوان الكتاب") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            OutlinedTextField(
+                                value = bookAuthorInput,
+                                onValueChange = { bookAuthorInput = it },
+                                label = { Text("اسم المؤلف") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = deadlineInput,
@@ -324,8 +345,15 @@ internal fun DesktopAuthorStudioSection(
                                     color = if (isRest) c.primary.copy(alpha = 0.2f) else c.surfaceElevated,
                                     border = BorderStroke(1.dp, if (isRest) c.primary else c.border),
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                        val nextRest = if (isRest) activeBook.restWeekdays - dow else activeBook.restWeekdays + dow
-                                        updateActiveBook { it.copy(restWeekdays = nextRest.distinct()) }
+                                        if (!isRest && activeBook.restWeekdays.distinct().size >= 6) {
+                                            onFeedback("يجب إبقاء يوم كتابة واحد على الأقل في الأسبوع.")
+                                            return@clickable
+                                        }
+                                        updateActiveBook { bk ->
+                                            val cur = bk.restWeekdays.distinct()
+                                            val nextRest = if (dow in cur) cur - dow else if (cur.size < 6) cur + dow else cur
+                                            bk.copy(restWeekdays = nextRest)
+                                        }
                                     },
                                 ) {
                                     Text(dayLabel, style = MaterialTheme.typography.labelSmall, color = if (isRest) c.primary else c.foreground, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -339,37 +367,82 @@ internal fun DesktopAuthorStudioSection(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        VaelithPrimaryButton(
-                            text = "حفظ الهدف والموعد",
-                            onClick = {
-                                val parsed = deadlineInput.trim().takeIf { it.isNotEmpty() }?.let {
-                                    VaelithAuthorSuiteEngine.parseIsoDateToEpochDay(it)
-                                }
-                                if (deadlineInput.isNotBlank() && parsed == null) {
-                                    onFeedback("صيغة التاريخ يجب أن تكون YYYY-MM-DD مثل 2026-12-30.")
-                                    return@VaelithPrimaryButton
-                                }
-                                updateActiveBook {
-                                    it.copy(
-                                        deadlineEpochDay = parsed,
-                                        targetWordCount = (targetInput.toIntOrNull() ?: it.targetWordCount).coerceIn(500, 1_000_000),
-                                        seriesName = seriesInput.trim(),
-                                    )
-                                }
-                                onFeedback("تم تحديث خطة الكتاب وموعد التسليم ✨")
-                            },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VaelithPrimaryButton(
+                                text = "حفظ الهدف والموعد",
+                                onClick = {
+                                    val parsed = deadlineInput.trim().takeIf { it.isNotEmpty() }?.let {
+                                        VaelithAuthorSuiteEngine.parseIsoDateToEpochDay(it)
+                                    }
+                                    if (deadlineInput.isNotBlank() && parsed == null) {
+                                        onFeedback("صيغة التاريخ يجب أن تكون YYYY-MM-DD مثل 2026-12-30.")
+                                        return@VaelithPrimaryButton
+                                    }
+                                    updateActiveBook {
+                                        it.copy(
+                                            title = bookTitleInput.trim().ifBlank { it.title },
+                                            author = bookAuthorInput.trim(),
+                                            deadlineEpochDay = parsed,
+                                            targetWordCount = (targetInput.toIntOrNull() ?: it.targetWordCount).coerceIn(500, 1_000_000),
+                                            seriesName = seriesInput.trim(),
+                                        )
+                                    }
+                                    onFeedback("تم تحديث خطة الكتاب وموعد التسليم ✨")
+                                },
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    if (!confirmDeleteBook) {
+                                        confirmDeleteBook = true
+                                    } else {
+                                        val deletingTitle = activeBook.title
+                                        controller.scope.launch {
+                                            controller.repo.updateAuthorStudio { ws ->
+                                                val removedEntityIds = ws.entities.filter { it.bookId == activeBookId }.map { it.id }.toSet()
+                                                ws.copy(
+                                                    books = ws.books.filterNot { it.id == activeBookId },
+                                                    entities = ws.entities.filterNot { it.bookId == activeBookId },
+                                                    relations = ws.relations.filterNot { it.bookId == activeBookId || it.fromEntityId in removedEntityIds || it.toEntityId in removedEntityIds },
+                                                    timelineEvents = ws.timelineEvents.filterNot { it.bookId == activeBookId }.map { ev ->
+                                                        if (removedEntityIds.isEmpty()) ev
+                                                        else ev.copy(linkedCharacterIds = ev.linkedCharacterIds.filterNot { it in removedEntityIds })
+                                                    },
+                                                    reviewCommentsByBookId = ws.reviewCommentsByBookId - activeBookId,
+                                                )
+                                            }
+                                        }
+                                        selectedBookId = null
+                                        confirmDeleteBook = false
+                                        onFeedback("تم حذف مشروع الكتاب «$deletingTitle» (تبقى الملاحظات الأصلية محفوظة).")
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.error, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (confirmDeleteBook) "تأكيد حذف الكتاب" else "حذف الكتاب", style = MaterialTheme.typography.labelSmall, color = c.error)
+                            }
+                        }
                     }
 
                     1 -> {
-                        var showPicker by remember { mutableStateOf(false) }
-                        var editingId by remember { mutableStateOf<String?>(null) }
-                        var editPov by remember { mutableStateOf("") }
-                        var editSynopsis by remember { mutableStateOf("") }
+                        var showPicker by remember(activeBook.id) { mutableStateOf(false) }
+                        var chapterQuery by remember(activeBook.id) { mutableStateOf("") }
+                        var editingId by remember(activeBook.id) { mutableStateOf<String?>(null) }
+                        var editPov by remember(activeBook.id) { mutableStateOf("") }
+                        var editSynopsis by remember(activeBook.id) { mutableStateOf("") }
 
                         val existingIds = remember(activeBook.chapters) { activeBook.chapters.map { it.noteId }.toSet() }
-                        val availableNotes = remember(summaries, existingIds) {
-                            summaries.filter { !it.isSecretLocked && it.id !in existingIds }.take(25)
+                        val availableNotes = remember(summaries, existingIds, chapterQuery) {
+                            val q = chapterQuery.trim()
+                            summaries.asSequence()
+                                .filter { !it.isSecretLocked && it.id !in existingIds }
+                                .filter { q.isEmpty() || it.displayTitle.contains(q, ignoreCase = true) || it.excerpt.contains(q, ignoreCase = true) }
+                                .take(30)
+                                .toList()
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -384,6 +457,13 @@ internal fun DesktopAuthorStudioSection(
                             }
                         }
                         if (showPicker) {
+                            OutlinedTextField(
+                                value = chapterQuery,
+                                onValueChange = { chapterQuery = it },
+                                label = { Text("ابحث في ملاحظاتك لإضافتها كفصل...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 availableNotes.forEach { ns ->
                                     Surface(
@@ -391,14 +471,19 @@ internal fun DesktopAuthorStudioSection(
                                         color = c.surfaceElevated,
                                         border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
                                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                            val ref = BookChapterRef(
-                                                noteId = ns.id,
-                                                title = ns.displayTitle,
-                                                orderIndex = activeBook.chapters.size,
-                                                wordCount = ns.cachedWordCount,
-                                                synopsis = ns.excerpt.take(120),
-                                            )
-                                            updateActiveBook { it.copy(chapters = it.chapters + ref) }
+                                            updateActiveBook { bk ->
+                                                if (bk.chapters.any { it.noteId == ns.id }) bk
+                                                else {
+                                                    val ref = BookChapterRef(
+                                                        noteId = ns.id,
+                                                        title = ns.displayTitle,
+                                                        orderIndex = bk.chapters.size,
+                                                        wordCount = ns.cachedWordCount,
+                                                        synopsis = ns.excerpt.take(120),
+                                                    )
+                                                    bk.copy(chapters = bk.chapters + ref)
+                                                }
+                                            }
                                         },
                                     ) {
                                         Text("+ ${ns.displayTitle}", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
@@ -431,8 +516,7 @@ internal fun DesktopAuthorStudioSection(
                                             shape = RoundedCornerShape(6.dp),
                                             color = stColor.copy(alpha = 0.16f),
                                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
-                                                val nextSt = ch.status.next()
-                                                updateActiveBook { bk -> bk.copy(chapters = bk.chapters.map { if (it.noteId == ch.noteId) it.copy(status = nextSt) else it }) }
+                                                updateActiveBook { bk -> bk.copy(chapters = bk.chapters.map { if (it.noteId == ch.noteId) it.copy(status = it.status.next()) else it }) }
                                             },
                                         ) {
                                             Text(ch.status.labelAr, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = stColor, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
@@ -458,8 +542,10 @@ internal fun DesktopAuthorStudioSection(
                                         VaelithPrimaryButton(
                                             text = "حفظ البطاقة",
                                             onClick = {
+                                                val povToSave = editPov.trim()
+                                                val synToSave = editSynopsis.trim()
                                                 updateActiveBook { bk ->
-                                                    bk.copy(chapters = bk.chapters.map { if (it.noteId == ch.noteId) it.copy(povCharacter = editPov.trim(), synopsis = editSynopsis.trim()) else it })
+                                                    bk.copy(chapters = bk.chapters.map { if (it.noteId == ch.noteId) it.copy(povCharacter = povToSave, synopsis = synToSave) else it })
                                                 }
                                                 editingId = null
                                             },
@@ -477,16 +563,28 @@ internal fun DesktopAuthorStudioSection(
                                                     editingId = ch.noteId; editPov = ch.povCharacter; editSynopsis = ch.synopsis
                                                 }
                                             }) { Text("ملخص", style = MaterialTheme.typography.labelSmall) }
-                                            IconButton(enabled = idx > 0, onClick = { updateActiveBook { bk -> bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(sortedChapters, idx, idx - 1)) } }, modifier = Modifier.size(28.dp)) {
+                                            IconButton(enabled = idx > 0, onClick = {
+                                                updateActiveBook { bk ->
+                                                    val curSorted = bk.chapters.sortedBy { it.orderIndex }
+                                                    val pos = curSorted.indexOfFirst { it.noteId == ch.noteId }
+                                                    if (pos > 0) bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(curSorted, pos, pos - 1)) else bk
+                                                }
+                                            }, modifier = Modifier.size(28.dp)) {
                                                 Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(15.dp))
                                             }
-                                            IconButton(enabled = idx < sortedChapters.lastIndex, onClick = { updateActiveBook { bk -> bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(sortedChapters, idx, idx + 1)) } }, modifier = Modifier.size(28.dp)) {
+                                            IconButton(enabled = idx < sortedChapters.lastIndex, onClick = {
+                                                updateActiveBook { bk ->
+                                                    val curSorted = bk.chapters.sortedBy { it.orderIndex }
+                                                    val pos = curSorted.indexOfFirst { it.noteId == ch.noteId }
+                                                    if (pos in 0 until curSorted.lastIndex) bk.copy(chapters = VaelithAuthorSuiteEngine.moveChapter(curSorted, pos, pos + 1)) else bk
+                                                }
+                                            }, modifier = Modifier.size(28.dp)) {
                                                 Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(15.dp))
                                             }
-                                            IconButton(onClick = { scope.launch { controller.openNote(ch.noteId) }; onDismissDialog() }, modifier = Modifier.size(28.dp)) {
-                                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = c.primary, modifier = Modifier.size(15.dp))
+                                            IconButton(onClick = { controller.scope.launch { controller.openNote(ch.noteId) }; onDismissDialog() }, modifier = Modifier.size(28.dp)) {
+                                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = c.primary, modifier = Modifier.size(15.dp))
                                             }
-                                            IconButton(onClick = { updateActiveBook { bk -> bk.copy(chapters = bk.chapters.filterNot { it.noteId == ch.noteId }.mapIndexed { i, it2 -> it2.copy(orderIndex = i) }) } }, modifier = Modifier.size(28.dp)) {
+                                            IconButton(onClick = { updateActiveBook { bk -> bk.copy(chapters = bk.chapters.filterNot { it.noteId == ch.noteId }.sortedBy { it.orderIndex }.mapIndexed { i, it2 -> it2.copy(orderIndex = i) }) } }, modifier = Modifier.size(28.dp)) {
                                                 Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.error, modifier = Modifier.size(15.dp))
                                             }
                                         }
@@ -497,13 +595,13 @@ internal fun DesktopAuthorStudioSection(
                     }
 
                     2 -> {
-                        var sortMode by remember { mutableStateOf(VaelithAuthorSuiteEngine.TimelineSortMode.CHRONOLOGICAL) }
-                        var evTitle by remember { mutableStateOf("") }
-                        var evYear by remember { mutableStateOf("") }
-                        var evChapter by remember { mutableStateOf("") }
-                        var evDesc by remember { mutableStateOf("") }
-                        var evSeries by remember { mutableStateOf(activeBook.seriesName.isNotBlank()) }
-                        var selectedCharIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+                        var sortMode by remember(activeBook.id) { mutableStateOf(VaelithAuthorSuiteEngine.TimelineSortMode.CHRONOLOGICAL) }
+                        var evTitle by remember(activeBook.id) { mutableStateOf("") }
+                        var evYear by remember(activeBook.id) { mutableStateOf("") }
+                        var evChapter by remember(activeBook.id) { mutableStateOf("") }
+                        var evDesc by remember(activeBook.id) { mutableStateOf("") }
+                        var evSeries by remember(activeBook.id, activeBook.seriesName) { mutableStateOf(activeBook.seriesName.isNotBlank()) }
+                        var selectedCharIds by remember(activeBook.id) { mutableStateOf<Set<String>>(emptySet()) }
 
                         val characters = remember(resolvedEntities) { resolvedEntities.filter { it.kind == StoryEntityKind.CHARACTER } }
                         val views = remember(resolvedTimeline, resolvedEntities, sortMode) {
@@ -588,22 +686,28 @@ internal fun DesktopAuthorStudioSection(
                                 val t = evTitle.trim()
                                 if (t.isEmpty()) return@VaelithPrimaryButton
                                 val yr = evYear.trim().toIntOrNull()
-                                val event = StoryTimelineEvent(
-                                    id = "ev_${UUID.randomUUID()}",
-                                    bookId = activeBook.id,
-                                    eraLabel = yr?.toString() ?: "بلا تاريخ",
-                                    title = t,
-                                    description = evDesc.trim(),
-                                    orderIndex = workspace.timelineEvents.size,
-                                    chronologicalYear = yr,
-                                    narrativeChapterIndex = evChapter.trim().toIntOrNull(),
-                                    linkedCharacterIds = selectedCharIds.toList(),
-                                    seriesScope = evSeries && activeBook.seriesName.isNotBlank(),
-                                )
-                                scope.launch {
-                                    controller.repo.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents + event) }
-                                    evTitle = ""; evYear = ""; evChapter = ""; evDesc = ""; selectedCharIds = emptySet()
+                                val descTrim = evDesc.trim()
+                                val chIdx = evChapter.trim().toIntOrNull()
+                                val linkedChars = selectedCharIds.toList()
+                                val isSeries = evSeries && activeBook.seriesName.isNotBlank()
+                                controller.scope.launch {
+                                    controller.repo.updateAuthorStudio { ws ->
+                                        val event = StoryTimelineEvent(
+                                            id = "ev_${UUID.randomUUID()}",
+                                            bookId = activeBookId,
+                                            eraLabel = yr?.toString() ?: "بلا تاريخ",
+                                            title = t,
+                                            description = descTrim,
+                                            orderIndex = ws.timelineEvents.size,
+                                            chronologicalYear = yr,
+                                            narrativeChapterIndex = chIdx,
+                                            linkedCharacterIds = linkedChars,
+                                            seriesScope = isSeries,
+                                        )
+                                        ws.copy(timelineEvents = ws.timelineEvents + event)
+                                    }
                                 }
+                                evTitle = ""; evYear = ""; evChapter = ""; evDesc = ""; selectedCharIds = emptySet()
                             },
                         )
 
@@ -621,8 +725,10 @@ internal fun DesktopAuthorStudioSection(
                                             tv.event.narrativeChapterIndex?.let { Text("· الفصل $it", style = MaterialTheme.typography.labelSmall, color = c.muted) }
                                             if (tv.isFlashbackJump) Text("↺ فلاشباك", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
                                         }
-                                        IconButton(onClick = { scope.launch { controller.repo.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents.filterNot { it.id == tv.event.id }) } } }, modifier = Modifier.size(24.dp)) {
-                                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+                                        if (tv.event.bookId == activeBook.id) {
+                                            IconButton(onClick = { controller.scope.launch { controller.repo.updateAuthorStudio { ws -> ws.copy(timelineEvents = ws.timelineEvents.filterNot { it.id == tv.event.id }) } } }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+                                            }
                                         }
                                     }
                                     Text(tv.event.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = c.foreground)
@@ -652,12 +758,12 @@ internal fun DesktopAuthorStudioSection(
                     }
 
                     3 -> {
-                        var entName by remember { mutableStateOf("") }
-                        var entKind by remember { mutableStateOf(StoryEntityKind.CHARACTER) }
-                        var entSummary by remember { mutableStateOf("") }
-                        var entBirth by remember { mutableStateOf("") }
-                        var entDeath by remember { mutableStateOf("") }
-                        var entSeries by remember { mutableStateOf(activeBook.seriesName.isNotBlank()) }
+                        var entName by remember(activeBook.id) { mutableStateOf("") }
+                        var entKind by remember(activeBook.id) { mutableStateOf(StoryEntityKind.CHARACTER) }
+                        var entSummary by remember(activeBook.id) { mutableStateOf("") }
+                        var entBirth by remember(activeBook.id) { mutableStateOf("") }
+                        var entDeath by remember(activeBook.id) { mutableStateOf("") }
+                        var entSeries by remember(activeBook.id, activeBook.seriesName) { mutableStateOf(activeBook.seriesName.isNotBlank()) }
 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             StoryEntityKind.entries.forEach { k ->
@@ -701,10 +807,10 @@ internal fun DesktopAuthorStudioSection(
                                     deathYear = if (entKind == StoryEntityKind.CHARACTER) entDeath.trim().toIntOrNull() else null,
                                     seriesScope = entSeries && activeBook.seriesName.isNotBlank(),
                                 )
-                                scope.launch {
+                                controller.scope.launch {
                                     controller.repo.updateAuthorStudio { ws -> ws.copy(entities = ws.entities + ent) }
-                                    entName = ""; entSummary = ""; entBirth = ""; entDeath = ""
                                 }
+                                entName = ""; entSummary = ""; entBirth = ""; entDeath = ""
                             },
                         )
                         resolvedEntities.forEach { ent ->
@@ -722,7 +828,19 @@ internal fun DesktopAuthorStudioSection(
                                         if (ent.summary.isNotBlank()) Text(ent.summary, style = MaterialTheme.typography.bodySmall, color = c.muted)
                                     }
                                     if (ent.bookId == activeBook.id) {
-                                        IconButton(onClick = { scope.launch { controller.repo.updateAuthorStudio { ws -> ws.copy(entities = ws.entities.filterNot { it.id == ent.id }) } } }, modifier = Modifier.size(26.dp)) {
+                                        IconButton(onClick = {
+                                            controller.scope.launch {
+                                                controller.repo.updateAuthorStudio { ws ->
+                                                    ws.copy(
+                                                        entities = ws.entities.filterNot { it.id == ent.id },
+                                                        relations = ws.relations.filterNot { it.fromEntityId == ent.id || it.toEntityId == ent.id },
+                                                        timelineEvents = ws.timelineEvents.map { ev ->
+                                                            if (ent.id in ev.linkedCharacterIds) ev.copy(linkedCharacterIds = ev.linkedCharacterIds - ent.id) else ev
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }, modifier = Modifier.size(26.dp)) {
                                             Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
                                         }
                                     }
@@ -733,8 +851,16 @@ internal fun DesktopAuthorStudioSection(
 
                     else -> {
                         val cfg = activeBook.typesetting
-                        var dedicationDraft by remember(activeBook.id, cfg.dedicationText) { mutableStateOf(cfg.dedicationText) }
-                        var aboutDraft by remember(activeBook.id, cfg.aboutAuthorText) { mutableStateOf(cfg.aboutAuthorText) }
+                        var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
+                        var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
+
+                        LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
+                            if (dedicationDraft == activeBook.typesetting.dedicationText && aboutDraft == activeBook.typesetting.aboutAuthorText) return@LaunchedEffect
+                            delay(400L)
+                            updateActiveBook { bk ->
+                                bk.copy(typesetting = bk.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
+                            }
+                        }
 
                         Text("مقاس الطباعة:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -763,17 +889,38 @@ internal fun DesktopAuthorStudioSection(
                                 ) { Text(st.glyph, style = MaterialTheme.typography.labelSmall, color = if (sel) c.primary else c.foreground, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                             }
                         }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("هوامش تجليد متقابلة", style = MaterialTheme.typography.labelSmall, color = c.foreground)
+                                Switch(checked = cfg.mirroredGutterMargins, onCheckedChange = { v -> updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(mirroredGutterMargins = v)) } })
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("رأس صفحة متكرر", style = MaterialTheme.typography.labelSmall, color = c.foreground)
+                                Switch(checked = cfg.runningHeaderEnabled, onCheckedChange = { v -> updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(runningHeaderEnabled = v)) } })
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("صفحة الغلاف والفهرس والحقوق", style = MaterialTheme.typography.labelSmall, color = c.foreground)
+                                Switch(
+                                    checked = cfg.includeTitlePage && cfg.includeTableOfContents,
+                                    onCheckedChange = { v ->
+                                        updateActiveBook { bk ->
+                                            bk.copy(typesetting = bk.typesetting.copy(includeTitlePage = v, includeCopyrightPage = v, includeTableOfContents = v))
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = dedicationDraft,
-                                onValueChange = { dedicationDraft = it; updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(dedicationText = it)) } },
+                                onValueChange = { dedicationDraft = it },
                                 label = { Text("نص الإهداء") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             OutlinedTextField(
                                 value = aboutDraft,
-                                onValueChange = { aboutDraft = it; updateActiveBook { bk -> bk.copy(typesetting = bk.typesetting.copy(aboutAuthorText = it)) } },
+                                onValueChange = { aboutDraft = it },
                                 label = { Text("عن المؤلف") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
@@ -783,11 +930,12 @@ internal fun DesktopAuthorStudioSection(
                             VaelithPrimaryButton(
                                 text = "تصدير PDF للطباعة",
                                 onClick = {
+                                    val liveBook = activeBook.copy(typesetting = activeBook.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
                                     scope.launch {
                                         val out = withContext(Dispatchers.IO) {
                                             WindowsFileDialogs.pickSaveFile(title = "حفظ كتاب PDF للطباعة", defaultFileName = "Vaelith_Print_Book.pdf", allowedExtensions = listOf("pdf"))
                                         } ?: return@launch
-                                        controller.exportAuthorBookTypesetPdf(activeBook, out).fold(
+                                        controller.exportAuthorBookTypesetPdf(liveBook, out).fold(
                                             onSuccess = { onFeedback("تم إخراج كتاب PDF للطباعة ($it فصول · ${cfg.trimSize.labelAr}) ✨") },
                                             onFailure = { onFeedback(it.message ?: "فشل إخراج PDF.") },
                                         )
@@ -795,11 +943,12 @@ internal fun DesktopAuthorStudioSection(
                                 },
                             )
                             OutlinedButton(onClick = {
+                                val liveBook = activeBook.copy(typesetting = activeBook.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
                                 scope.launch {
                                     val out = withContext(Dispatchers.IO) {
                                         WindowsFileDialogs.pickSaveFile(title = "حفظ كتاب EPUB 3 المنسّق", defaultFileName = "Vaelith_Book.epub", allowedExtensions = listOf("epub"))
                                     } ?: return@launch
-                                    controller.exportAuthorBookEpub3(activeBook, out).fold(
+                                    controller.exportAuthorBookEpub3(liveBook, out).fold(
                                         onSuccess = { onFeedback("تم تصدير EPUB 3 المنسّق ($it فصول) ✨") },
                                         onFailure = { onFeedback(it.message ?: "فشل تصدير EPUB 3.") },
                                     )
@@ -830,7 +979,10 @@ internal fun DesktopAuthorStudioSection(
                                         WindowsFileDialogs.pickOpenFile(title = "استيراد تعليقات المحرّر من Word", allowedExtensions = listOf("docx"))
                                     } ?: return@launch
                                     controller.importAuthorEditorialDocxComments(activeBook.id, picked).fold(
-                                        onSuccess = { onFeedback("تم استيراد $it تعليق مراجعة من Word ✨") },
+                                        onSuccess = { added ->
+                                            if (added > 0) onFeedback("تم استيراد $added تعليق مراجعة جديد من Word ✨")
+                                            else onFeedback("لا توجد تعليقات جديدة في ملف Word (قد تكون مستوردة مسبقاً).")
+                                        },
                                         onFailure = { onFeedback(it.message ?: "فشل استيراد التعليقات.") },
                                     )
                                 }
@@ -851,12 +1003,12 @@ internal fun DesktopAuthorStudioSection(
                                         Checkbox(
                                             checked = cm.resolved,
                                             onCheckedChange = { done ->
-                                                scope.launch {
+                                                controller.scope.launch {
                                                     controller.repo.updateAuthorStudio { ws ->
-                                                        val next = ws.reviewCommentsByBookId[activeBook.id].orEmpty().map {
+                                                        val next = ws.reviewCommentsByBookId[activeBookId].orEmpty().map {
                                                             if (it.id == cm.id && it.commentText == cm.commentText) it.copy(resolved = done) else it
                                                         }
-                                                        ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBook.id to next))
+                                                        ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBookId to next))
                                                     }
                                                 }
                                             },
@@ -867,6 +1019,21 @@ internal fun DesktopAuthorStudioSection(
                                                 Text("«${cm.quotedSnippet}»", style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                             Text(cm.commentText, style = MaterialTheme.typography.bodySmall, color = if (cm.resolved) c.muted else c.foreground, textDecoration = if (cm.resolved) TextDecoration.LineThrough else TextDecoration.None)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                controller.scope.launch {
+                                                    controller.repo.updateAuthorStudio { ws ->
+                                                        val next = ws.reviewCommentsByBookId[activeBookId].orEmpty().filterNot {
+                                                            it.id == cm.id && it.commentText == cm.commentText
+                                                        }
+                                                        ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBookId to next))
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.size(26.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
                                         }
                                     }
                                 }

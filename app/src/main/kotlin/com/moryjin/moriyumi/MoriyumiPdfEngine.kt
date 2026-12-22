@@ -286,19 +286,27 @@ object MoriyumiPdfEngine {
                     .setLineSpacing(3f, 1.25f)
                     .build()
 
-                if (cursorY + extraTop + layout.height > pageHeight - 60) {
+                if (cursorY + extraTop + layout.height > pageHeight - 60 && cursorY > 48f && layout.height <= pageHeight - 106) {
                     cursorY = nextPage()
                 }
                 cursorY += extraTop
-                if (trimmed.startsWith("> ")) {
-                    val barX = if (isRtl) (pageWidth - margin + 4).toFloat() else (margin - 7).toFloat()
-                    canvas.drawRect(barX, cursorY, barX + 3f, cursorY + layout.height, accentPaint)
-                }
-                canvas.save()
-                canvas.translate(margin.toFloat(), cursorY)
-                layout.draw(canvas)
-                canvas.restore()
-                cursorY += layout.height + 5f
+                cursorY = drawStaticLayoutPaginated(
+                    layout = layout,
+                    startY = cursorY,
+                    topResetY = 46f,
+                    maxBottomY = (pageHeight - 60).toFloat(),
+                    leftXProvider = { margin.toFloat() },
+                    canvasProvider = { canvas },
+                    onNextPage = { nextPage() },
+                    onChunkDecor = if (trimmed.startsWith("> ")) {
+                        { cv, chunkY, chunkH ->
+                            val barX = if (isRtl) (pageWidth - margin + 4).toFloat() else (margin - 7).toFloat()
+                            cv.drawRect(barX, chunkY, barX + 3f, chunkY + chunkH, accentPaint)
+                        }
+                    } else {
+                        null
+                    },
+                ) + 5f
             }
 
             drawFooter()
@@ -307,6 +315,54 @@ object MoriyumiPdfEngine {
         } finally {
             doc.close()
         }
+    }
+
+    private fun drawStaticLayoutPaginated(
+        layout: StaticLayout,
+        startY: Float,
+        topResetY: Float,
+        maxBottomY: Float,
+        leftXProvider: () -> Float,
+        canvasProvider: () -> android.graphics.Canvas?,
+        onNextPage: () -> Float,
+        onChunkDecor: ((android.graphics.Canvas, Float, Float) -> Unit)? = null,
+    ): Float {
+        if (layout.lineCount <= 0) return startY
+        var y = startY
+        var chunkStartLine = 0
+        var chunkStartTop = layout.getLineTop(0)
+
+        fun flushChunk(endLineExclusive: Int) {
+            if (endLineExclusive <= chunkStartLine) return
+            val cv = canvasProvider() ?: return
+            val chunkBottom = layout.getLineBottom(endLineExclusive - 1)
+            val chunkH = (chunkBottom - chunkStartTop).toFloat().coerceAtLeast(1f)
+            onChunkDecor?.invoke(cv, y, chunkH)
+            val left = leftXProvider()
+            cv.save()
+            cv.translate(left, y - chunkStartTop.toFloat())
+            cv.clipRect(0f, chunkStartTop.toFloat(), layout.width.toFloat() + 4f, chunkBottom.toFloat())
+            layout.draw(cv)
+            cv.restore()
+            y += chunkH
+        }
+
+        for (lineIdx in 0 until layout.lineCount) {
+            val lineBottom = layout.getLineBottom(lineIdx)
+            val neededH = (lineBottom - chunkStartTop).toFloat()
+            if (y + neededH > maxBottomY) {
+                if (lineIdx > chunkStartLine) {
+                    flushChunk(lineIdx)
+                    y = onNextPage()
+                    chunkStartLine = lineIdx
+                    chunkStartTop = layout.getLineTop(lineIdx)
+                } else if (y > topResetY + 1f) {
+                    y = onNextPage()
+                }
+            }
+        }
+        flushChunk(layout.lineCount)
+        return y
     }
 
     /**
@@ -426,7 +482,15 @@ object MoriyumiPdfEngine {
                 canvas = cv
                 val left = leftMarginFor(pageNum)
                 if (cfg.runningHeaderEnabled && !runningHeader.isNullOrBlank()) {
-                    val hdrLayout = makeLayout(runningHeader.take(56), headerPaint, textWidth, Layout.Alignment.ALIGN_CENTER)
+                    val hdrLayout = StaticLayout.Builder.obtain(runningHeader.take(56), 0, runningHeader.take(56).length, headerPaint, textWidth)
+                        .setTextDirection(
+                            if (isRtl || hasArabic(runningHeader)) android.text.TextDirectionHeuristics.RTL
+                            else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
+                        )
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setMaxLines(1)
+                        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                        .build()
                     cv.save()
                     cv.translate(left, 22f)
                     hdrLayout.draw(cv)
@@ -485,13 +549,16 @@ object MoriyumiPdfEngine {
                     )
                 }
                 for (ln in lines) {
-                    val left = leftMarginFor(pageNum)
                     val layout = makeLayout(ln, subtitlePaint, textWidth)
-                    canvas?.save()
-                    canvas?.translate(left, y)
-                    layout.draw(canvas!!)
-                    canvas?.restore()
-                    y += layout.height + 6f
+                    y = drawStaticLayoutPaginated(
+                        layout = layout,
+                        startY = y,
+                        topResetY = topMargin,
+                        maxBottomY = pageHeight - bottomMargin,
+                        leftXProvider = { leftMarginFor(pageNum) },
+                        canvasProvider = { canvas },
+                        onNextPage = { startNewPage(runningHeader = null, drawFolio = false) },
+                    ) + 6f
                 }
                 finishCurrentPage(drawFolio = false)
             }
@@ -499,7 +566,17 @@ object MoriyumiPdfEngine {
             // 3. Dedication Page
             if (cfg.dedicationText.isNotBlank()) {
                 startNewPage(runningHeader = null, drawFolio = false)
-                drawCenteredBlock(cfg.dedicationText.trim(), subtitlePaint, pageHeight * 0.36f)
+                val dedLayout = makeLayout(cfg.dedicationText.trim(), subtitlePaint, textWidth, Layout.Alignment.ALIGN_CENTER)
+                val dedStartY = if (dedLayout.height > pageHeight * 0.45f) topMargin + 20f else pageHeight * 0.36f
+                drawStaticLayoutPaginated(
+                    layout = dedLayout,
+                    startY = dedStartY,
+                    topResetY = topMargin,
+                    maxBottomY = pageHeight - bottomMargin,
+                    leftXProvider = { leftMarginFor(pageNum) },
+                    canvasProvider = { canvas },
+                    onNextPage = { startNewPage(runningHeader = null, drawFolio = false) },
+                )
                 finishCurrentPage(drawFolio = false)
             }
 
@@ -514,15 +591,15 @@ object MoriyumiPdfEngine {
                 chapters.forEachIndexed { idx, ch ->
                     val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
                     val layout = makeLayout(label, bodyPaint, textWidth)
-                    if (y + layout.height > pageHeight - bottomMargin) {
-                        y = startNewPage(runningHeader = null, drawFolio = false)
-                    }
-                    val left = leftMarginFor(pageNum)
-                    canvas?.save()
-                    canvas?.translate(left, y)
-                    layout.draw(canvas!!)
-                    canvas?.restore()
-                    y += layout.height + 7f
+                    y = drawStaticLayoutPaginated(
+                        layout = layout,
+                        startY = y,
+                        topResetY = topMargin,
+                        maxBottomY = pageHeight - bottomMargin,
+                        leftXProvider = { leftMarginFor(pageNum) },
+                        canvasProvider = { canvas },
+                        onNextPage = { startNewPage(runningHeader = null, drawFolio = false) },
+                    ) + 7f
                 }
                 finishCurrentPage(drawFolio = false)
             }
@@ -543,7 +620,7 @@ object MoriyumiPdfEngine {
                     }
                     val isSceneBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
                     if (isSceneBreak) {
-                        if (y + 24f > pageHeight - bottomMargin) {
+                        if (y + 24f > pageHeight - bottomMargin && y > topMargin + 1f) {
                             val hdr = if ((pageNum + 1) % 2 == 0) bookTitle else chTitle
                             y = startNewPage(runningHeader = hdr, drawFolio = true)
                         }
@@ -552,16 +629,18 @@ object MoriyumiPdfEngine {
                     }
                     val display = trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
                     val layout = makeLayout(display, bodyPaint, textWidth)
-                    if (y + layout.height > pageHeight - bottomMargin) {
-                        val hdr = if ((pageNum + 1) % 2 == 0) bookTitle else chTitle
-                        y = startNewPage(runningHeader = hdr, drawFolio = true)
-                    }
-                    val left = leftMarginFor(pageNum)
-                    canvas?.save()
-                    canvas?.translate(left, y)
-                    layout.draw(canvas!!)
-                    canvas?.restore()
-                    y += layout.height + 5f
+                    y = drawStaticLayoutPaginated(
+                        layout = layout,
+                        startY = y,
+                        topResetY = topMargin,
+                        maxBottomY = pageHeight - bottomMargin,
+                        leftXProvider = { leftMarginFor(pageNum) },
+                        canvasProvider = { canvas },
+                        onNextPage = {
+                            val hdr = if ((pageNum + 1) % 2 == 0) bookTitle else chTitle
+                            startNewPage(runningHeader = hdr, drawFolio = true)
+                        },
+                    ) + 5f
                 }
                 finishCurrentPage(drawFolio = true)
             }
@@ -572,11 +651,15 @@ object MoriyumiPdfEngine {
                 y = drawCenteredBlock(if (isRtl) "عن المؤلف" else "About the Author", chapterPaint, y + 16f) + 8f
                 y = drawCenteredBlock(divider, ornamentPaint, y) + 18f
                 val layout = makeLayout(cfg.aboutAuthorText.trim(), bodyPaint, textWidth)
-                val left = leftMarginFor(pageNum)
-                canvas?.save()
-                canvas?.translate(left, y)
-                layout.draw(canvas!!)
-                canvas?.restore()
+                drawStaticLayoutPaginated(
+                    layout = layout,
+                    startY = y,
+                    topResetY = topMargin,
+                    maxBottomY = pageHeight - bottomMargin,
+                    leftXProvider = { leftMarginFor(pageNum) },
+                    canvasProvider = { canvas },
+                    onNextPage = { startNewPage(runningHeader = null, drawFolio = true) },
+                )
                 finishCurrentPage(drawFolio = true)
             }
 

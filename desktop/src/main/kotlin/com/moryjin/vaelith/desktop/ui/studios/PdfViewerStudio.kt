@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -141,8 +142,11 @@ fun PdfViewerStudio(
                             onClick = {
                                 val src = currentPdfPath ?: return@VaelithIconPill
                                 uiScope.launch {
-                                    val note = controller.createNewNote(templateContent = "# ملاحظة حول ${src.fileName} — صفحة ${pageIndex + 1}\n\n")
-                                    controller.repo.upsertNote(note.copy(sourcePdfUri = src.toAbsolutePath().toString(), sourcePdfPage = pageIndex))
+                                    controller.createNewNote(templateContent = "# ملاحظة حول ${src.fileName} — صفحة ${pageIndex + 1}\n\n")
+                                    controller.updateActiveNote {
+                                        it.copy(sourcePdfUri = src.toAbsolutePath().toString(), sourcePdfPage = pageIndex)
+                                    }
+                                    controller.saveActiveNoteNow()
                                     controller.postStatusMessage("تم إنشاء ملاحظة مرتبطة بالصفحة ${pageIndex + 1}")
                                 }
                             },
@@ -188,51 +192,58 @@ fun PdfViewerStudio(
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = "صفحة PDF",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Canvas(
+                    val pageAspect = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()).coerceIn(0.25f, 4f)
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (annotateMode) {
-                                    Modifier.pointerInput(pageIndex, overlayNotebook) {
-                                        detectDragGestures(
-                                            onDragStart = { start ->
-                                                livePoints = listOf(InkPoint((start.x / size.width).coerceIn(0f, 1f), (start.y / size.height).coerceIn(0f, 1f)))
-                                            },
-                                            onDrag = { change, _ ->
-                                                change.consume()
-                                                livePoints = livePoints + InkPoint((change.position.x / size.width).coerceIn(0f, 1f), (change.position.y / size.height).coerceIn(0f, 1f))
-                                            },
-                                            onDragEnd = {
-                                                if (livePoints.isNotEmpty()) {
-                                                    val stroke = InkStroke(
-                                                        id = UUID.randomUUID().toString(),
-                                                        tool = InkToolType.HIGHLIGHTER,
-                                                        colorHex = "#FACC15",
-                                                        widthNorm = 0.018f,
-                                                        alpha = 0.36f,
-                                                        points = livePoints,
-                                                    )
-                                                    overlayNotebook = InkNotebookEngine.appendStroke(overlayNotebook, pageIndex, stroke)
-                                                    livePoints = emptyList()
-                                                }
-                                            },
-                                        )
-                                    }
-                                } else Modifier,
-                            ),
+                            .aspectRatio(pageAspect)
+                            .fillMaxSize(),
                     ) {
-                        val pageStrokes = overlayNotebook.pages.firstOrNull { it.pageIndex == pageIndex }?.strokes.orEmpty()
-                        pageStrokes.forEach { st ->
-                            drawPdfOverlayStroke(st.points, Color(0xFFFACC15).copy(alpha = st.alpha), st.widthNorm * size.width)
-                        }
-                        if (livePoints.isNotEmpty()) {
-                            drawPdfOverlayStroke(livePoints, Color(0xFFFACC15).copy(alpha = 0.42f), 0.018f * size.width)
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "صفحة PDF",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (annotateMode) {
+                                        Modifier.pointerInput(pageIndex, overlayNotebook) {
+                                            detectDragGestures(
+                                                onDragStart = { start ->
+                                                    livePoints = listOf(InkPoint((start.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (start.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)))
+                                                },
+                                                onDrag = { change, _ ->
+                                                    change.consume()
+                                                    livePoints = livePoints + InkPoint((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                                },
+                                                onDragEnd = {
+                                                    if (livePoints.isNotEmpty()) {
+                                                        val stroke = InkStroke(
+                                                            id = UUID.randomUUID().toString(),
+                                                            tool = InkToolType.HIGHLIGHTER,
+                                                            colorHex = "#FACC15",
+                                                            widthNorm = 0.018f,
+                                                            alpha = 0.36f,
+                                                            points = livePoints,
+                                                        )
+                                                        overlayNotebook = InkNotebookEngine.appendStroke(overlayNotebook, pageIndex, stroke)
+                                                        livePoints = emptyList()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    } else Modifier,
+                                ),
+                        ) {
+                            val pageStrokes = overlayNotebook.pages.firstOrNull { it.pageIndex == pageIndex }?.strokes.orEmpty()
+                            pageStrokes.forEach { st ->
+                                drawPdfOverlayStroke(st.points, Color(0xFFFACC15).copy(alpha = st.alpha), st.widthNorm * size.width)
+                            }
+                            if (livePoints.isNotEmpty()) {
+                                drawPdfOverlayStroke(livePoints, Color(0xFFFACC15).copy(alpha = 0.42f), 0.018f * size.width)
+                            }
                         }
                     }
                 }

@@ -164,6 +164,10 @@ fun VaelithNeonStudiosHubSheet(
     // Activity launchers
     val fontPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            if (isDecoySession) {
+                statusMessage = tr("فشل استيراد الخط.")
+                return@rememberLauncherForActivityResult
+            }
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
                     VaelithCustomFontManager.importFontUri(context, uri, uri.lastPathSegment ?: "font.ttf")
@@ -218,7 +222,7 @@ fun VaelithNeonStudiosHubSheet(
                     runCatching {
                         val bytes = context.contentResolver.openInputStream(uri)?.use {
                             VaelithCustomFontManager.readStreamBounded(it, VaelithCustomFontManager.MAX_IMPORT_BYTES)
-                        } ?: error("تعذّر قراءة الملف.")
+                        } ?: error(tr("تعذّر قراءة الملف."))
                         val name = VaelithCustomFontManager.resolveUriDisplayName(context, uri, "import.md")
                         UniversalImporterEngine.importFile(name, bytes)
                     }
@@ -667,6 +671,7 @@ fun VaelithNeonStudiosHubSheet(
                                         )
                                         IconButton(
                                             onClick = {
+                                                if (isDecoySession) return@IconButton
                                                 scope.launch {
                                                     withContext(Dispatchers.IO) {
                                                         VaelithCustomFontManager.deleteFont(context, font.id)
@@ -777,7 +782,7 @@ fun VaelithNeonStudiosHubSheet(
                                         scope.launch {
                                             val note = NoteItem(
                                                 id = UUID.randomUUID().toString(),
-                                                title = payload.title.ifBlank { "ملاحظة مستوردة" },
+                                                title = payload.title.ifBlank { tr("ملاحظة مستوردة") },
                                                 content = payload.content,
                                             )
                                             vm.importUniversalNotes(listOf(note))

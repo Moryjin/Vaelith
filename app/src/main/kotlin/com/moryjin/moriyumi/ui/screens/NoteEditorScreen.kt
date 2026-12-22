@@ -599,11 +599,17 @@ fun NoteEditorScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (!isTrashedOut) {
-                persistCurrent(recordVersionSnapshot = hasUnsavedChanges)
+            if (!isTrashedOut && hasUnsavedChanges) {
+                persistCurrent(recordVersionSnapshot = true)
             }
             if (isSpeaking) vm.ttsEngine.stop()
-            if (isRecording) vm.voiceRecorder.stopRecording()
+            if (isRecording) {
+                // Clean up in-progress voice recording so no orphaned .m4a file leaks on disk
+                val stopped = vm.voiceRecorder.stopRecording().getOrNull()
+                if (stopped != null) {
+                    runCatching { java.io.File(stopped.filePath).delete() }
+                }
+            }
         }
     }
 
@@ -761,8 +767,12 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            vm.voiceRecorder.startRecording()
-            isRecording = true
+            val started = vm.voiceRecorder.startRecording()
+            if (started.isSuccess) {
+                isRecording = true
+            } else {
+                Toast.makeText(context, started.exceptionOrNull()?.message ?: tr("تعذر بدء التسجيل الصوتي"), Toast.LENGTH_SHORT).show()
+            }
         } else {
             Toast.makeText(context, tr("يرجى منح إذن الميكروفون لتسجيل الملاحظات الصوتية"), Toast.LENGTH_SHORT).show()
         }
@@ -1201,11 +1211,20 @@ fun NoteEditorScreen(
             },
             onOpenPowerProperties = { showPowerProperties = true },
             onToggleChecklist = { noteKind = if (noteKind == NoteKind.CHECKLIST) NoteKind.TEXT else NoteKind.CHECKLIST },
-            onOpenQuoteCard = { showQuoteCardStudio = true },
-            onOpenNeonTools = { showNeonPowerSheet = true },
+            onOpenQuoteCard = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showQuoteCardStudio = true
+            },
+            onOpenNeonTools = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showNeonPowerSheet = true
+            },
             onOpenFocusTimer = onOpenFocusTimer,
             onOpenLocalGraph = { showLocalGraphSheet = true },
-            onOpenSnapshots = { showSnapshotsSheet = true },
+            onOpenSnapshots = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showSnapshotsSheet = true
+            },
             onToggleVoice = {
                 if (isRecording) {
                     val res = vm.voiceRecorder.stopRecording().getOrNull()
@@ -1224,8 +1243,12 @@ fun NoteEditorScreen(
                 } else {
                     val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (hasPerm) {
-                        vm.voiceRecorder.startRecording()
-                        isRecording = true
+                        val started = vm.voiceRecorder.startRecording()
+                        if (started.isSuccess) {
+                            isRecording = true
+                        } else {
+                            Toast.makeText(context, started.exceptionOrNull()?.message ?: tr("تعذر بدء التسجيل الصوتي"), Toast.LENGTH_SHORT).show()
+                        }
                     } else {
                         showAudioPermissionRationale = true
                     }
@@ -1243,8 +1266,10 @@ fun NoteEditorScreen(
                         if (refreshed != null) {
                             attachments = refreshed.attachments
                             loadedNote = refreshed
+                            Toast.makeText(context, tr("تم حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, tr("تعذر حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, tr("تم حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     Toast.makeText(context, tr("انسخ صورة من المتصفح أو شاركها إلى فاليث لإضافتها فوراً دون إنترنت"), Toast.LENGTH_LONG).show()
@@ -1263,9 +1288,10 @@ fun NoteEditorScreen(
         )
 
         // Moriyumi v7.0 «رين»: Time Capsule Sealed Guard & Per-Note Secret Vault Lock Guard (SEC-03)
-        if (isTimeCapsuleSealed && sealedUntilMs != null) {
-            val unlockDateStr = remember(sealedUntilMs) {
-                SimpleDateFormat("yyyy-MM-dd · HH:mm", Locale.US).format(Date(sealedUntilMs))
+        if (isTimeCapsuleSealed) {
+            val unlockAt = sealedUntilMs ?: 0L
+            val unlockDateStr = remember(unlockAt) {
+                SimpleDateFormat("yyyy-MM-dd · HH:mm", Locale.US).format(Date(unlockAt))
             }
             Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 AtelierCard(
@@ -2558,7 +2584,7 @@ fun NoteEditorScreen(
     }
 
     if (showNeonPowerSheet) {
-        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
+        val liveBody = bodyField.text
         EditorNeonPowerSheet(
             currentNote = loadedNote?.copy(title = title, content = liveBody, noteKind = noteKind, checklistItems = checklistItems),
             currentText = liveBody,
@@ -2573,7 +2599,7 @@ fun NoteEditorScreen(
     }
 
     if (showQuoteCardStudio) {
-        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
+        val liveBody = bodyField.text
         val selStart = bodyField.selection.min.coerceIn(0, liveBody.length)
         val selEnd = bodyField.selection.max.coerceIn(0, liveBody.length)
         val pickedQuote = if (selEnd > selStart) {
@@ -2656,7 +2682,7 @@ fun NoteEditorScreen(
     }
 
     if (showDocStatsDialog) {
-        val currentText = if (useSectionedMode) activeSectionDraft else bodyField.text
+        val currentText = bodyField.text
         WordStyleDocumentStatsDialog(
             text = currentText,
             onDismiss = { showDocStatsDialog = false },
@@ -2710,7 +2736,7 @@ fun NoteEditorScreen(
 
     // Local Version Snapshots History Sheet (with Visual Color Diff!)
     if (showSnapshotsSheet) {
-        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
+        val liveBody = bodyField.text
         EditorSnapshotsSheet(
             snapshots = snapshots,
             currentContent = liveBody,
@@ -2787,13 +2813,23 @@ fun NoteEditorScreen(
                 val cur = loadedNote
                 showExportSheet = false
                 if (cur != null) {
+                    val fullBody = flushActiveSectionToBody()
                     persistCurrent()
                     if (cur.treeId.isNullOrBlank()) {
-                        vm.convertNoteToSeedTree(cur.copy(title = title, content = bodyField.text))
+                        val updatedNote = cur.copy(
+                            title = title,
+                            content = fullBody,
+                            treeId = cur.id,
+                            parentNoteId = null,
+                            treeWordGoal = com.moryjin.moriyumi.core.data.IdeaTreeGrowthEngine.DEFAULT_GOAL_SILVER,
+                            treeVisualStyle = com.moryjin.moriyumi.core.model.IdeaTreeVisualStyle.ORGANIC_TREE.name,
+                        )
+                        loadedNote = updatedNote
+                        vm.convertNoteToSeedTree(updatedNote)
                         Toast.makeText(context, tr("أصبحت هذه الملاحظة بذرة في غابة الأفكار!"), Toast.LENGTH_SHORT).show()
                     } else {
                         scope.launch {
-                            val branchId = vm.growBranchNote(cur.copy(title = title, content = bodyField.text), tr("غصن جديد"))
+                            val branchId = vm.growBranchNote(cur.copy(title = title, content = fullBody), tr("غصن جديد"))
                             Toast.makeText(context, tr("تم تفريع غصن فكرة جديد!"), Toast.LENGTH_SHORT).show()
                             onOpenNote(branchId)
                         }

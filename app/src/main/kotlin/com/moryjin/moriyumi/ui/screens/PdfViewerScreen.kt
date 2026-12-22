@@ -123,6 +123,7 @@ import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 import com.moryjin.moriyumi.core.ui.theme.parseHexColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -210,7 +211,13 @@ fun PdfViewerDialogScreen(
                 val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
                     ?: error(tr("تعذر فتح ملف PDF"))
                 try {
-                    pfd to PdfRenderer(pfd)
+                    val renderer = PdfRenderer(pfd)
+                    if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                        runCatching { renderer.close() }
+                        runCatching { pfd.close() }
+                        throw kotlinx.coroutines.CancellationException("PDF dialog disposed while opening")
+                    }
+                    pfd to renderer
                 } catch (t: Throwable) {
                     runCatching { pfd.close() }
                     throw t
@@ -218,19 +225,37 @@ fun PdfViewerDialogScreen(
             }
         }
         opened.onSuccess { pair ->
-            rendererHolder = pair
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    synchronized(rendererLock) {
+                        runCatching { pair.second.close() }
+                        runCatching { pair.first.close() }
+                    }
+                }
+            } else {
+                rendererHolder = pair
+            }
         }.onFailure { err ->
-            errorMsg = err.message ?: tr("تعذر فتح ملف PDF")
+            if (err !is kotlinx.coroutines.CancellationException) {
+                errorMsg = err.message ?: tr("تعذر فتح ملف PDF")
+            }
+        }
+    }
+
+    fun safePageCount(renderer: PdfRenderer?): Int {
+        if (renderer == null) return 0
+        return synchronized(rendererLock) {
+            runCatching { renderer.pageCount }.getOrDefault(0)
         }
     }
 
     suspend fun renderPageIfNeeded(pageIdx: Int): Bitmap? {
         pageBitmapCache[pageIdx]?.let { return it }
         val renderer = rendererHolder?.second ?: return null
-        if (pageIdx !in 0 until renderer.pageCount) return null
         val bmp = withContext(Dispatchers.IO) {
             synchronized(rendererLock) {
                 runCatching {
+                    if (pageIdx !in 0 until renderer.pageCount) return@runCatching null
                     renderer.openPage(pageIdx).use { page ->
                         val pw = page.width.coerceAtLeast(1).toFloat()
                         val ph = page.height.coerceAtLeast(1).toFloat()
@@ -261,17 +286,18 @@ fun PdfViewerDialogScreen(
     }
 
     LaunchedEffect(rendererHolder) {
-        val total = rendererHolder?.second?.pageCount ?: 0
+        val total = withContext(Dispatchers.IO) { safePageCount(rendererHolder?.second) }
         pageCount = total
         if (total > 0 && currentPage >= total) currentPage = total - 1
     }
 
     LaunchedEffect(rendererHolder, currentPage, isHorizontalBookMode) {
         val renderer = rendererHolder?.second ?: return@LaunchedEffect
-        if (currentPage !in 0 until renderer.pageCount) return@LaunchedEffect
+        val total = withContext(Dispatchers.IO) { safePageCount(renderer) }
+        if (currentPage !in 0 until total) return@LaunchedEffect
         renderPageIfNeeded(currentPage)
         // Prefetch next page in Book Mode for instant crisp page turns
-        if (isHorizontalBookMode && currentPage + 1 < renderer.pageCount) {
+        if (isHorizontalBookMode && currentPage + 1 < total) {
             renderPageIfNeeded(currentPage + 1)
         }
         scale = 1f
@@ -303,16 +329,14 @@ fun PdfViewerDialogScreen(
     DisposableEffect(rendererHolder) {
         val toClose = rendererHolder
         onDispose {
-            val cachedBitmaps = pageBitmapCache.values.toList()
+            // Clear references so GC/NativeAllocationRegistry reclaims Bitmaps safely after HWUI RenderThread finishes
             pageBitmapCache.clear()
-            // Close PdfRenderer on a background IO thread so Main thread never blocks if export is running (P0-7 ANR fix)
+            cacheOrder.clear()
+            // Close PdfRenderer on a background IO thread so Main thread never blocks if export is running
             kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
                 synchronized(rendererLock) {
                     runCatching { toClose?.second?.close() }
                     runCatching { toClose?.first?.close() }
-                }
-                cachedBitmaps.forEach { bmp ->
-                    runCatching { if (!bmp.isRecycled) bmp.recycle() }
                 }
             }
         }

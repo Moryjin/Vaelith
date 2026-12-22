@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Windows SAPI (`SAPI.SpVoice`) Text-to-Speech bridge using JNA COM late binding.
@@ -21,7 +22,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
     private val closed = AtomicBoolean(false)
-    private val stopRequested = AtomicBoolean(false)
+    private val generation = AtomicLong(0L)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "Vaelith-SapiTts").apply { isDaemon = true }
     }
@@ -45,39 +46,41 @@ class WindowsSapiTtsEngine : AutoCloseable {
         val cleaned = text.trim().take(MAX_SPEECH_CHARS)
         if (cleaned.isEmpty() || closed.get() || !Platform.isWindows()) return
 
-        stopRequested.set(false)
+        val myGen = generation.incrementAndGet()
         _isSpeaking.value = true
         executor.execute {
-            if (closed.get() || stopRequested.get()) {
-                _isSpeaking.value = false
+            if (closed.get() || generation.get() != myGen) {
+                if (generation.get() == myGen) _isSpeaking.value = false
                 return@execute
             }
             try {
                 val spVoice = ensureVoiceOnWorkerThread() ?: run {
-                    _isSpeaking.value = false
+                    if (generation.get() == myGen) _isSpeaking.value = false
                     return@execute
                 }
                 // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) = 3
                 spVoice.speakAsync(cleaned, SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK)
-                // Poll in short 150ms slices so stop() / close() NEVER deadlocks on the single STA thread!
+                // Poll in short 150ms slices so stop() / close() / next speak() NEVER deadlocks on the single STA thread!
                 var waitedMs = 0
-                while (waitedMs < MAX_WAIT_MS && !closed.get() && !stopRequested.get()) {
+                while (waitedMs < MAX_WAIT_MS && !closed.get() && generation.get() == myGen) {
                     if (spVoice.waitUntilDone(150)) break
                     waitedMs += 150
                 }
-                if (stopRequested.get() || closed.get()) {
+                if (closed.get() || generation.get() != myGen) {
                     runCatching { spVoice.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK) }
                 }
             } catch (_: Throwable) {
                 // Degrade gracefully when no Windows voice is installed
             } finally {
-                _isSpeaking.value = false
+                if (generation.get() == myGen) {
+                    _isSpeaking.value = false
+                }
             }
         }
     }
 
     fun stop() {
-        stopRequested.set(true)
+        generation.incrementAndGet()
         _isSpeaking.value = false
         if (closed.get() || !Platform.isWindows()) return
         executor.execute {
@@ -89,7 +92,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        stopRequested.set(true)
+        generation.incrementAndGet()
         _isSpeaking.value = false
         runCatching {
             executor.execute {

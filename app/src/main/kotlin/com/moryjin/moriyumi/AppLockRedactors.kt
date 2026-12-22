@@ -46,9 +46,9 @@ object NotificationRedactor {
             val previewItems = note.checklistItems.take(3).joinToString(" · ") {
                 (if (it.isDone) "✓ " else "○ ") + it.text
             }
-            "قائمة مهام ($done/${note.checklistItems.size}): $previewItems"
+            "${tr("قائمة مهام")} ($done/${note.checklistItems.size}): $previewItems"
         } else {
-            note.content.trim().take(180).ifBlank { "ملاحظة مثبتة في شريط الإشعارات" }
+            note.content.trim().take(180).ifBlank { tr("ملاحظة مثبتة في شريط الإشعارات") }
         }
         return title to body
     }
@@ -72,6 +72,7 @@ object WidgetRedactor {
     fun buildStickyWidgetPayload(
         notes: List<NoteItem>,
         appLockEnabled: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
     ): StickyWidgetPayload? {
         if (appLockEnabled) {
             return StickyWidgetPayload(
@@ -83,7 +84,9 @@ object WidgetRedactor {
                 colorHex = "#A78BFA",
             )
         }
-        val active = notes.filter { !it.isTrashed && !it.isSecretLocked }
+        val active = notes.filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         val chosen = active.firstOrNull { it.isPinned && !it.colorHex.isNullOrBlank() }
             ?: active.firstOrNull { it.isPinned }
             ?: active.firstOrNull { !it.colorHex.isNullOrBlank() }
@@ -96,13 +99,13 @@ object WidgetRedactor {
                 (if (it.isDone) "✓ " else "○ ") + it.text
             }
         } else {
-            chosen.content.trim().take(210).ifBlank { "اضغط للكتابة..." }
+            chosen.content.trim().take(210).ifBlank { tr("اضغط للكتابة...") }
         }
         val badge = if (chosen.checklistItems.isNotEmpty()) {
             val done = chosen.checklistItems.count { it.isDone }
             "☑️ $done/${chosen.checklistItems.size}"
         } else {
-            chosen.moodEmoji ?: "📌 لاصقة"
+            chosen.moodEmoji ?: tr("📌 لاصقة")
         }
         return StickyWidgetPayload(
             isRedacted = false,

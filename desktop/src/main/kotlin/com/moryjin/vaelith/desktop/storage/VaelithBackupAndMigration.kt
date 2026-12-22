@@ -64,7 +64,13 @@ fun isLocalAttachmentAvailable(vaultDir: Path, uri: String): Boolean {
 
     if (lower.startsWith("file://")) {
         val filePath = runCatching { Path.of(URI(trimmed)) }.getOrNull() ?: return false
-        return runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)
+        if (runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)) return true
+        // Portable fallback for legacy desktop absolute file:// URIs copied to another PC or USB drive letter
+        val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() } ?: return false
+        val attachmentsDir = vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
+        val fallback = attachmentsDir.resolve(fileName).normalize()
+        return fallback.startsWith(attachmentsDir) &&
+            runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)
     }
 
     if (lower.startsWith("/data/user/") ||
@@ -158,9 +164,12 @@ class VaelithBackupService(
     }
 
     suspend fun exportObsidianZip(targetZip: Path): Int = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
         val activeNotes = repo.getAllActiveNotesOnce(unlockSecrets = false)
-        // SEC-06: never export secret-locked or trashed notes into plaintext Obsidian ZIP
-        val exportable = activeNotes.filter { !it.isTrashed && !it.isSecretLocked }
+        // SEC-06: never export secret-locked, trashed, or sealed Time Capsule notes into plaintext Obsidian ZIP
+        val exportable = activeNotes.filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         val folders = repo.folders.value
 
         targetZip.parent?.let { Files.createDirectories(it) }
@@ -250,10 +259,9 @@ class VaelithBackupService(
             Files.deleteIfExists(targetDataDir.resolve(staleFileName))
         }
 
-        // 3. Checkpoint live SQLCipher WAL so vaelith.db holds all committed transactions, then copy atomically
-        checkpointSqliteWal(sourceDb, normalizedHex)
+        // 3. Checkpoint live SQLCipher WAL on the locked primary DB connection and copy atomically
         val targetDb = targetDataDir.resolve(DB_FILE_NAME)
-        copyFileAtomically(sourceDb, targetDb)
+        repo.exportConsistentDatabaseCopy(targetDb)
 
         // 4. Copy attachments/ if present
         val sourceAttachments = normalizedVault.resolve(ATTACHMENTS_DIR_NAME)
@@ -508,8 +516,11 @@ class DesktopMarkdownMirrorService(
 ) {
     suspend fun syncAllToFolder(targetDir: Path): Int = withContext(Dispatchers.IO) {
         Files.createDirectories(targetDir)
+        val nowMs = System.currentTimeMillis()
         val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
-            .filter { !it.isTrashed && !it.isSecretLocked }
+            .filter {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
         val folderNameById = repo.folders.value.associate { it.id to it.name }
         val tagNameById = repo.tags.value.associate { it.id to it.name }
 
@@ -540,6 +551,10 @@ class DesktopMarkdownMirrorService(
 
     suspend fun syncNoteToFolder(note: NoteItem, targetDir: Path): Path = withContext(Dispatchers.IO) {
         require(!note.isSecretLocked) { "Cannot mirror a secret-locked note to plaintext Markdown" }
+        val unlockAt = note.timeCapsuleUnlockAtMs
+        require(unlockAt == null || unlockAt <= System.currentTimeMillis()) {
+            "Cannot mirror a sealed Time Capsule note to plaintext Markdown"
+        }
         Files.createDirectories(targetDir)
 
         val folderNameById = repo.folders.value.associate { it.id to it.name }
@@ -636,6 +651,7 @@ private val VAULT_DOMAIN_BUNDLE_KEYS = setOf(
     "flashcards",
     "customPlanets",
     "gamification",
+    "authorStudio",
 )
 
 private val WINDOWS_RESERVED_CHARS = Regex("[<>:\"/\\\\|?*\\u0000-\\u001F]+")

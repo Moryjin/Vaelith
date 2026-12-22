@@ -73,7 +73,9 @@ class AmbientFocusSoundEngine(
     private var sleepTimerJob: Job? = null
     private var synthFallbackJob: Job? = null
     private var synthTrack: AudioTrack? = null
+    @Volatile
     private var currentMasterVolume: Float = 0.86f
+    @Volatile
     private var currentSleepFadeMultiplier: Float = 1.0f
     private var mixGeneration: Long = 0L
 
@@ -112,9 +114,14 @@ class AmbientFocusSoundEngine(
 
         val appCtx = context?.applicationContext
         if (appCtx != null && effective.all { presetForKind(it.kind)?.rawResId != null }) {
-            if (applyRealMediaPlayerMix(scope, appCtx, effective, masterVolume, sleepTimerMinutes)) {
-                return
+            // Prepare & release MediaPlayers on Dispatchers.IO so tapping soundscapes never janks the Main thread
+            scope.launch(Dispatchers.IO) {
+                val ok = applyRealMediaPlayerMix(scope, appCtx, effective, masterVolume, sleepTimerMinutes)
+                if (!ok) {
+                    startSynthesizerFallbackMix(scope, effective, masterVolume, sleepTimerMinutes)
+                }
             }
+            return
         }
 
         // Fallback to procedural synthesizer only if no Context or MediaPlayer unavailable
@@ -402,21 +409,28 @@ class AmbientFocusSoundEngine(
             .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.005f }
             .distinctBy { it.kind }
             .take(VaelithSoundscapeMixer.MAX_LAYERS)
-        if (effective.isNotEmpty()) {
-            _activeMixLayers.value = effective
-            applyCurrentVolumesToActivePlayers()
+        if (effective.isEmpty()) {
+            stop()
+            return
         }
+        _activeMixLayers.value = effective
+        applyCurrentVolumesToActivePlayers()
     }
 
     private fun applyCurrentVolumesToActivePlayers() {
         val currentLayers = _activeMixLayers.value
+        val byKind = currentLayers.associateBy { it.kind }
         val headroom = layerMixHeadroom(currentLayers.size)
         synchronized(lock) {
             val master = currentMasterVolume
             val fade = currentSleepFadeMultiplier
-            for (layer in currentLayers) {
-                val mp = activePlayers[layer.kind] ?: continue
-                val vol = computeChannelGain(layer.volume, master, headroom, fade)
+            for ((kind, mp) in activePlayers) {
+                val layer = byKind[kind]
+                val vol = if (layer != null) {
+                    computeChannelGain(layer.volume, master, headroom, fade)
+                } else {
+                    0f
+                }
                 runCatching { mp.setVolume(vol, vol) }
             }
         }

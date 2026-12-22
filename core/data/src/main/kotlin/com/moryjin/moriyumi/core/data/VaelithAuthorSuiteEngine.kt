@@ -89,7 +89,7 @@ object VaelithAuthorSuiteEngine {
         workspace.books
             .map { it.seriesName.trim() }
             .filter { it.isNotEmpty() }
-            .distinct()
+            .distinctBy { it.lowercase(Locale.ROOT) }
             .sorted()
 
     fun booksInSameSeries(workspace: AuthorStudioWorkspace, book: BookProjectRecord): List<BookProjectRecord> {
@@ -192,11 +192,12 @@ object VaelithAuthorSuiteEngine {
     ): List<TimelineEventView> {
         val entityById = entities.associateBy { it.id }
 
-        // Detect flashback jumps based on narrative reading order
+        // Detect flashback jumps based on narrative reading order (only among chapter-anchored events)
         val narrativeOrdered = sortTimeline(events, TimelineSortMode.NARRATIVE)
         val flashbackEventIds = mutableSetOf<String>()
         var highestSeenYear: Int? = null
         for (ev in narrativeOrdered) {
+            if (ev.narrativeChapterIndex == null) continue
             val y = ev.chronologicalYear ?: continue
             if (highestSeenYear != null && y < highestSeenYear) {
                 flashbackEventIds += ev.id
@@ -277,6 +278,18 @@ object VaelithAuthorSuiteEngine {
         Math.floorDiv(nowMs, 86_400_000L)
 
     /**
+     * API 24-safe local calendar epoch day so deadlines and rest weekdays match the user's local midnight.
+     */
+    fun currentLocalEpochDay(nowMs: Long = System.currentTimeMillis()): Long {
+        val local = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
+            clear()
+            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+        }
+        return Math.floorDiv(utc.timeInMillis, 86_400_000L)
+    }
+
+    /**
      * API 24-safe UTC Gregorian parser for `YYYY-MM-DD`. Returns null on invalid date.
      */
     fun parseIsoDateToEpochDay(isoDate: String): Long? {
@@ -324,7 +337,7 @@ object VaelithAuthorSuiteEngine {
         currentWordCount: Int,
         deadlineEpochDay: Long?,
         restWeekdays: List<Int> = emptyList(),
-        todayEpochDay: Long = currentUtcEpochDay(),
+        todayEpochDay: Long = currentLocalEpochDay(),
     ): BookDeadlinePace {
         val safeTarget = targetWordCount.coerceAtLeast(1)
         val safeCurrent = currentWordCount.coerceAtLeast(0)

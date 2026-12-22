@@ -522,7 +522,7 @@ fun VaelithDesktopApp(
                     onDismiss = controller::clearPendingMoriImport,
                     onRestore = { passphrase ->
                         val result = runCatching {
-                            controller.backupService.importMoriOrJson(
+                            controller.importBackup(
                                 sourceFile = moriPath,
                                 passphrase = passphrase.takeIf { it.isNotBlank() },
                             )

@@ -321,7 +321,11 @@ fun NotesStudioScreen(
         val sqlHits = sqlSearchMatchedIds
         val usesPowerOps = q.contains(':') || q.contains('#') || q.contains('"') || q.startsWith('-') || q.contains(" -")
         val baseList = if (usesPowerOps) {
-            com.moryjin.moriyumi.core.data.PowerSearchQueryParser.filterSummaries(notes, q, folders)
+            com.moryjin.moriyumi.core.data.PowerSearchQueryParser.filterSummaries(
+                notes.filterNot { it.isSecretLocked },
+                q,
+                folders,
+            )
         } else {
             notes
         }

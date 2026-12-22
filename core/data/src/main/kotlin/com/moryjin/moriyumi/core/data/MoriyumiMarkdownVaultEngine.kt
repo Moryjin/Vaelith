@@ -149,8 +149,13 @@ object MoriyumiMarkdownVaultEngine {
         val folderNameById = folders.associate { it.id to sanitizePathSegment(it.name) }
         val usedPaths = HashSet<String>()
         ZipOutputStream(output).use { zos ->
-            // SEC-06: never export secret-locked notes into plaintext Obsidian ZIP archives
-            notes.filter { !it.isTrashed && !it.isSecretLocked }.forEach { note ->
+            val nowMs = System.currentTimeMillis()
+            // SEC-06: never export secret-locked or sealed Time Capsule notes into plaintext Obsidian ZIP archives
+            notes.filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }.forEach { note ->
                 val folderPrefix = note.folderId?.let { folderNameById[it] }?.takeIf { it.isNotBlank() }?.let { "$it/" } ?: ""
                 val baseName = sanitizePathSegment(deriveDisplayTitle(note.title, note.content)).ifBlank { note.id }
                 var path = "$folderPrefix$baseName.md"

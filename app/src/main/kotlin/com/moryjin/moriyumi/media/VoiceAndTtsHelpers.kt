@@ -108,6 +108,10 @@ class VoiceNoteRecorderPlayer(context: Context) {
                 mp.setDataSource(pathOrUri)
             }
             mp.setOnPreparedListener { ready ->
+                if (player !== ready) {
+                    runCatching { ready.release() }
+                    return@setOnPreparedListener
+                }
                 applySpeedToPlayer(ready, _playbackSpeed.value)
                 if (targetMs > 0 && targetMs < ready.duration) ready.seekTo(targetMs)
                 ready.start()
@@ -129,6 +133,16 @@ class VoiceNoteRecorderPlayer(context: Context) {
 
     fun startRecording(): Result<Unit> = runCatching {
         stopPlayback()
+        // Release any already-active recorder cleanly before starting a new recording
+        recorder?.let { existing ->
+            runCatching { existing.stop() }
+            runCatching { existing.reset() }
+            runCatching { existing.release() }
+            recorder = null
+            activeFile?.let { runCatching { it.delete() } }
+            activeFile = null
+            _isRecording.value = false
+        }
         val out = File(voiceDir, "memo_${System.currentTimeMillis()}.m4a")
         @Suppress("DEPRECATION")
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(appContext) else MediaRecorder()
@@ -195,6 +209,10 @@ class VoiceNoteRecorderPlayer(context: Context) {
                 mp.setDataSource(pathOrUri)
             }
             mp.setOnPreparedListener { ready ->
+                if (player !== ready) {
+                    runCatching { ready.release() }
+                    return@setOnPreparedListener
+                }
                 applySpeedToPlayer(ready, _playbackSpeed.value)
                 ready.start()
             }

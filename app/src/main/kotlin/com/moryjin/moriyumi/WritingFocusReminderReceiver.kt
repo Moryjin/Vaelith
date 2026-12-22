@@ -157,12 +157,13 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
         internal const val KEY_TODAY_WORDS = "today_words"
         internal const val KEY_DAILY_GOAL = "daily_goal"
 
-        val DEFAULT_RETURN_REMINDERS: List<String> = listOf(
-            tr("أفكارك لا تزال حية — ارجع الآن واكتب بضعة أسطر قبل أن تبرد!"),
-            tr("التشتيت لحظي، لكن ما تكتبه يبقى! عُد إلى فاليث وأكمل جلستك."),
-            tr("مؤقت الكتابة الصارم يناديك — حافظ على سلسلتك اليومية ولا تنقطع!"),
-            tr("خطوة واحدة صغيرة الآن تصنع فصلاً كاملاً — ارجع لصفحتك فوراً."),
-        )
+        val DEFAULT_RETURN_REMINDERS: List<String>
+            get() = listOf(
+                tr("أفكارك لا تزال حية — ارجع الآن واكتب بضعة أسطر قبل أن تبرد!"),
+                tr("التشتيت لحظي، لكن ما تكتبه يبقى! عُد إلى فاليث وأكمل جلستك."),
+                tr("مؤقت الكتابة الصارم يناديك — حافظ على سلسلتك اليومية ولا تنقطع!"),
+                tr("خطوة واحدة صغيرة الآن تصنع فصلاً كاملاً — ارجع لصفحتك فوراً."),
+            )
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

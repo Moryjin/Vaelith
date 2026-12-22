@@ -179,7 +179,7 @@ fun EditorNeonPowerSheet(
                             },
                     ) {
                         Text(
-                            text = style.labelAr,
+                            text = tr(style.labelAr),
                             style = MaterialTheme.typography.labelMedium,
                             color = c.foreground,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -207,7 +207,7 @@ fun EditorNeonPowerSheet(
                             },
                     ) {
                         Text(
-                            text = "$name (ـ$mark)",
+                            text = "${tr(name)} (ـ$mark)",
                             style = MaterialTheme.typography.labelMedium,
                             color = c.foreground,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

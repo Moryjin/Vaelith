@@ -378,6 +378,9 @@ fun NotesWorkspaceStudio(
                                 onLinkUnlinkedMention = { sourceId, targetTitle ->
                                     uiScope.launch {
                                         val src = controller.repo.getNoteById(sourceId, unlockSecret = false) ?: return@launch
+                                        if (src.isSecretLocked || (src.timeCapsuleUnlockAtMs != null && src.timeCapsuleUnlockAtMs!! > System.currentTimeMillis())) {
+                                            return@launch
+                                        }
                                         val updated = MoriyumiKnowledgeEngine.linkFirstUnlinkedMention(src.content, targetTitle)
                                         if (updated != src.content) {
                                             controller.repo.upsertNote(src.copy(content = updated, updatedAtMs = System.currentTimeMillis()))
@@ -1351,6 +1354,7 @@ private fun CenterNoteEditorArea(
                         if (isDictating) "جارٍ الاستماع للإملاء الصوتي…" else "تحويل الصوت إلى نص (إملاء محلي)",
                     ) {
                         if (isDictating) return@ToolbarFormatButton
+                        val targetNoteId = note.id
                         isDictating = true
                         controller.postStatusMessage("تحدّث الآن… جارٍ تحويل الصوت إلى نص محلياً")
                         uiScope.launch {
@@ -1358,6 +1362,10 @@ private fun CenterNoteEditorArea(
                             isDictating = false
                             val spoken = res.text?.trim().orEmpty()
                             if (spoken.isNotEmpty()) {
+                                if (controller.activeEditor.value?.note?.id != targetNoteId) {
+                                    controller.postStatusMessage("تم تبديل الملاحظة أثناء الإملاء — أُلغي الإدراج لحماية ملاحظتك الحالية")
+                                    return@launch
+                                }
                                 val lead = if (contentFieldValue.text.isNotEmpty() && !contentFieldValue.text.last().isWhitespace()) " " else ""
                                 insertMarkdownSnippet(lead + spoken + " ")
                                 controller.postStatusMessage("تم تحويل الصوت إلى نص وإدراجه في الملاحظة")
