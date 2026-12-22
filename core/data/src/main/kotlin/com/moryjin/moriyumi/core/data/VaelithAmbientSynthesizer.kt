@@ -256,41 +256,21 @@ class VaelithAmbientSynthesizer(
                 }
 
                 AmbientSoundKind.FIREPLACE -> {
-                    // VÆLITH 1.2 NEON Upgraded Fireplace: deep glowing hearth rumble + gentle chimney warmth + organic pine-log crackles
+                    // Deep glowing hearth rumble + warm broadband wood crackles (NO sine pitch-chirps!)
                     val pL = pinkL.next(rng)
                     val pR = pinkR.next(rng)
-                    val flameBreath = 0.72 + 0.18 * sin(TWO_PI * 0.62 * t) + 0.10 * sin(TWO_PI * 1.41 * t + 0.9)
-                    // Deep silky wood-ember bed (< 155 Hz, zero harsh mid buzz)
-                    val emberL = subL.process(lpL2.process(lpL1.process(pL, 0.036), 0.032), 0.028) * 1.55 * flameBreath
-                    val emberR = subR.process(lpR2.process(lpR1.process(pR, 0.036), 0.032), 0.028) * 1.55 * flameBreath
+                    val flameBreath = 0.76 + 0.14 * sin(TWO_PI * 0.55 * t) + 0.10 * sin(TWO_PI * 1.18 * t + 0.9)
+                    val emberL = subL.process(lpL2.process(lpL1.process(pL, 0.036), 0.030), 0.025) * 1.65 * flameBreath
+                    val emberR = subR.process(lpR2.process(lpR1.process(pR, 0.036), 0.030), 0.025) * 1.65 * flameBreath
 
-                    // Warm gentle flame convection swirl
-                    val swirl = 0.65 + 0.35 * sin(TWO_PI * 0.27 * t)
-                    val draftL = svfL1.bandpass(pL, 260.0 / sampleRate, 1.5) * 0.14 * swirl
-                    val draftR = svfR1.bandpass(pR, 285.0 / sampleRate, 1.5) * 0.14 * (1.3 - swirl * 0.3)
-
-                    // Natural dual-character wood crackles (soft warm embers + occasional dry pine snap)
-                    if (rng.nextDouble() < 4.2 * dt) {
-                        spawnDroplet(
-                            freqHz = 520.0 + rng.nextDouble() * 680.0,
-                            pitchGlide = 0.62,
-                            decaySec = 0.008 + rng.nextDouble() * 0.014,
-                            amp = 0.07 + rng.nextDouble() * 0.11,
-                            pan = rng.nextDouble(-0.55, 0.55),
-                        )
-                    }
-                    if (rng.nextDouble() < 1.35 * dt) {
-                        spawnDroplet(
-                            freqHz = 1150.0 + rng.nextDouble() * 950.0,
-                            pitchGlide = 0.52,
-                            decaySec = 0.0045 + rng.nextDouble() * 0.006,
-                            amp = 0.09 + rng.nextDouble() * 0.12,
-                            pan = rng.nextDouble(-0.70, 0.70),
-                        )
-                    }
-                    val (cL, cR) = mixDroplets(dt)
-                    outL = emberL + draftL + cL
-                    outR = emberR + draftR + cR
+                    // Broadband dry-wood crackle bursts (short high-passed noise ticks, zero pitched chirps)
+                    val crackleGate = if (rng.nextDouble() < 0.00055) rng.nextDouble(0.25, 0.65) else 0.0
+                    val cracklePan = if (crackleGate > 0.0) rng.nextDouble(-0.6, 0.6) else 0.0
+                    val burst = crackleGate * rng.nextDouble(-1.0, 1.0)
+                    val snapL = svfL1.bandpass(pL * 0.18 + burst, 1850.0 / sampleRate, 0.95)
+                    val snapR = svfR1.bandpass(pR * 0.18 + burst, 1950.0 / sampleRate, 0.95)
+                    outL = emberL + snapL * (0.5 - cracklePan * 0.4)
+                    outR = emberR + snapR * (0.5 + cracklePan * 0.4)
                 }
 
                 AmbientSoundKind.FOREST_NIGHT -> {
