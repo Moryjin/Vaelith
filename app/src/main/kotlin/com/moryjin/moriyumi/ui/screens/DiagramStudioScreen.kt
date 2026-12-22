@@ -223,7 +223,17 @@ fun DiagramStudioScreen(
                 ) {
                     items(diagrams, key = { it.id }) { d ->
                         AtelierCard(
-                            onClick = { activeDiagramId = d.id; workingDoc = d },
+                            onClick = {
+                                if (workingDoc?.id != d.id) {
+                                    panX = 0f
+                                    panY = 0f
+                                    zoom = 1f
+                                    selectedNodeId = null
+                                    connectSourceId = null
+                                }
+                                activeDiagramId = d.id
+                                workingDoc = d
+                            },
                             contentPadding = PaddingValues(16.dp),
                         ) {
                             Row(
@@ -341,6 +351,10 @@ fun DiagramStudioScreen(
 
             // Interactive 60fps Pan/Zoom/Drag Flowchart Canvas
             val latestDoc by rememberUpdatedState(cur)
+            val latestZoom by rememberUpdatedState(zoom)
+            val latestPanX by rememberUpdatedState(panX)
+            val latestPanY by rememberUpdatedState(panY)
+            val latestConnectSource by rememberUpdatedState(connectSourceId)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -352,18 +366,19 @@ fun DiagramStudioScreen(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(cur.id, zoom, panX, panY, connectSourceId) {
+                        .pointerInput(cur.id) {
                             detectTapGestures { tap ->
-                                val cx = size.width / 2f + panX
-                                val cy = size.height / 2f + panY
+                                val z = latestZoom
+                                val cx = size.width / 2f + latestPanX
+                                val cy = size.height / 2f + latestPanY
                                 val hit = latestDoc.nodes.lastOrNull { n ->
-                                    val nx = cx + n.x * zoom
-                                    val ny = cy + n.y * zoom
-                                    abs(tap.x - nx) <= 84f * zoom && abs(tap.y - ny) <= 34f * zoom
+                                    val nx = cx + n.x * z
+                                    val ny = cy + n.y * z
+                                    abs(tap.x - nx) <= 84f * z && abs(tap.y - ny) <= 34f * z
                                 }
                                 if (hit != null) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val src = connectSourceId
+                                    val src = latestConnectSource
                                     if (src != null && src != hit.id) {
                                         pendingEdgeToId = hit.id
                                         edgeLabelInput = ""

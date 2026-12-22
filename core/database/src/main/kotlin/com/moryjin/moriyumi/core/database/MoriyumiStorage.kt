@@ -559,6 +559,15 @@ class MoriyumiStorage(context: Context) {
     suspend fun getFlashcardsForNoteOnce(noteId: String): List<FlashcardItem> = db.flashcardDao().getForNoteOnce(noteId).map { it.toModel() }
     suspend fun deleteFlashcard(id: String) = db.flashcardDao().deleteById(id)
     suspend fun deleteFlashcardsForNote(noteId: String) = db.flashcardDao().deleteForNote(noteId)
+    suspend fun deleteSnapshotsForNote(noteId: String) = db.noteSnapshotDao().deleteForNote(noteId)
+    suspend fun replaceFlashcardsForNote(noteId: String, cards: List<FlashcardItem>) {
+        db.withTransaction {
+            db.flashcardDao().deleteForNote(noteId)
+            if (cards.isNotEmpty()) {
+                db.flashcardDao().upsertAll(cards.map { it.toEntity() })
+            }
+        }
+    }
     suspend fun getAllFlashcardsOnce(): List<FlashcardItem> = db.flashcardDao().getAllOnce().map { it.toModel() }
 
     suspend fun saveCustomPlanet(planet: CustomPlanetRecord) = db.customPlanetDao().upsert(planet.toEntity())
@@ -595,14 +604,28 @@ class MoriyumiStorage(context: Context) {
         db.withTransaction {
             db.folderDao().upsertAll(folders.map { FolderEntity(it.id, it.name, it.colorHex, it.createdAtMs) })
             db.tagDao().upsertAll(tags.map { TagEntity(it.id, it.name, it.colorHex) })
-            val entities = notes.map { note ->
-                if (note.isSecretLocked && !note.isLockedContentUnavailable) {
-                    encryptNoteToEntity(note)
+            val existingById = db.noteDao().getAllNotesOnce().associateBy { it.id }
+            val entities = notes.mapNotNull { note ->
+                if (note.isSecretLocked) {
+                    if (note.isLockedContentUnavailable) {
+                        // Never overwrite an intact encrypted row (or insert an empty shell) from a locked export
+                        null
+                    } else {
+                        encryptNoteToEntity(note)
+                    }
                 } else {
-                    note.toEntity()
+                    // Never silently overwrite an intact local encrypted note with an empty locked shell
+                    val existing = existingById[note.id]
+                    if (existing != null && existing.isSecretLocked && existing.encryptionVersion >= 1 && note.content.isBlank() && note.title.isBlank()) {
+                        null
+                    } else {
+                        note.toEntity()
+                    }
                 }
             }
-            db.noteDao().upsertAll(entities)
+            if (entities.isNotEmpty()) {
+                db.noteDao().upsertAll(entities)
+            }
             if (diagrams.isNotEmpty()) {
                 db.diagramDao().upsertAll(diagrams.map { it.toEntity() })
             }

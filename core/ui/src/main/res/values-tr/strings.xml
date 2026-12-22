@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Günlük serinizi koruyun!</string>
     <string name="vx_1908" formatted="false">Kelime ve Harf</string>
     <string name="vx_1909" formatted="false">Örnek: Filistin\'in başkenti :: Kudüs\nVÆLITH bunu otomatik olarak aralıklı tekrar kartlarına dönüştürür.</string>
+    <string name="vx_1910">Gizli notları şifreli yedeğe eklemek için önce kasanın kilidini açın</string>
+    <string name="vx_1911">Açılmış Word belgesi güvenli boyut sınırını aşıyor</string>
+    <string name="vx_1912">Mürekkep defteri silinsin mi?</string>
+    <string name="vx_1913">Bu defter ve içindeki tüm çizilmiş sayfalar kalıcı olarak silinecek.</string>
+    <string name="vx_1914">Çöp kutusu boşaltılsın mı?</string>
+    <string name="vx_1915">Çöp kutusundaki tüm notlar kalıcı olarak silinecek ve geri alınamayacak.</string>
+    <string name="vx_1916">Tüm şablonlar (%1$s)...</string>
+    <string name="vx_1917">Eşleşen şablon bulunamadı</string>
+    <string name="vx_1918">Başka bir kelime deneyin veya 5 alanın tümüne göz atın.</string>
 </resources>

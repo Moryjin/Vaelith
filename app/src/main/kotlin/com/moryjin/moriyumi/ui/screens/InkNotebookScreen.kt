@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,6 +114,7 @@ fun InkNotebooksHubScreen(
     val notebooks by vm.inkNotebooks.collectAsState()
     val standaloneNotebooks = remember(notebooks) { notebooks.filter { it.sourcePdfUri.isNullOrBlank() } }
     var activeNotebookId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteNotebookId by remember { mutableStateOf<String?>(null) }
 
     val activeNb = standaloneNotebooks.firstOrNull { it.id == activeNotebookId }
     if (activeNb != null) {
@@ -234,7 +237,7 @@ fun InkNotebooksHubScreen(
                                         color = c.muted,
                                     )
                                 }
-                                IconButton(onClick = { vm.deleteInkNotebook(nb.id) }) {
+                                IconButton(onClick = { pendingDeleteNotebookId = nb.id }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.muted, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -242,6 +245,30 @@ fun InkNotebooksHubScreen(
                     }
                 }
             }
+        }
+
+        val deleteTargetId = pendingDeleteNotebookId
+        if (deleteTargetId != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDeleteNotebookId = null },
+                containerColor = c.surface,
+                title = { Text(tr("حذف دفتر الحبر؟"), color = c.foreground) },
+                text = { Text(tr("سيتم حذف هذا الدفتر وجميع صفحاته المرسومة نهائياً."), color = c.muted) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.deleteInkNotebook(deleteTargetId)
+                            pendingDeleteNotebookId = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                    ) { Text(tr("حذف")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteNotebookId = null }) {
+                        Text(tr("إلغاء"), color = c.muted)
+                    }
+                },
+            )
         }
     }
 }
@@ -504,6 +531,7 @@ fun InkAnnotationCanvasOverlay(
     onToggleStudyTapeAt: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
     smartShapesEnabled: Boolean = false,
+    readOnly: Boolean = false,
 ) {
     val livePoints = remember { mutableStateListOf<InkPoint>() }
     val laserTrail = remember { mutableStateListOf<Offset>() }
@@ -524,19 +552,38 @@ fun InkAnnotationCanvasOverlay(
         }
     }
 
-    Canvas(
-        modifier = modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock, smartShapesEnabled) {
+    val inputModifier = when {
+        readOnly && page.studyTapes.isEmpty() -> Modifier
+        readOnly -> Modifier.pointerInput(page.pageIndex, page.studyTapes.size) {
+            // Read-only PDF mode: NEVER hijack drag/scroll/pinch — only tap-to-reveal Study Tapes!
+            detectTapGestures { tapOffset ->
+                val w = size.width.coerceAtLeast(1).toFloat()
+                val h = size.height.coerceAtLeast(1).toFloat()
+                val nx = (tapOffset.x / w).coerceIn(0f, 1f)
+                val ny = (tapOffset.y / h).coerceIn(0f, 1f)
+                val hitTape = currentPage.studyTapes.any { strip ->
+                    nx in strip.x..(strip.x + strip.width) && ny in strip.y..(strip.y + strip.height)
+                }
+                if (hitTape) {
+                    currentOnToggleStudyTapeAt(nx, ny)
+                }
+            }
+        }
+        else -> Modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock, smartShapesEnabled) {
             awaitPointerEventScope {
                 while (true) {
                     val downEvent = awaitPointerEvent()
-                    val firstChange = downEvent.changes.firstOrNull() ?: continue
-                    if (!firstChange.pressed) continue
+                    // Stylus-Only Palm Rejection: scan ALL active pointers so resting palm at changes[0]
+                    // never blocks a stylus touching down at changes[1]!
+                    val firstChange = if (stylusOnlyLock) {
+                        downEvent.changes.firstOrNull { ch ->
+                            ch.pressed && (ch.type == PointerType.Stylus || ch.type == PointerType.Eraser)
+                        }
+                    } else {
+                        downEvent.changes.firstOrNull { it.pressed }
+                    } ?: continue
 
-                    // Stylus-Only Palm Rejection Lock: ignore palm/finger if Stylus-Only is ON
-                    if (stylusOnlyLock && firstChange.type != PointerType.Stylus && firstChange.type != PointerType.Eraser) {
-                        continue
-                    }
-
+                    val trackedPointerId = firstChange.id
                     val w = size.width.coerceAtLeast(1).toFloat()
                     val h = size.height.coerceAtLeast(1).toFloat()
                     val startPos = firstChange.position
@@ -548,7 +595,7 @@ fun InkAnnotationCanvasOverlay(
                             currentOnEraseAt(startNx, startNy)
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 currentOnEraseAt((ch.position.x / w).coerceIn(0f, 1f), (ch.position.y / h).coerceIn(0f, 1f))
@@ -558,7 +605,7 @@ fun InkAnnotationCanvasOverlay(
                             laserTrail.add(startPos)
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 laserTrail.add(ch.position)
@@ -571,7 +618,7 @@ fun InkAnnotationCanvasOverlay(
                             var movedDist = 0f
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 tapeDragCurrent = ch.position
@@ -605,7 +652,7 @@ fun InkAnnotationCanvasOverlay(
                             var moved = false
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 moved = true
@@ -674,7 +721,11 @@ fun InkAnnotationCanvasOverlay(
                     }
                 }
             }
-        },
+        }
+    }
+
+    Canvas(
+        modifier = modifier.then(inputModifier),
     ) {
         // 1. Paper Template Background (if standalone notebook)
         if (paperTemplate != null) {

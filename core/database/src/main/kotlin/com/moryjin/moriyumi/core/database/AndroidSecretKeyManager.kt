@@ -2,6 +2,7 @@ package com.moryjin.moriyumi.core.database
 
 import com.moryjin.moriyumi.core.model.tr
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.core.DataStore
@@ -14,11 +15,17 @@ import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.toHex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.spec.MGF1ParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.OAEPParameterSpec
+import javax.crypto.spec.PSource
 
 /**
  * Hardware-backed Android Keystore root + PIN composite key manager for SEC-03.
@@ -62,7 +69,7 @@ class AndroidSecretKeyManager(
             // PIN-protected DEK exists; must unlock with PIN/biometric first
             return null
         }
-        val rootSecret = getOrCreateRootSecretLocked(prefs)
+        val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrNull() ?: return null
         try {
             val deviceKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
                 rootSecret,
@@ -71,8 +78,9 @@ class AndroidSecretKeyManager(
             try {
                 val existingDeviceWrapped = prefs[KEY_DEK_DEVICE_WRAPPED]
                 val dek = if (!existingDeviceWrapped.isNullOrBlank()) {
+                    // Fail closed: never invent an unpersisted random DEK if unwrap fails
                     MoriyumiSecurityEngine.unwrapKey(deviceKek, existingDeviceWrapped, AAD_DEVICE_DEK)
-                        .getOrElse { MoriyumiSecurityEngine.generateRandomKeyBytes(32) }
+                        .getOrNull() ?: return null
                 } else {
                     val freshDek = MoriyumiSecurityEngine.generateRandomKeyBytes(32)
                     val wrapped = MoriyumiSecurityEngine.wrapKey(deviceKek, freshDek, AAD_DEVICE_DEK)
@@ -106,7 +114,8 @@ class AndroidSecretKeyManager(
                         DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
                     )
                     try {
-                        MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK).getOrNull()
+                        // Fail closed if an existing device-wrapped DEK cannot be unwrapped
+                        MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK).getOrThrow()
                     } finally {
                         MoriyumiSecurityEngine.wipe(devKek)
                     }
@@ -143,8 +152,8 @@ class AndroidSecretKeyManager(
         val pinWrapped = prefs[KEY_DEK_PIN_WRAPPED]
         val dekSalt = prefs[KEY_DEK_SALT]
         if (pinWrapped.isNullOrBlank() || dekSalt.isNullOrBlank()) {
-            // Upgrade from device-only DEK to PIN-protected composite DEK seamlessly
-            val rootSecret = getOrCreateRootSecretLocked(prefs)
+            // Upgrade from device-only DEK to PIN-protected composite DEK seamlessly (fail closed on unwrap failure)
+            val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrNull() ?: return false
             try {
                 val devWrapped = prefs[KEY_DEK_DEVICE_WRAPPED]
                 val dek = if (!devWrapped.isNullOrBlank()) {
@@ -153,8 +162,8 @@ class AndroidSecretKeyManager(
                         DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
                     )
                     try {
-                        MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK)
-                            .getOrElse { MoriyumiSecurityEngine.generateRandomKeyBytes(32) }
+                        MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK).getOrNull()
+                            ?: return false
                     } finally {
                         MoriyumiSecurityEngine.wipe(devKek)
                     }
@@ -184,7 +193,7 @@ class AndroidSecretKeyManager(
             }
         }
 
-        val rootSecret = getOrCreateRootSecretLocked(prefs)
+        val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrNull() ?: return false
         val pinFactor = MoriyumiSecurityEngine.derivePinFactorBytes(pin, dekSalt)
         val compositeKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(rootSecret, pinFactor)
         return try {
@@ -288,24 +297,37 @@ class AndroidSecretKeyManager(
     }
 
     /**
-     * Enables biometric-assisted DEK unwrapping using a second AndroidKeyStore key.
-     * Note: Biometric key wraps the DEK directly under hardware Keystore protection.
+     * Enables hardware-enforced biometric DEK unwrapping using an asymmetric AndroidKeyStore RSA-2048 OAEP keypair.
+     * - Encryption uses the public key (succeeds immediately after PIN login without an extra biometric prompt).
+     * - Decryption uses the hardware-bound private key with `setUserAuthenticationRequired(true)` and
+     *   `setInvalidatedByBiometricEnrollment(true)`, requiring a verified `BiometricPrompt.CryptoObject`.
      */
     suspend fun syncBiometricWrappedDek() {
         lock.withLock {
             val dek = activeDek?.copyOf() ?: return@withLock
-        try {
-            val bioKey = getOrCreateKeystoreKey(KEYSTORE_BIO_ALIAS)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, bioKey)
-            val ct = cipher.doFinal(dek)
-            val envelope = "KS1:${cipher.iv.toHex()}:${ct.toHex()}"
-            dataStore.edit { p -> p[KEY_DEK_BIO_WRAPPED] = envelope }
-        } catch (_: Throwable) {
-            // Gracefully skip if device lacks biometric keystore capability
-        } finally {
-            MoriyumiSecurityEngine.wipe(dek)
+            try {
+                val keyPair = getOrCreateBiometricRsaKeyPair()
+                val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
+                val ct = cipher.doFinal(dek)
+                val envelope = "KS2:${ct.toHex()}"
+                dataStore.edit { p -> p[KEY_DEK_BIO_WRAPPED] = envelope }
+                // Clean up any legacy unauthenticated symmetric biometric key
+                deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+            } catch (_: Throwable) {
+                // Gracefully skip if device lacks enrolled biometrics or hardware keystore capability
+            } finally {
+                MoriyumiSecurityEngine.wipe(dek)
+            }
         }
+    }
+
+    /** Removes the biometric DEK wrapper and deletes hardware biometric keystore aliases. */
+    suspend fun clearBiometricWrappedDek() {
+        lock.withLock {
+            dataStore.edit { p -> p.remove(KEY_DEK_BIO_WRAPPED) }
+            deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+            deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
         }
     }
 
@@ -317,12 +339,13 @@ class AndroidSecretKeyManager(
         val prefs = dataStore.data.first()
         val envelope = prefs[KEY_DEK_BIO_WRAPPED] ?: return null
         val parts = envelope.split(":")
-        if (parts.size != 3 || parts[0] != "KS1") return null
+        // Only allow hardware-authenticated KS2 RSA-OAEP envelopes; legacy KS1 prompts one-time PIN re-sync
+        if (parts.size != 2 || parts[0] != "KS2") return null
         return runCatching {
-            val iv = parts[1].hexToBytes()
-            val bioKey = getOrCreateKeystoreKey(KEYSTORE_BIO_ALIAS)
-            Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, bioKey, GCMParameterSpec(128, iv))
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val privateKey = ks.getKey(KEYSTORE_BIO_RSA_ALIAS, null) as? PrivateKey ?: return@runCatching null
+            Cipher.getInstance(RSA_OAEP_TRANSFORMATION).apply {
+                init(Cipher.DECRYPT_MODE, privateKey, rsaOaepSpec())
             }
         }.getOrNull()
     }
@@ -331,11 +354,15 @@ class AndroidSecretKeyManager(
         val prefs = dataStore.data.first()
         val envelope = prefs[KEY_DEK_BIO_WRAPPED] ?: return false
         val parts = envelope.split(":")
-        if (parts.size != 3 || parts[0] != "KS1") return false
+        if (parts.size != 2 || parts[0] != "KS2") return false
         val cipher = authenticatedCipher ?: return false
         return runCatching {
-            val ct = parts[2].hexToBytes()
+            val ct = parts[1].hexToBytes()
             val dek = cipher.doFinal(ct)
+            if (dek.size != 32) {
+                MoriyumiSecurityEngine.wipe(dek)
+                return@runCatching false
+            }
             MoriyumiSecurityEngine.wipe(activeDek)
             activeDek = dek
             true
@@ -357,6 +384,8 @@ class AndroidSecretKeyManager(
                 }.getOrNull()
                 if (decrypted != null && decrypted.size == 32) return decrypted
             }
+            // Fail closed: NEVER overwrite an existing wrapped root secret on transient Keystore failure
+            throw IllegalStateException("AndroidKeyStore root secret unwrap failed — refusing to overwrite existing root secret")
         }
         val freshRoot = MoriyumiSecurityEngine.generateRandomKeyBytes(32)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -384,10 +413,51 @@ class AndroidSecretKeyManager(
         return keyGenerator.generateKey()
     }
 
+    private fun getOrCreateBiometricRsaKeyPair(): KeyPair {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existingPrivate = ks.getKey(KEYSTORE_BIO_RSA_ALIAS, null) as? PrivateKey
+        val existingPublic = ks.getCertificate(KEYSTORE_BIO_RSA_ALIAS)?.publicKey
+        if (existingPrivate != null && existingPublic != null) {
+            return KeyPair(existingPublic, existingPrivate)
+        }
+        val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, ANDROID_KEYSTORE)
+        val builder = KeyGenParameterSpec.Builder(
+            KEYSTORE_BIO_RSA_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setKeySize(2048)
+            .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+            .setUserAuthenticationRequired(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setUserAuthenticationValidityDurationSeconds(-1)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setInvalidatedByBiometricEnrollment(true)
+        }
+        kpg.initialize(builder.build())
+        return kpg.generateKeyPair()
+    }
+
+    private fun rsaOaepSpec(): OAEPParameterSpec =
+        OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+
+    private fun deleteKeystoreAliasQuietly(alias: String) {
+        runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(alias)) ks.deleteEntry(alias)
+        }
+    }
+
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ROOT_ALIAS = "moriyumi_secret_root_v1"
         private const val KEYSTORE_BIO_ALIAS = "moriyumi_secret_bio_v1"
+        private const val KEYSTORE_BIO_RSA_ALIAS = "moriyumi_secret_bio_rsa_v2"
+        private const val RSA_OAEP_TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
         private const val DEVICE_ONLY_FACTOR = "VAELITH-DEVICE-KEYSTORE-ONLY-V1"
         private const val AAD_PIN_DEK = "VAELITH-PIN-DEK-V1"
         private const val AAD_DEVICE_DEK = "VAELITH-DEVICE-DEK-V1"

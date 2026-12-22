@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Halte deine tägliche Serie am Leben!</string>
     <string name="vx_1908" formatted="false">Wörter &amp; Zeichen</string>
     <string name="vx_1909" formatted="false">Beispiel: Hauptstadt von Palästina :: Jerusalem\nVÆLITH wandelt sie automatisch in Lernkarten mit verteilter Wiederholung um.</string>
+    <string name="vx_1910">Entsperre zuerst den Tresor, um geheime Notizen in das verschlüsselte Backup einzuschließen</string>
+    <string name="vx_1911">Das entpackte Word-Dokument überschreitet die sichere Größenbegrenzung</string>
+    <string name="vx_1912">Tinten-Notizbuch löschen?</string>
+    <string name="vx_1913">Dieses Notizbuch und alle gezeichneten Seiten werden dauerhaft gelöscht.</string>
+    <string name="vx_1914">Papierkorb leeren?</string>
+    <string name="vx_1915">Alle Notizen im Papierkorb werden unwiderruflich gelöscht.</string>
+    <string name="vx_1916">Alle Vorlagen (%1$s)...</string>
+    <string name="vx_1917">Keine passenden Vorlagen</string>
+    <string name="vx_1918">Probiere ein anderes Stichwort oder durchsuche alle 5 Bereiche.</string>
 </resources>

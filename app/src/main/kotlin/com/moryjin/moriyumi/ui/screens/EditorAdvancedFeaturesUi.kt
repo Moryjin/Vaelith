@@ -121,7 +121,7 @@ import java.util.Locale
  * iA Writer-style Paragraph Focus VisualTransformation:
  * Dims surrounding paragraphs smoothly while keeping the active paragraph under the cursor crisp.
  */
-internal class ParagraphFocusVisualTransformation(
+internal data class ParagraphFocusVisualTransformation(
     private val cursorOffset: Int,
     private val textColor: Color,
 ) : VisualTransformation {
@@ -598,7 +598,7 @@ fun BookCompilerDialog(
     }
 
     val includedChapters = orderedChapters.filterNot { it.id in excludedIds }
-    val totalWords = remember(includedChapters.size, excludedIds.size, orderedChapters.size) {
+    val totalWords = remember(includedChapters) {
         includedChapters.sumOf { countWords(it.content) }
     }
 

@@ -785,6 +785,7 @@ fun NotesStudioScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
+                                                    val moveArrow = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) "←" else "→"
                                                     Surface(
                                                         shape = RoundedCornerShape(10.dp),
                                                         color = c.surfaceTint,
@@ -793,7 +794,7 @@ fun NotesStudioScreen(
                                                             .clickable { vm.updateNoteKanbanStatus(note.id, nextStatus) },
                                                     ) {
                                                         Text(
-                                                            text = "← ${nextStatus.badgeEmoji}",
+                                                            text = "$moveArrow ${nextStatus.badgeEmoji}",
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = c.primary,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

@@ -8,7 +8,6 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import java.io.File
 import java.io.OutputStream
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -47,7 +46,7 @@ object MoriyumiMarkdownVaultEngine {
             tr("اسم الملف غير آمن أو يحتوي على مسار اجتياز (Path Traversal)")
         }
         if (candidateFile != null) {
-            require(!Files.isSymbolicLink(candidateFile.toPath())) {
+            require(!VaelithApi24Compat.isLikelySymbolicLink(candidateFile)) {
                 tr("لا يُسمح باستيراد الروابط الرمزية (Symlinks)")
             }
             if (canonicalRoot != null) {

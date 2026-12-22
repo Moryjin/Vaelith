@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,18 +77,32 @@ fun AtelierDotBackdrop(
     modifier: Modifier = Modifier,
     dotColor: Color = MoriyumiTheme.colors.primary.copy(alpha = 0.13f),
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val spacing = 36f
-        var x = spacing / 2f
-        while (x < size.width) {
-            var y = spacing / 2f
-            while (y < size.height) {
-                drawCircle(color = dotColor, radius = 1.6f, center = Offset(x, y))
-                y += spacing
-            }
-            x += spacing
-        }
-    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val spacing = 36f
+                val points = ArrayList<Offset>(((size.width / spacing).toInt() + 1) * ((size.height / spacing).toInt() + 1))
+                var x = spacing / 2f
+                while (x < size.width) {
+                    var y = spacing / 2f
+                    while (y < size.height) {
+                        points.add(Offset(x, y))
+                        y += spacing
+                    }
+                    x += spacing
+                }
+                onDrawBehind {
+                    drawPoints(
+                        points = points,
+                        pointMode = androidx.compose.ui.graphics.PointMode.Points,
+                        color = dotColor,
+                        strokeWidth = 3.2f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
+            },
+    )
 }
 
 @Composable

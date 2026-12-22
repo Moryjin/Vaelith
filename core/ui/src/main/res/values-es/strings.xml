@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">¡Mantén viva tu racha diaria!</string>
     <string name="vx_1908" formatted="false">Palabras y caract.</string>
     <string name="vx_1909" formatted="false">Ejemplo: Capital de Palestina :: Jerusalén\nVÆLITH la convertirá automáticamente en tarjetas de repaso espaciado.</string>
+    <string name="vx_1910">Desbloquea la bóveda primero para incluir notas secretas en la copia cifrada</string>
+    <string name="vx_1911">El documento Word descomprimido supera el límite seguro de tamaño</string>
+    <string name="vx_1912">¿Eliminar cuaderno de tinta?</string>
+    <string name="vx_1913">Este cuaderno y todas sus páginas dibujadas se eliminarán permanentemente.</string>
+    <string name="vx_1914">¿Vaciar la papelera?</string>
+    <string name="vx_1915">Todas las notas de la papelera se eliminarán de forma permanente e irreversible.</string>
+    <string name="vx_1916">Todas las plantillas (%1$s)...</string>
+    <string name="vx_1917">No hay plantillas coincidentes</string>
+    <string name="vx_1918">Prueba otra palabra clave o explora las 5 áreas.</string>
 </resources>

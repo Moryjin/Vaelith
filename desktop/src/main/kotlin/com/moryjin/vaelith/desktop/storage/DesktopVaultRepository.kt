@@ -223,6 +223,14 @@ class DesktopVaultRepository(
         }
     }
 
+    suspend fun updateNoteReminderAt(noteId: String, reminderAtMs: Long?) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            db.updateNoteReminderAt(noteId, reminderAtMs)
+            refreshNotesSync()
+        }
+    }
+
     suspend fun deleteNoteForever(noteId: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()

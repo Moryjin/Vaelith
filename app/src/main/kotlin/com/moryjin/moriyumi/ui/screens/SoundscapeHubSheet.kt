@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -77,11 +78,22 @@ fun SoundscapeHubSheet(
 
     var masterVolume by remember { mutableFloatStateOf(0.86f) }
     var selectedSleepMin by remember {
-        mutableStateOf<Int?>(sleepRemSec?.let { ((it + 59) / 60).coerceAtLeast(1) })
+        mutableStateOf<Int?>(null)
     }
 
-    fun applyMix(nextLayers: List<SoundscapeLayer>, sleepMin: Int? = selectedSleepMin ?: sleepRemSec?.let { ((it + 59) / 60).coerceAtLeast(1) }) {
+    // Keep selectedSleepMin synced when the sleep timer naturally finishes or stops externally
+    LaunchedEffect(sleepRemSec) {
+        if (sleepRemSec == null) {
+            selectedSleepMin = null
+        } else if (selectedSleepMin == null) {
+            val mins = ((sleepRemSec ?: 0) + 59) / 60
+            selectedSleepMin = listOf(15, 30, 60).firstOrNull { mins in (it - 2)..it }
+        }
+    }
+
+    fun applyMix(nextLayers: List<SoundscapeLayer>, sleepMin: Int? = selectedSleepMin) {
         if (nextLayers.isEmpty()) {
+            selectedSleepMin = null
             vm.ambientSounds.stop()
         } else {
             vm.setAmbientMixLayers(

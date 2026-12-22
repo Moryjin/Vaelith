@@ -121,7 +121,15 @@ internal class BackupAndImportCoordinator(
     suspend fun exportBackupJson(passphrase: String? = null): String = withContext(Dispatchers.Default) {
         val includeSecrets = !passphrase.isNullOrBlank()
         val (notes, flds, tgs) = storage.snapshotAllForBackup(includeDecryptedSecrets = includeSecrets)
-        val safeNotes = if (includeSecrets) notes else notes.filterNot { it.isSecretLocked }
+        val safeNotes = if (includeSecrets) {
+            val lockedUnavailable = notes.count { it.isSecretLocked && it.isLockedContentUnavailable }
+            require(lockedUnavailable == 0) {
+                tr("يجب فتح القفل أولاً لتضمين الملاحظات السرية داخل النسخة المشفّرة")
+            }
+            notes
+        } else {
+            notes.filterNot { it.isSecretLocked }
+        }
         val gam = storage.currentGamificationOnce()
         val allDiagrams = storage.getAllDiagramsOnce()
         val allNotebooks = storage.getAllInkNotebooksOnce()
@@ -252,6 +260,32 @@ internal class BackupAndImportCoordinator(
             val active = notes.filter { !it.isTrashed && !it.isSecretLocked }
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
             val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            val existingChildren = HashMap<String, Uri>()
+            runCatching {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+                appContext.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        if (idIdx >= 0 && nameIdx >= 0) {
+                            val childId = cursor.getString(idIdx)
+                            val childName = cursor.getString(nameIdx)
+                            if (!childId.isNullOrBlank() && !childName.isNullOrBlank()) {
+                                existingChildren[childName] = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                            }
+                        }
+                    }
+                }
+            }
             var count = 0
             active.forEach { note ->
                 val safeName = deriveDisplayTitle(note.title, note.content)
@@ -259,17 +293,18 @@ internal class BackupAndImportCoordinator(
                     .take(48)
                     .ifBlank { "note_${note.id.take(6)}" }
                 val fileName = "${safeName}_${note.id.take(5)}.md"
-                val createdUri = DocumentsContract.createDocument(
+                val targetUri = existingChildren[fileName] ?: DocumentsContract.createDocument(
                     appContext.contentResolver,
                     parentDocUri,
                     "text/markdown",
                     fileName,
                 )
-                if (createdUri != null) {
-                    appContext.contentResolver.openOutputStream(createdUri, "wt")?.use { out ->
+                if (targetUri != null) {
+                    appContext.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
                         val front = "# ${deriveDisplayTitle(note.title, note.content)}\n\n${note.content}"
                         out.write(front.toByteArray(Charsets.UTF_8))
                     }
+                    existingChildren[fileName] = targetUri
                     count++
                 }
             }

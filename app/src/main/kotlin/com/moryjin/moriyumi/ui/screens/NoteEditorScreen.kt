@@ -418,7 +418,8 @@ fun NoteEditorScreen(
     var viewingPdfAttachment by remember { mutableStateOf<NoteAttachment?>(null) }
 
     var isRecording by remember { mutableStateOf(false) }
-    var isSpeaking by remember { mutableStateOf(false) }
+    val isSpeaking by vm.ttsEngine.isSpeaking.collectAsStateWithLifecycle()
+    var pendingScrollToHeading by remember(noteId) { mutableStateOf<String?>(null) }
 
     val readingListState = rememberLazyListState()
     val editScrollState = rememberScrollState()
@@ -513,9 +514,10 @@ fun NoteEditorScreen(
     }
 
     fun applyTextMutation(newText: String, cursorPos: Int = newText.length) {
-        if (newText != bodyField.text) {
+        val currentBody = flushActiveSectionToBody()
+        if (newText != currentBody) {
             if (undoStack.size >= 50) undoStack.removeAt(0)
-            undoStack.add(bodyField.text)
+            undoStack.add(currentBody)
             redoStack.clear()
             lastRecordedUndoText = newText
             bodyField = TextFieldValue(newText, TextRange(cursorPos.coerceIn(0, newText.length)))
@@ -528,6 +530,9 @@ fun NoteEditorScreen(
         val base = loadedNote ?: return
         // SEC-03: Never overwrite encrypted secret note payload while locked or unverified!
         if (base.isSecretLocked && (!isSecretUnlockedInSession || base.isLockedContentUnavailable)) return
+        // Never overwrite or snapshot a sealed Time Capsule before its unlock time
+        val unlockAt = base.timeCapsuleUnlockAtMs
+        if (unlockAt != null && unlockAt > System.currentTimeMillis() && !timeCapsuleEarlyOpened) return
         val contentText = flushActiveSectionToBody()
         val next = base.copy(
             title = title,
@@ -607,10 +612,11 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    MoriyumiPdfEngine.exportArabicRtlPdf(title, bodyField.text, out)
+                    MoriyumiPdfEngine.exportArabicRtlPdf(title, exportText, out)
                 } ?: error(tr("تعذر إنشاء ملف PDF"))
             }
             withContext(Dispatchers.Main) {
@@ -627,10 +633,11 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    MoriyumiDocxEngine.exportDocx(deriveDisplayTitle(title, bodyField.text), bodyField.text, out)
+                    MoriyumiDocxEngine.exportDocx(deriveDisplayTitle(title, exportText), exportText, out)
                 } ?: error(tr("تعذر إنشاء ملف Word"))
             }
             withContext(Dispatchers.Main) {
@@ -651,9 +658,10 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val txt = MoriyumiNoteTools.exportPlainText(deriveDisplayTitle(title, bodyField.text), bodyField.text)
+                val txt = MoriyumiNoteTools.exportPlainText(deriveDisplayTitle(title, exportText), exportText)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(txt.toByteArray(Charsets.UTF_8)) }
                     ?: error(tr("تعذر إنشاء ملف TXT"))
             }
@@ -671,9 +679,10 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, bodyField.text)
+                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, exportText)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(md.toByteArray(Charsets.UTF_8)) }
                     ?: error(tr("تعذر إنشاء ملف Markdown"))
             }
@@ -855,10 +864,32 @@ fun NoteEditorScreen(
         }
     }
 
+    // Scroll Reading Mode to any heading selected from Outline or Auto TOC once readingBlocks finish parsing
+    LaunchedEffect(isReadingMode, asyncIndex.readingBlocks, pendingScrollToHeading) {
+        val target = pendingScrollToHeading ?: return@LaunchedEffect
+        if (!isReadingMode || asyncIndex.readingBlocks.isEmpty()) return@LaunchedEffect
+        val blockIdx = asyncIndex.readingBlocks.indexOfFirst { block ->
+            block is ReadingBlock.Heading && block.text.trim().equals(target.trim(), ignoreCase = true)
+        }
+        if (blockIdx >= 0) {
+            readingListState.animateScrollToItem(blockIdx)
+            pendingScrollToHeading = null
+        }
+    }
+
     fun insertAtCursor(snippet: String) {
+        if (useSectionedMode && sections.isNotEmpty()) {
+            activeSectionDraft = if (activeSectionDraft.isEmpty()) snippet else activeSectionDraft + snippet
+            activeSectionDirty = true
+            hasUnsavedChanges = true
+            return
+        }
         val txt = bodyField.text
-        val start = bodyField.selection.start.coerceIn(0, txt.length)
-        val end = bodyField.selection.end.coerceIn(0, txt.length)
+        val nativeEt = if (isMassiveText) massiveEditTextRef else null
+        val rawStart = nativeEt?.selectionStart?.takeIf { it >= 0 } ?: bodyField.selection.start
+        val rawEnd = nativeEt?.selectionEnd?.takeIf { it >= 0 } ?: bodyField.selection.end
+        val start = minOf(rawStart, rawEnd).coerceIn(0, txt.length)
+        val end = maxOf(rawStart, rawEnd).coerceIn(start, txt.length)
         val updated = txt.substring(0, start) + snippet + txt.substring(end)
         applyTextMutation(updated, start + snippet.length)
     }
@@ -1115,8 +1146,9 @@ fun NoteEditorScreen(
             onSelectTextAlign = { vm.setWritingTextAlign(it) },
             onUndo = {
                 if (undoStack.isNotEmpty()) {
+                    val current = flushActiveSectionToBody()
                     val prev = undoStack.removeAt(undoStack.lastIndex)
-                    redoStack.add(bodyField.text)
+                    redoStack.add(current)
                     lastRecordedUndoText = prev
                     bodyField = TextFieldValue(prev, TextRange(prev.length))
                     externalEditVersion += 1
@@ -1124,8 +1156,9 @@ fun NoteEditorScreen(
             },
             onRedo = {
                 if (redoStack.isNotEmpty()) {
+                    val current = flushActiveSectionToBody()
                     val next = redoStack.removeAt(redoStack.lastIndex)
-                    undoStack.add(bodyField.text)
+                    undoStack.add(current)
                     lastRecordedUndoText = next
                     bodyField = TextFieldValue(next, TextRange(next.length))
                     externalEditVersion += 1
@@ -1162,10 +1195,8 @@ fun NoteEditorScreen(
             onToggleSpeak = {
                 if (isSpeaking) {
                     vm.ttsEngine.stop()
-                    isSpeaking = false
                 } else {
-                    vm.ttsEngine.speak(bodyField.text.take(3500))
-                    isSpeaking = true
+                    vm.ttsEngine.speak(flushActiveSectionToBody().take(3500))
                 }
             },
             onOpenPowerProperties = { showPowerProperties = true },
@@ -1349,7 +1380,10 @@ fun NoteEditorScreen(
                                     secretUnlockBusy = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(if (secretUnlockBusy) tr("جارٍ فك التشفير...") else tr("🔓 فك التشفير والفتح"), fontWeight = FontWeight.Bold)
@@ -1512,9 +1546,19 @@ fun NoteEditorScreen(
                         IconButton(
                             onClick = {
                                 if (findMatchIndices.isNotEmpty()) {
-                                    currentMatchIdx = (currentMatchIdx + 1) % findMatchIndices.size
-                                    val pos = findMatchIndices[currentMatchIdx]
-                                    bodyField = bodyField.copy(selection = TextRange(pos, (pos + findQuery.length).coerceAtMost(bodyField.text.length)))
+                                    val txt = flushActiveSectionToBody()
+                                    val safeIdx = (currentMatchIdx + 1) % findMatchIndices.size
+                                    currentMatchIdx = safeIdx
+                                    val pos = findMatchIndices[safeIdx].coerceIn(0, txt.length)
+                                    val end = (pos + findQuery.length).coerceIn(pos, txt.length)
+                                    bodyField = bodyField.copy(selection = TextRange(pos, end))
+                                    if (isMassiveText && !useSectionedMode) {
+                                        massiveEditTextRef?.let { et ->
+                                            val etLen = et.text?.length ?: 0
+                                            et.requestFocus()
+                                            et.setSelection(pos.coerceIn(0, etLen), end.coerceIn(0, etLen))
+                                        }
+                                    }
                                 }
                             },
                             modifier = Modifier.size(32.dp),
@@ -1533,10 +1577,14 @@ fun NoteEditorScreen(
                         OutlinedButton(
                             onClick = {
                                 if (findQuery.isNotBlank() && findMatchIndices.isNotEmpty()) {
-                                    val pos = findMatchIndices[currentMatchIdx]
-                                    val txt = bodyField.text
-                                    val replaced = txt.substring(0, pos) + replaceQuery + txt.substring((pos + findQuery.length).coerceAtMost(txt.length))
-                                    applyTextMutation(replaced, pos + replaceQuery.length)
+                                    val txt = flushActiveSectionToBody()
+                                    val safeIdx = currentMatchIdx.coerceIn(0, findMatchIndices.lastIndex)
+                                    val pos = findMatchIndices[safeIdx].coerceIn(0, txt.length)
+                                    val end = (pos + findQuery.length).coerceIn(pos, txt.length)
+                                    if (end > pos && txt.substring(pos, end).equals(findQuery, ignoreCase = true)) {
+                                        val replaced = txt.substring(0, pos) + replaceQuery + txt.substring(end)
+                                        applyTextMutation(replaced, pos + replaceQuery.length)
+                                    }
                                 }
                             },
                             border = BorderStroke(1.dp, c.border),
@@ -1545,8 +1593,9 @@ fun NoteEditorScreen(
                         Button(
                             onClick = {
                                 if (findQuery.isNotBlank() && findMatchIndices.isNotEmpty()) {
+                                    val txt = flushActiveSectionToBody()
                                     val count = findMatchIndices.size
-                                    val replaced = bodyField.text.replace(findQuery, replaceQuery, ignoreCase = true)
+                                    val replaced = txt.replace(findQuery, replaceQuery, ignoreCase = true)
                                     applyTextMutation(replaced)
                                     Toast.makeText(context, trf("تم استبدال %1\$s موضع", count), Toast.LENGTH_SHORT).show()
                                 }
@@ -1711,11 +1760,12 @@ fun NoteEditorScreen(
             onExportPdf = { pdfExportLauncher.launch("$it.pdf") },
             onExportMd = { mdExportLauncher.launch("$it.md") },
             onShare = {
-                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, bodyField.text)
+                val liveBody = flushActiveSectionToBody()
+                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, liveBody)
                 val safeShareText = if (md.length > 180_000) md.take(180_000) + "\n\n…" else md
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, deriveDisplayTitle(title, bodyField.text))
+                    putExtra(Intent.EXTRA_SUBJECT, deriveDisplayTitle(title, liveBody))
                     putExtra(Intent.EXTRA_TEXT, safeShareText)
                 }
                 runCatching {
@@ -1725,9 +1775,7 @@ fun NoteEditorScreen(
                 }
             },
             onTrash = {
-                isTrashedOut = true
-                loadedNote?.let { vm.moveToTrash(it) }
-                onBack()
+                showDeleteConfirm = true
             },
         )
 
@@ -1755,7 +1803,7 @@ fun NoteEditorScreen(
                         Text(
                             text = sec.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) Color(0xFF061E1A) else c.foreground,
+                            color = if (active) MaterialTheme.colorScheme.onSecondary else c.foreground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
                     }
@@ -2510,9 +2558,10 @@ fun NoteEditorScreen(
     }
 
     if (showNeonPowerSheet) {
+        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
         EditorNeonPowerSheet(
-            currentNote = loadedNote?.copy(title = title, content = bodyField.text, noteKind = noteKind, checklistItems = checklistItems),
-            currentText = bodyField.text,
+            currentNote = loadedNote?.copy(title = title, content = liveBody, noteKind = noteKind, checklistItems = checklistItems),
+            currentText = liveBody,
             hapticsPreset = settings.resolvedHapticsPreset,
             onInsertSnippet = { snippet -> insertAtCursor(snippet) },
             onReplaceWholeText = { replaced ->
@@ -2524,16 +2573,17 @@ fun NoteEditorScreen(
     }
 
     if (showQuoteCardStudio) {
-        val selStart = bodyField.selection.min.coerceIn(0, bodyField.text.length)
-        val selEnd = bodyField.selection.max.coerceIn(0, bodyField.text.length)
+        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
+        val selStart = bodyField.selection.min.coerceIn(0, liveBody.length)
+        val selEnd = bodyField.selection.max.coerceIn(0, liveBody.length)
         val pickedQuote = if (selEnd > selStart) {
-            bodyField.text.substring(selStart, selEnd)
+            liveBody.substring(selStart, selEnd)
         } else {
-            bodyField.text.take(260)
+            liveBody.take(260)
         }
         QuoteCardStudioDialog(
             initialQuote = pickedQuote,
-            sourceTitle = deriveDisplayTitle(title, bodyField.text),
+            sourceTitle = deriveDisplayTitle(title, liveBody),
             onDismiss = { showQuoteCardStudio = false },
         )
     }
@@ -2547,7 +2597,14 @@ fun NoteEditorScreen(
 
     if (showProofreadDialog) {
         val currentText = if (useSectionedMode) activeSectionDraft else bodyField.text
-        val proofIssues = remember(currentText) { VaelithProofreadingEngine.analyze(currentText) }
+        val proofIssues by androidx.compose.runtime.produceState(
+            initialValue = emptyList<com.moryjin.moriyumi.core.data.ProofreadIssue>(),
+            key1 = currentText,
+        ) {
+            value = withContext(Dispatchers.Default) {
+                VaelithProofreadingEngine.analyze(currentText)
+            }
+        }
         EditorProofreadDialog(
             issues = proofIssues,
             onApplyOne = { issue ->
@@ -2615,6 +2672,10 @@ fun NoteEditorScreen(
                 if (idx >= 0) {
                     bodyField = bodyField.copy(selection = TextRange(idx))
                 }
+                if (isReadingMode) {
+                    pendingScrollToHeading = h.title
+                }
+                showAutoToc = false
             },
             onDismiss = { showAutoToc = false },
         )
@@ -2627,15 +2688,7 @@ fun NoteEditorScreen(
             onSelectHeading = { h ->
                 isReadingMode = true
                 showOutlineSheet = false
-                val blockIdx = asyncIndex.readingBlocks.indexOfFirst {
-                    it is ReadingBlock.Heading && it.text == h.text
-                }
-                if (blockIdx >= 0) {
-                    scope.launch {
-                        delay(120L)
-                        readingListState.animateScrollToItem(blockIdx)
-                    }
-                }
+                pendingScrollToHeading = h.text
             },
             onDismiss = { showOutlineSheet = false },
         )
@@ -2657,9 +2710,10 @@ fun NoteEditorScreen(
 
     // Local Version Snapshots History Sheet (with Visual Color Diff!)
     if (showSnapshotsSheet) {
+        val liveBody = if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody() else bodyField.text
         EditorSnapshotsSheet(
             snapshots = snapshots,
-            currentContent = bodyField.text,
+            currentContent = liveBody,
             onSaveSnapshotNow = {
                 persistCurrent(recordVersionSnapshot = true)
                 Toast.makeText(context, tr("تم حفظ لقطة الآن"), Toast.LENGTH_SHORT).show()
@@ -2780,7 +2834,7 @@ fun NoteEditorScreen(
                     title = deriveDisplayTitle(title, bodyField.text),
                     dateKey = vm.todayDateKey(),
                     timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date()),
-                    dayNameAr = tr("اليوم"),
+                    dayNameAr = vm.currentArabicDayName(),
                 )
                 insertAtCursor(if (bodyField.text.isBlank()) expanded else "\n\n$expanded")
             },

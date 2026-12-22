@@ -848,26 +848,30 @@ fun OnboardingTourAssistantOverlay(
 
     val currentStep = steps[stepIndex.coerceIn(0, steps.lastIndex)]
 
-    fun finishAndSave() {
-        vm.updateDailyGoalSettings(
-            dailyWordGoal = selectedGoal,
-            autoIncreaseEnabled = gam.autoIncreaseGoalEnabled,
-            increaseStep = gam.goalIncreaseStep,
-            increaseEveryDays = gam.goalIncreaseEveryDays,
-        )
-        if (personalMsg.isNotBlank()) {
-            vm.updateFocusTimerSettings(
-                graceMinutes = settings.focusLeaveGraceMinutes,
-                repeatMinutes = settings.focusRepeatWarningMinutes,
-                customReturnMessage = personalMsg,
-            )
+    fun finishAndSave(saveChanges: Boolean = true) {
+        if (saveChanges) {
+            if (selectedGoal != gam.dailyWordGoal.coerceIn(250, 1500)) {
+                vm.updateDailyGoalSettings(
+                    dailyWordGoal = selectedGoal,
+                    autoIncreaseEnabled = gam.autoIncreaseGoalEnabled,
+                    increaseStep = gam.goalIncreaseStep,
+                    increaseEveryDays = gam.goalIncreaseEveryDays,
+                )
+            }
+            if (personalMsg.isNotBlank() && personalMsg != settings.focusCustomReturnMessage) {
+                vm.updateFocusTimerSettings(
+                    graceMinutes = settings.focusLeaveGraceMinutes,
+                    repeatMinutes = settings.focusRepeatWarningMinutes,
+                    customReturnMessage = personalMsg,
+                )
+            }
         }
         vm.completeOnboardingTour()
         onFinishTour()
     }
 
     Dialog(
-        onDismissRequest = { finishAndSave() },
+        onDismissRequest = { finishAndSave(saveChanges = false) },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(

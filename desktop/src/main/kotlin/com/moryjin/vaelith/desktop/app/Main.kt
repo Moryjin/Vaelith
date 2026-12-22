@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -653,32 +654,59 @@ fun main(args: Array<String>) {
                 }
                 is VaultAppSession.Locked -> {
                     VaelithDesktopTheme(mode = MoriyumiThemeMode.MORI_GLASS) {
+                        val lockScope = rememberCoroutineScope()
+                        var failedPinAttempts by remember { mutableStateOf(0) }
+                        var pinLockoutUntilNano by remember { mutableStateOf(0L) }
+                        var isUnlocking by remember { mutableStateOf(false) }
+
                         LockOverlay(
                             isPortableMode = config.mode == VaultStorageMode.PORTABLE,
                             errorMessage = active.errorMessage,
                             onUnlock = { enteredPin ->
-                                when (val res = keyManager.unlockOrInitialize(pin = enteredPin)) {
-                                    is UnlockResult.Success -> {
-                                        val unlocked = openUnlockedSession(config, keyManager, res, tray)
-                                        sessionRef.set(unlocked)
-                                        session = unlocked
-                                    }
-                                    UnlockResult.InvalidPin -> {
-                                        val locked = VaultAppSession.Locked("رمز PIN غير صحيح — حاول مرة أخرى")
-                                        sessionRef.set(locked)
-                                        session = locked
-                                    }
-                                    UnlockResult.PinRequired -> {
-                                        val locked = VaultAppSession.Locked("يرجى إدخال رمز PIN للخزنة")
-                                        sessionRef.set(locked)
-                                        session = locked
-                                    }
-                                    is UnlockResult.CorruptedKeyFile -> {
-                                        val fatal = VaultAppSession.FatalError(
-                                            "ملف مفتاح الخزنة تالف (لم يتم المساس ببياناتك): ${res.reason}",
-                                        )
-                                        sessionRef.set(fatal)
-                                        session = fatal
+                                if (isUnlocking) return@LockOverlay
+                                val nowNano = System.nanoTime()
+                                if (pinLockoutUntilNano > nowNano) {
+                                    val remSec = (((pinLockoutUntilNano - nowNano) / 1_000_000_000L) + 1L).coerceAtLeast(1L)
+                                    val locked = VaultAppSession.Locked("تم تقييد المحاولات مؤقتاً — انتظر $remSec ثانية")
+                                    sessionRef.set(locked)
+                                    session = locked
+                                    return@LockOverlay
+                                }
+                                isUnlocking = true
+                                lockScope.launch(Dispatchers.Default) {
+                                    try {
+                                        val res = keyManager.unlockOrInitialize(pin = enteredPin)
+                                        val nextSession = when (res) {
+                                            is UnlockResult.Success -> {
+                                                failedPinAttempts = 0
+                                                pinLockoutUntilNano = 0L
+                                                openUnlockedSession(config, keyManager, res, tray)
+                                            }
+                                            UnlockResult.InvalidPin -> {
+                                                failedPinAttempts += 1
+                                                val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(failedPinAttempts)
+                                                if (lockMs > 0L) {
+                                                    pinLockoutUntilNano = System.nanoTime() + lockMs * 1_000_000L
+                                                    VaultAppSession.Locked("رمز PIN غير صحيح — تم القفل المؤقت لمدة ${lockMs / 1000L} ثانية")
+                                                } else {
+                                                    VaultAppSession.Locked("رمز PIN غير صحيح — حاول مرة أخرى")
+                                                }
+                                            }
+                                            UnlockResult.PinRequired -> {
+                                                VaultAppSession.Locked("يرجى إدخال رمز PIN للخزنة")
+                                            }
+                                            is UnlockResult.CorruptedKeyFile -> {
+                                                VaultAppSession.FatalError(
+                                                    "ملف مفتاح الخزنة تالف (لم يتم المساس ببياناتك): ${res.reason}",
+                                                )
+                                            }
+                                        }
+                                        withContext(Dispatchers.Main) {
+                                            sessionRef.set(nextSession)
+                                            session = nextSession
+                                        }
+                                    } finally {
+                                        isUnlocking = false
                                     }
                                 }
                             },

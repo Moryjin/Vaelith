@@ -110,7 +110,7 @@ object VaelithNotePackageEngine {
         }
 
         return if (isEncrypted) {
-            val b64Zip = java.util.Base64.getEncoder().encodeToString(zipBytes)
+            val b64Zip = VaelithApi24Compat.encodeBase64(zipBytes)
             val envelope = MoriyumiSecurityEngine.encryptAesGcmHex(b64Zip, passphrase!!.trim())
             MAGIC_ENCRYPTED + envelope.toByteArray(Charsets.UTF_8)
         } else {
@@ -134,7 +134,7 @@ object VaelithNotePackageEngine {
                 val envelope = String(bytes, MAGIC_ENCRYPTED.size, bytes.size - MAGIC_ENCRYPTED.size, Charsets.UTF_8)
                 require(envelope.startsWith("MYV3:")) { "صيغة تشفير حزمة .vaelith غير مدعومة" }
                 val b64Zip = MoriyumiSecurityEngine.decryptAesGcmHex(envelope, pass).getOrThrow()
-                java.util.Base64.getDecoder().decode(b64Zip)
+                VaelithApi24Compat.decodeBase64(b64Zip)
             }
             else -> error("الملف ليس حزمة .vaelith صالحة")
         }

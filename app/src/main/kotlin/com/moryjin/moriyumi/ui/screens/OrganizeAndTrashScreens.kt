@@ -194,7 +194,7 @@ fun FoldersAndTagsScreen(
                         )
                         Button(
                             onClick = { vm.createTag(newTagName, chosenColor); newTagName = "" },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                         ) { Text(tr("إضافة")) }
                     }
                 }
@@ -221,6 +221,7 @@ fun TrashScreen(
 ) {
     val c = MoriyumiTheme.colors
     val trashed by vm.trashedNotes.collectAsState()
+    var showEmptyTrashConfirm by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         AtelierTopBar(
@@ -229,12 +230,34 @@ fun TrashScreen(
             onBack = onBack,
             actions = {
                 if (trashed.isNotEmpty()) {
-                    OutlinedButton(onClick = { vm.emptyTrash() }, border = BorderStroke(1.dp, c.error)) {
+                    OutlinedButton(onClick = { showEmptyTrashConfirm = true }, border = BorderStroke(1.dp, c.error)) {
                         Text(tr("إفراغ السلة"), color = c.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             },
         )
+        if (showEmptyTrashConfirm) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showEmptyTrashConfirm = false },
+                containerColor = c.surface,
+                title = { Text(tr("إفراغ سلة المحذوفات؟"), color = c.foreground) },
+                text = { Text(tr("سيتم حذف جميع الملاحظات الموجودة في السلة نهائياً ولا يمكن التراجع."), color = c.muted) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.emptyTrash()
+                            showEmptyTrashConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                    ) { Text(tr("إفراغ السلة")) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showEmptyTrashConfirm = false }) {
+                        Text(tr("إلغاء"), color = c.muted)
+                    }
+                },
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),

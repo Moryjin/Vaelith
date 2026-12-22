@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
@@ -126,7 +127,7 @@ fun VaelithNeonStudiosHubSheet(
 
     // Tab 0 state (Books, Wrapped & Spark)
     val wrapped = remember(summaries) { VaelithWrappedEngine.buildReport(summaries) }
-    var bookTitle by remember { mutableStateOf("مخطوطة VÆLITH") }
+    var bookTitle by remember { mutableStateOf(tr("مخطوطة فاليث")) }
     var bookAuthor by remember { mutableStateOf("") }
 
     // Tab 1 state (Selective PDF, Watermark, PDF Toolkit & Custom Fonts)
@@ -141,7 +142,15 @@ fun VaelithNeonStudiosHubSheet(
     var watermarkOpacity by remember { mutableFloatStateOf(0.14f) }
     var splitFromPage by remember { mutableStateOf("1") }
     var splitToPage by remember { mutableStateOf("3") }
-    var installedFonts by remember { mutableStateOf(VaelithCustomFontManager.listInstalledFonts(context)) }
+    val isDecoySession by vm.isDecoySessionActive.collectAsStateWithLifecycle()
+    var installedFonts by remember { mutableStateOf<List<com.moryjin.moriyumi.core.model.CustomFontRecord>>(emptyList()) }
+    LaunchedEffect(isDecoySession) {
+        installedFonts = if (isDecoySession) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { VaelithCustomFontManager.listInstalledFonts(context) }
+        }
+    }
     val selectedCustomFontId = settings.activeCustomFontId.ifBlank { null }
 
     // Tab 2 state (Universal Import & Offline QR)
@@ -160,7 +169,7 @@ fun VaelithNeonStudiosHubSheet(
                     VaelithCustomFontManager.importFontUri(context, uri, uri.lastPathSegment ?: "font.ttf")
                 }
                 res.onSuccess { added ->
-                    installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
+                    installedFonts = withContext(Dispatchers.IO) { VaelithCustomFontManager.listInstalledFonts(context) }
                     added.firstOrNull()?.id?.let { vm.setActiveCustomFontId(it) }
                     statusMessage = trf("تم استيراد %1\$s خط وتفعيله في المحرر وPDF بنجاح ✨", added.size)
                 }.onFailure { err ->
@@ -412,7 +421,7 @@ fun VaelithNeonStudiosHubSheet(
                                                     id = UUID.randomUUID().toString(),
                                                     title = bookTitle.ifBlank { "VÆLITH Book" },
                                                     author = bookAuthor.ifBlank { "VÆLITH Author" },
-                                                    languageTag = if (settings.appLanguage.startsWith("ar")) "ar" else "en",
+                                                    languageTag = if (com.moryjin.moriyumi.core.model.VaelithI18n.activeLanguageTag.startsWith("ar", ignoreCase = true)) "ar" else "en",
                                                     chapters = fullNotes.mapIndexed { i, n ->
                                                         BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
                                                     },
@@ -645,10 +654,16 @@ fun VaelithNeonStudiosHubSheet(
                                         )
                                         IconButton(
                                             onClick = {
-                                                VaelithCustomFontManager.deleteFont(context, font.id)
-                                                installedFonts = VaelithCustomFontManager.listInstalledFonts(context)
-                                                if (selectedCustomFontId == font.id) {
-                                                    vm.setActiveCustomFontId("")
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        VaelithCustomFontManager.deleteFont(context, font.id)
+                                                    }
+                                                    installedFonts = withContext(Dispatchers.IO) {
+                                                        VaelithCustomFontManager.listInstalledFonts(context)
+                                                    }
+                                                    if (selectedCustomFontId == font.id) {
+                                                        vm.setActiveCustomFontId("")
+                                                    }
                                                 }
                                             },
                                         ) {

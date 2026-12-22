@@ -397,7 +397,7 @@ internal fun TreeGrowthGuidanceCard(
             }
             Button(
                 onClick = onAddRootBranch,
-                colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -83,6 +83,8 @@ import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -90,9 +92,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -412,8 +416,9 @@ fun NotesWorkspaceStudio(
 
     TemplatesPickerDialog(
         visible = showTemplatesDialog,
+        hasActiveNote = activeEditor != null && activeEditor?.note?.isLockedContentUnavailable != true,
         onDismiss = { showTemplatesDialog = false },
-        onSelectTemplate = { template ->
+        onSelectTemplate = { template, insertIntoCurrent ->
             showTemplatesDialog = false
             uiScope.launch {
                 val now = System.currentTimeMillis()
@@ -427,19 +432,36 @@ fun NotesWorkspaceStudio(
                     timeLabel = timeLabel,
                     dayNameAr = dayNameAr,
                 )
-                val expandedBody = MoriyumiKnowledgeEngine.expandTemplate(
-                    template = template.bodyTemplate,
-                    title = expandedTitle,
-                    dateKey = dateKey,
-                    timeLabel = timeLabel,
-                    dayNameAr = dayNameAr,
-                )
-                controller.createNewNote(
-                    kind = NoteKind.TEXT,
-                    folderId = filterState.folderId,
-                    templateContent = expandedBody,
-                    initialTitle = expandedTitle,
-                )
+                val curActive = activeEditor?.note
+                if (insertIntoCurrent && curActive != null) {
+                    val expandedBody = MoriyumiKnowledgeEngine.expandTemplate(
+                        template = template.bodyTemplate,
+                        title = deriveDisplayTitle(curActive.title, curActive.content),
+                        dateKey = dateKey,
+                        timeLabel = timeLabel,
+                        dayNameAr = dayNameAr,
+                    )
+                    controller.updateActiveNote { note ->
+                        val nextContent = if (note.content.isBlank()) expandedBody else "${note.content.trimEnd()}\n\n$expandedBody"
+                        note.copy(content = nextContent)
+                    }
+                    controller.saveActiveNoteNow()
+                    controller.postStatusMessage("تم إدراج قالب «${template.nameAr}» داخل الملاحظة الحالية")
+                } else {
+                    val expandedBody = MoriyumiKnowledgeEngine.expandTemplate(
+                        template = template.bodyTemplate,
+                        title = expandedTitle,
+                        dateKey = dateKey,
+                        timeLabel = timeLabel,
+                        dayNameAr = dayNameAr,
+                    )
+                    controller.createNewNote(
+                        kind = NoteKind.TEXT,
+                        folderId = filterState.folderId,
+                        templateContent = expandedBody,
+                        initialTitle = expandedTitle,
+                    )
+                }
             }
         },
     )
@@ -2079,6 +2101,64 @@ private fun LiveMarkdownReadingPreview(
                             }
                         }
                     }
+                    is ReadingBlock.Table -> {
+                        val hScroll = androidx.compose.foundation.rememberScrollState()
+                        val colWidth = if (block.headers.size <= 3) 140.dp else 112.dp
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = c.surface,
+                            border = BorderStroke(1.dp, c.border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(hScroll),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .background(c.surfaceTint.copy(alpha = 0.85f))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    block.headers.forEach { header ->
+                                        Text(
+                                            text = header,
+                                            fontFamily = VaelithBodyFont,
+                                            fontSize = (fontSizeSp - 1.5f).coerceAtLeast(12f).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = c.primary,
+                                            modifier = Modifier.width(colWidth),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = c.border)
+                                block.rows.forEachIndexed { rowIdx, row ->
+                                    Row(
+                                        modifier = Modifier
+                                            .background(if (rowIdx % 2 == 1) c.background.copy(alpha = 0.28f) else Color.Transparent)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        row.forEach { cell ->
+                                            Text(
+                                                text = cell.ifBlank { "—" },
+                                                fontFamily = VaelithBodyFont,
+                                                fontSize = (fontSizeSp - 2f).coerceAtLeast(12f).sp,
+                                                color = if (cell.isBlank()) c.muted.copy(alpha = 0.6f) else c.foreground,
+                                                modifier = Modifier.width(colWidth),
+                                            )
+                                        }
+                                    }
+                                    if (rowIdx < block.rows.lastIndex) {
+                                        HorizontalDivider(thickness = 0.7.dp, color = c.border.copy(alpha = 0.55f))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     is ReadingBlock.Quote -> {
                         Row(
                             modifier = Modifier
@@ -2372,100 +2452,415 @@ private fun EmptyNotesWorkspaceState(
 @Composable
 private fun TemplatesPickerDialog(
     visible: Boolean,
+    hasActiveNote: Boolean,
     onDismiss: () -> Unit,
-    onSelectTemplate: (NoteTemplate) -> Unit,
+    onSelectTemplate: (template: NoteTemplate, insertIntoCurrent: Boolean) -> Unit,
 ) {
     if (!visible) return
     val c = VaelithDesktopTheme.colors
+    val allTemplates = remember { MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<com.moryjin.moriyumi.core.data.TemplateCategory?>(null) }
+    var selectedTemplateId by remember { mutableStateOf(allTemplates.firstOrNull()?.id) }
+
+    val previewNow = remember { System.currentTimeMillis() }
+    val previewDateKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(previewNow)) }
+    val previewTimeLabel = remember { SimpleDateFormat("HH:mm", Locale.US).format(Date(previewNow)) }
+    val previewDayAr = remember { currentArabicDayName(previewNow) }
+
+    val visibleTemplates = remember(allTemplates, searchQuery, selectedCategory) {
+        val q = searchQuery.trim()
+        allTemplates.filter { tpl ->
+            val matchCat = selectedCategory == null || tpl.category == selectedCategory
+            val matchQ = q.isBlank() ||
+                tpl.nameAr.contains(q, ignoreCase = true) ||
+                tpl.subtitleAr.contains(q, ignoreCase = true) ||
+                tpl.badge.contains(q, ignoreCase = true) ||
+                tpl.category.labelAr.contains(q, ignoreCase = true) ||
+                tpl.bodyTemplate.contains(q, ignoreCase = true)
+            matchCat && matchQ
+        }
+    }
+
+    val selectedTemplate = remember(visibleTemplates, selectedTemplateId) {
+        visibleTemplates.firstOrNull { it.id == selectedTemplateId } ?: visibleTemplates.firstOrNull()
+    }
+
+    val previewBlocks = remember(selectedTemplate?.id, previewDateKey, previewDayAr) {
+        val tpl = selectedTemplate ?: return@remember emptyList()
+        val resolvedTitle = MoriyumiKnowledgeEngine.expandTemplate(
+            template = tpl.defaultTitle,
+            title = tpl.nameAr,
+            dateKey = previewDateKey,
+            timeLabel = previewTimeLabel,
+            dayNameAr = previewDayAr,
+        )
+        val expanded = MoriyumiKnowledgeEngine.expandTemplate(
+            template = tpl.bodyTemplate,
+            title = resolvedTitle,
+            dateKey = previewDateKey,
+            timeLabel = previewTimeLabel,
+            dayNameAr = previewDayAr,
+        )
+        MoriyumiKnowledgeEngine.parseReadingBlocks(expanded)
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         VaelithGlassCard(
             modifier = Modifier
-                .width(540.dp)
+                .width(880.dp)
+                .height(600.dp)
                 .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             containerColor = c.surfaceElevated,
             contentPadding = PaddingValues(0.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = c.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "قوالب فاليث الجاهزة",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.foreground,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = c.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "مكتبة قوالب فاليث (${allTemplates.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = c.foreground,
+                            )
+                            Text(
+                                text = "5 مجالات متخصصة · معاينة فورية حيّة وإدراج مباشر أو ملاحظة جديدة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "إغلاق",
+                            tint = c.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "إغلاق",
-                        tint = c.muted,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-            HorizontalDivider(thickness = 1.dp, color = c.border)
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES, key = { it.id }) { tpl ->
-                    Surface(
+
+                // Search & 5-Domain Category Filter Rail
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(
+                                "ابحث في 52 قالباً (رواية، كورنيل، PRD، يوتيوب، ميزانية...)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "مسح", tint = c.muted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        color = c.surface,
-                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectTemplate(tpl) },
+                            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        val allActive = selectedCategory == null
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (allActive) c.primary.copy(alpha = 0.2f) else c.surface,
+                            border = BorderStroke(1.dp, if (allActive) c.primary else c.border),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedCategory = null },
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tpl.nameAr,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = c.foreground,
-                                )
-                                Text(
-                                    text = tpl.subtitleAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.muted,
-                                )
-                            }
+                            Text(
+                                text = "الكل (${allTemplates.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (allActive) FontWeight.Bold else FontWeight.Medium,
+                                color = if (allActive) c.primary else c.foreground,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                        com.moryjin.moriyumi.core.data.TemplateCategory.entries.forEach { cat ->
+                            val active = selectedCategory == cat
+                            val count = allTemplates.count { it.category == cat }
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = c.surfaceTint,
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (active) c.primary.copy(alpha = 0.2f) else c.surface,
+                                border = BorderStroke(1.dp, if (active) c.primary else c.border),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { selectedCategory = if (active) null else cat },
                             ) {
                                 Text(
-                                    text = tpl.badge,
+                                    text = "${cat.labelAr} ($count)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = c.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) c.primary else c.foreground,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(thickness = 1.dp, color = c.border)
+
+                // 2-Pane Split Body: Template List (Start) + Live Rendered Preview (End)
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    // Left/Start Pane: Filtered Template List
+                    Box(modifier = Modifier.weight(0.44f).fillMaxHeight()) {
+                        if (visibleTemplates.isEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text("لا توجد قوالب مطابقة", style = MaterialTheme.typography.titleSmall, color = c.foreground)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("جرّب كلمة أخرى أو امسح عامل التصفية.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = { searchQuery = ""; selectedCategory = null },
+                                    border = BorderStroke(1.dp, c.primary),
+                                ) {
+                                    Text("مسح البحث", color = c.primary)
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(visibleTemplates, key = { it.id }) { tpl ->
+                                    val isSelected = selectedTemplate?.id == tpl.id
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSelected) c.surfaceTint.copy(alpha = 0.72f) else c.surface,
+                                        border = BorderStroke(1.dp, if (isSelected) c.primary else c.border),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { selectedTemplateId = tpl.id },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = tpl.nameAr,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (isSelected) c.primary else c.foreground,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = tpl.subtitleAr,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = c.muted,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = c.primary.copy(alpha = if (isSelected) 0.22f else 0.12f),
+                                            ) {
+                                                Text(
+                                                    text = tpl.badge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = c.primary,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    VerticalDivider(thickness = 1.dp, color = c.border)
+
+                    // Right/End Pane: Live Expanded Rendered Preview + Action Bar
+                    Column(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
+                        val activeTpl = selectedTemplate
+                        if (activeTpl != null) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = activeTpl.nameAr,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = c.primary,
+                                    )
+                                    Surface(shape = RoundedCornerShape(6.dp), color = c.surfaceTint) {
+                                        Text(
+                                            text = activeTpl.category.labelAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.muted,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(thickness = 0.8.dp, color = c.border.copy(alpha = 0.6f))
+                                previewBlocks.forEach { block ->
+                                    when (block) {
+                                        is ReadingBlock.Heading -> Text(
+                                            text = block.text,
+                                            style = if (block.level == 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (block.level == 1) c.primary else c.foreground,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                        is ReadingBlock.Callout -> Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = c.primary.copy(alpha = 0.10f),
+                                            border = BorderStroke(1.dp, c.primary.copy(alpha = 0.35f)),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(block.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.primary)
+                                                block.bodyLines.forEach { ln ->
+                                                    Text(ln, style = MaterialTheme.typography.bodySmall, color = c.foreground.copy(alpha = 0.9f))
+                                                }
+                                            }
+                                        }
+                                        is ReadingBlock.Table -> Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = c.surface,
+                                            border = BorderStroke(1.dp, c.border),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .background(c.surfaceTint.copy(alpha = 0.8f))
+                                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    block.headers.forEach { h ->
+                                                        Text(h, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c.primary, modifier = Modifier.width(96.dp))
+                                                    }
+                                                }
+                                                block.rows.take(5).forEach { r ->
+                                                    HorizontalDivider(thickness = 0.6.dp, color = c.border.copy(alpha = 0.5f))
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    ) {
+                                                        r.forEach { cell ->
+                                                            Text(cell.ifBlank { "—" }, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.width(96.dp))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        is ReadingBlock.ChecklistItem -> Text(
+                                            text = "☐ ${block.text}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.foreground,
+                                        )
+                                        is ReadingBlock.BulletItem -> Text(
+                                            text = "• ${block.text}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.foreground.copy(alpha = 0.9f),
+                                        )
+                                        is ReadingBlock.Quote -> Text(
+                                            text = "❝ ${block.text}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.muted,
+                                        )
+                                        is ReadingBlock.CodeBlock -> Text(
+                                            text = block.code,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.primary,
+                                        )
+                                        ReadingBlock.Divider -> HorizontalDivider(thickness = 0.7.dp, color = c.border)
+                                        is ReadingBlock.Paragraph -> Text(
+                                            text = block.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.foreground.copy(alpha = 0.9f),
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = c.border)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(
+                                    onClick = { onSelectTemplate(activeTpl, false) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("إنشاء ملاحظة جديدة", fontWeight = FontWeight.Bold)
+                                }
+                                if (hasActiveNote) {
+                                    OutlinedButton(
+                                        onClick = { onSelectTemplate(activeTpl, true) },
+                                        border = BorderStroke(1.dp, c.primary),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text("إدراج في الملاحظة الحالية", color = c.primary, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }

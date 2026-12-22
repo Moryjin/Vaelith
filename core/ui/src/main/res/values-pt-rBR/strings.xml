@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Mantenha sua sequência diária viva!</string>
     <string name="vx_1908" formatted="false">Palavras e car.</string>
     <string name="vx_1909" formatted="false">Exemplo: Capital da Palestina :: Jerusalém\nO VÆLITH transforma automaticamente em cartões de revisão espaçada.</string>
+    <string name="vx_1910">Desbloqueie o cofre primeiro para incluir notas secretas no backup criptografado</string>
+    <string name="vx_1911">O documento Word descompactado excede o limite seguro de tamanho</string>
+    <string name="vx_1912">Excluir caderno de tinta?</string>
+    <string name="vx_1913">Este caderno e todas as suas páginas desenhadas serão excluídos permanentemente.</string>
+    <string name="vx_1914">Esvaziar a lixeira?</string>
+    <string name="vx_1915">Todas as notas na lixeira serão excluídas permanentemente e não poderão ser recuperadas.</string>
+    <string name="vx_1916">Todos os modelos (%1$s)...</string>
+    <string name="vx_1917">Nenhum modelo correspondente</string>
+    <string name="vx_1918">Tente outra palavra-chave ou explore todas as 5 áreas.</string>
 </resources>

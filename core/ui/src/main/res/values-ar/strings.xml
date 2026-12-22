@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">حافظ على سلسلتك اليومية!</string>
     <string name="vx_1908" formatted="false">كلمات وحروف</string>
     <string name="vx_1909" formatted="false">مثل: عاصمة فلسطين :: القدس\nوسيحوّلها فاليث تلقائياً إلى بطاقات للمراجعة المتباعدة.</string>
+    <string name="vx_1910">يجب فتح القفل أولاً لتضمين الملاحظات السرية داخل النسخة المشفّرة</string>
+    <string name="vx_1911">حجم ملف Word المفكوك يتجاوز الحد الآمن</string>
+    <string name="vx_1912">حذف دفتر الحبر؟</string>
+    <string name="vx_1913">سيتم حذف هذا الدفتر وجميع صفحاته المرسومة نهائياً.</string>
+    <string name="vx_1914">إفراغ سلة المحذوفات؟</string>
+    <string name="vx_1915">سيتم حذف جميع الملاحظات الموجودة في السلة نهائياً ولا يمكن التراجع.</string>
+    <string name="vx_1916">كل القوالب (%1$s)...</string>
+    <string name="vx_1917">لا توجد قوالب مطابقة</string>
+    <string name="vx_1918">جرّب كلمة أخرى أو استعرض جميع المجالات الخمسة.</string>
 </resources>

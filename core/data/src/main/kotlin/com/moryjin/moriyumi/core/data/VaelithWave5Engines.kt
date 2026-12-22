@@ -6,8 +6,7 @@ import com.moryjin.moriyumi.core.model.NoteSummary
 import com.moryjin.moriyumi.core.model.ReadingBookTrackerItem
 import com.moryjin.moriyumi.core.model.SmartFolderRule
 import java.io.ByteArrayOutputStream
-import java.time.LocalDate
-import java.util.Base64
+import java.util.Calendar
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.Inflater
@@ -185,7 +184,7 @@ object OfflineQrNoteCodec {
 
             val deflated = deflate(rawPayload)
             val crcHex = crc32Hex(deflated)
-            val b64 = Base64.getUrlEncoder().withoutPadding().encodeToString(deflated)
+            val b64 = VaelithApi24Compat.encodeBase64UrlNoPadding(deflated)
             val full = "$PREFIX$crcHex:$b64"
             if (full.length <= MAX_QR_CHARS) {
                 return Result.success(full)
@@ -210,7 +209,7 @@ object OfflineQrNoteCodec {
         }
         val expectedCrc = rest.substring(0, 8)
         val b64 = rest.substring(9)
-        val compressed = runCatching { Base64.getUrlDecoder().decode(b64) }.getOrElse {
+        val compressed = runCatching { VaelithApi24Compat.decodeBase64Url(b64) }.getOrElse {
             return Result.failure(IllegalArgumentException("فشل فك ترميز رمز QR."))
         }
         val actualCrc = crc32Hex(compressed)
@@ -312,13 +311,15 @@ object TrackersAndSparkEngine {
      * Computes consecutive daily streak up to [todayKey] (`YYYY-MM-DD`).
      */
     fun computeHabitStreak(habit: HabitTrackerItem, todayKey: String): Int {
-        val today = runCatching { LocalDate.parse(todayKey) }.getOrNull() ?: return 0
+        val cursor = VaelithApi24Compat.parseIsoDateKeyUtc(todayKey) ?: return 0
         val completed = habit.completedDateKeys.toSet()
-        var cursor = if (todayKey in completed) today else today.minusDays(1)
+        if (todayKey !in completed) {
+            cursor.add(Calendar.DAY_OF_YEAR, -1)
+        }
         var streak = 0
-        while (cursor.toString() in completed) {
+        while (VaelithApi24Compat.formatIsoDateKeyUtc(cursor) in completed) {
             streak++
-            cursor = cursor.minusDays(1)
+            cursor.add(Calendar.DAY_OF_YEAR, -1)
             if (streak > 3650) break
         }
         return streak

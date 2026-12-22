@@ -324,4 +324,20 @@ object NoteReminderScheduler {
             NotificationManagerCompat.from(context).cancel(stableRequestCode("pin", noteId))
         }
     }
+
+    /** Cancels all active pinned status-bar note notifications (e.g. when vault locks or PIN is configured). */
+    fun unpinAllStatusBarNotes(context: Context) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.activeNotifications
+                    .filter { it.notification.channelId == NoteReminderReceiver.CHANNEL_PINNED }
+                    .forEach { nm.cancel(it.tag, it.id) }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                nm.activeNotifications
+                    .filter { (it.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0 }
+                    .forEach { nm.cancel(it.tag, it.id) }
+            }
+        }
+    }
 }

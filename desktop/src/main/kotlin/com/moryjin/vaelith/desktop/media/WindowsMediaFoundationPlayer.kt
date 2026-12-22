@@ -172,36 +172,48 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
         }
     }
 
+    private val mciExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Vaelith-WinmmMci").apply { isDaemon = true }
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         stop()
+        runCatching { mciExecutor.shutdown() }
     }
 
-    private fun tryPlayWavClipLocked(file: Path): Boolean = runCatching {
-        AudioSystem.getAudioInputStream(file.toFile()).use { ais ->
-            val clip = AudioSystem.getClip()
-            clip.open(ais)
-            clip.addLineListener { ev ->
-                if (ev.type == LineEvent.Type.STOP && clip.microsecondPosition >= clip.microsecondLength) {
-                    _state.value = _state.value.copy(isPlaying = false, positionMs = clip.microsecondLength / 1000L)
+    private fun tryPlayWavClipLocked(file: Path): Boolean {
+        var clip: javax.sound.sampled.Clip? = null
+        return runCatching {
+            AudioSystem.getAudioInputStream(file.toFile()).use { ais ->
+                val created = AudioSystem.getClip()
+                clip = created
+                created.open(ais)
+                created.addLineListener { ev ->
+                    if (ev.type == LineEvent.Type.STOP && created.microsecondPosition >= created.microsecondLength) {
+                        _state.value = _state.value.copy(isPlaying = false, positionMs = created.microsecondLength / 1000L)
+                    }
                 }
+                created.start()
+                activeClip = created
+                _state.value = AudioPlaybackState(
+                    activePath = file,
+                    isPlaying = true,
+                    positionMs = 0L,
+                    durationMs = created.microsecondLength / 1000L,
+                    errorMessage = null,
+                )
+                true
             }
-            clip.start()
-            activeClip = clip
-            _state.value = AudioPlaybackState(
-                activePath = file,
-                isPlaying = true,
-                positionMs = 0L,
-                durationMs = clip.microsecondLength / 1000L,
-                errorMessage = null,
-            )
-            true
+        }.getOrElse {
+            runCatching { clip?.close() }
+            false
         }
-    }.getOrDefault(false)
+    }
 
     private fun tryPlayWindowsNativeLocked(file: Path): Boolean {
         val absPath = file.toAbsolutePath().normalize().toString().replace("\"", "")
-        // Prefer MCI mpegvideo/MediaFoundation pipeline (natively plays .m4a/.mp3/.aac/.wav on Windows 10/11)
+        // Use dedicated single-thread MCI dispatcher (Win32 MCI requires thread affinity for open/play/seek/close)
         if (winmm != null) {
             val openRc = sendMci("open \"$absPath\" type mpegvideo alias $mciAlias")
                 .takeIf { it == 0 } ?: sendMci("open \"$absPath\" alias $mciAlias")
@@ -223,41 +235,27 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
                 mciOpen = false
             }
         }
-        // Fallback: probe Media Foundation player directly if MCI codec wasn't registered
-        if (mfPlayAvailable) {
-            return runCatching {
-                val mf = Native.load("mfplay", MfPlayLib::class.java)
-                val outRef = PointerByReference()
-                val hr = mf.MFPCreateMediaPlayer(WString(absPath), true, 0, null, null, outRef)
-                if (hr >= 0 && outRef.value != null) {
-                    _state.value = AudioPlaybackState(
-                        activePath = file,
-                        isPlaying = true,
-                        positionMs = 0L,
-                        durationMs = 0L,
-                        errorMessage = null,
-                    )
-                    true
-                } else {
-                    false
-                }
-            }.getOrDefault(false)
-        }
         return false
     }
 
     private fun sendMci(command: String): Int {
         val mm = winmm ?: return -1
-        return runCatching { mm.mciSendStringW(WString(command), null, 0, null) }.getOrDefault(-1)
+        return runCatching {
+            mciExecutor.submit<Int> {
+                mm.mciSendStringW(WString(command), null, 0, null)
+            }.get(3, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrDefault(-1)
     }
 
     private fun queryMciLong(command: String): Long {
         val mm = winmm ?: return 0L
-        val buf = CharArray(128)
-        val rc = runCatching { mm.mciSendStringW(WString(command), buf, buf.size, null) }.getOrDefault(-1)
-        if (rc != 0) return 0L
-        val text = String(buf).substringBefore('\u0000').trim()
-        return text.toLongOrNull() ?: 0L
+        return runCatching {
+            mciExecutor.submit<Long> {
+                val buf = CharArray(128)
+                val rc = mm.mciSendStringW(WString(command), buf, buf.size, null)
+                if (rc != 0) 0L else String(buf).substringBefore('\u0000').trim().toLongOrNull() ?: 0L
+            }.get(3, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrDefault(0L)
     }
 
     private fun stopLocked(clearError: Boolean) {

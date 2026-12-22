@@ -192,7 +192,8 @@ class MainActivity : FragmentActivity() {
 
             MoriyumiAppTheme(
                 mode = settings.themeMode,
-                reduceMotion = settings.reduceMotion,
+                reduceMotion = settings.reduceMotion || settings.resolvedMotionPreset != com.moryjin.moriyumi.core.model.VaelithMotionPreset.FULL,
+                hapticsPreset = settings.resolvedHapticsPreset,
                 languageTag = effectiveLanguage.tag,
             ) {
                 val rootStage = when {
@@ -494,6 +495,7 @@ private fun MoriyumiShell(
     }
 
     LaunchedEffect(quickNewNoteTrigger) {
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         if (quickNewNoteTrigger > 0) {
             val id = vm.createNewNote()
             openNoteRoute(id)
@@ -501,6 +503,7 @@ private fun MoriyumiShell(
     }
 
     LaunchedEffect(quickNewChecklistTrigger) {
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         if (quickNewChecklistTrigger > 0) {
             val id = vm.createChecklistNote()
             openNoteRoute(id)
@@ -917,6 +920,10 @@ private fun MoriyumiShell(
                     openNoteRoute(id)
                 }
             },
+            onOpenAllTemplates = {
+                showTitleFirstNewNoteDialog = false
+                showTemplatesDialog = true
+            },
             onDismiss = { showTitleFirstNewNoteDialog = false },
         )
     }
@@ -934,7 +941,7 @@ private fun MoriyumiShell(
             onDismiss = { showTemplatesDialog = false },
             onSelectTemplate = { tpl ->
                 scope.launch {
-                    val id = vm.createNoteFromTemplate(tpl)
+                    val id = vm.createNoteFromTemplate(tpl, folderId = vm.selectedFolderFilter.value)
                     openNoteRoute(id)
                 }
             },
@@ -978,7 +985,7 @@ private fun MoriyumiShell(
     }
     com.moryjin.moriyumi.ui.components.VaelithDynamicCapsule(
         state = capsuleState,
-        enabled = settings.interactiveNotchEnabled,
+        enabled = settings.interactiveNotchEnabled && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open,
         reduceMotion = settings.reduceMotion,
         onStopAction = {
             if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
@@ -987,12 +994,18 @@ private fun MoriyumiShell(
                 vm.stopFocusWritingSession()
             }
         },
+        onStopTimerAction = {
+            vm.stopFocusWritingSession()
+        },
         onOpenHub = {
             if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
                 showSoundscapeHubSheet = true
             } else {
                 showFocusGoalSheet = true
             }
+        },
+        onOpenFocusHub = {
+            showFocusGoalSheet = true
         },
     )
 

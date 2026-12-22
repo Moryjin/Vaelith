@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">毎日の連続記録を守ろう！</string>
     <string name="vx_1908" formatted="false">語数と文字数</string>
     <string name="vx_1909" formatted="false">例：パレスチナの首都 :: エルサレム\nVÆLITH が自動的に間隔反復カードへ変換します。</string>
+    <string name="vx_1910">暗号化バックアップに秘密のメモを含めるには、先にロックを解除してください</string>
+    <string name="vx_1911">展開された Word 文書が安全なサイズ上限を超えています</string>
+    <string name="vx_1912">インクノートを削除しますか？</string>
+    <string name="vx_1913">このノートとすべての手書きページが完全に削除されます。</string>
+    <string name="vx_1914">ゴミ箱を空にしますか？</string>
+    <string name="vx_1915">ゴミ箱内のすべてのメモは完全に削除され、元に戻せません。</string>
+    <string name="vx_1916">すべてのテンプレート (%1$s)...</string>
+    <string name="vx_1917">一致するテンプレートがありません</string>
+    <string name="vx_1918">別のキーワードを試すか、5つの分野すべてをご覧ください。</string>
 </resources>

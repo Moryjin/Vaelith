@@ -33,9 +33,11 @@ class DesktopAudioRecorder : AutoCloseable {
         if (closed.get()) return false
         synchronized(lock) {
             if (_isRecording.value) return false
+            var openedLine: TargetDataLine? = null
             return runCatching {
                 val format = AudioFormat(SAMPLE_RATE.toFloat(), BITS_PER_SAMPLE, CHANNELS, true, false)
                 val line = AudioSystem.getTargetDataLine(format)
+                openedLine = line
                 line.open(format)
                 line.start()
 
@@ -48,11 +50,13 @@ class DesktopAudioRecorder : AutoCloseable {
 
                 captureThread = Thread({
                     val chunk = ByteArray(4096)
+                    var capturedBytes = 0L
                     try {
-                        while (_isRecording.value && line.isOpen) {
+                        while (_isRecording.value && line.isOpen && capturedBytes < MAX_PCM_BYTES) {
                             val read = line.read(chunk, 0, chunk.size)
                             if (read > 0) {
                                 synchronized(baos) { baos.write(chunk, 0, read) }
+                                capturedBytes += read
                             }
                         }
                     } catch (_: Throwable) {
@@ -64,6 +68,11 @@ class DesktopAudioRecorder : AutoCloseable {
                 }
                 true
             }.getOrElse {
+                runCatching { openedLine?.stop() }
+                runCatching { openedLine?.close() }
+                captureLine = null
+                pcmBuffer = null
+                targetPath = null
                 _isRecording.value = false
                 false
             }
@@ -93,13 +102,15 @@ class DesktopAudioRecorder : AutoCloseable {
             pcmBuffer = null
 
             val pcmBytes = if (baos != null) synchronized(baos) { baos.toByteArray() } else ByteArray(0)
+            var writeSucceeded = false
             if (outPath != null && pcmBytes.isNotEmpty()) {
-                runCatching {
+                writeSucceeded = runCatching {
                     outPath.parent?.let { Files.createDirectories(it) }
                     val wav = wrapPcmAsWav(pcmBytes, SAMPLE_RATE, CHANNELS, BITS_PER_SAMPLE)
                     Files.write(outPath, wav)
-                }
+                }.isSuccess
             }
+            if (!writeSucceeded) return 0
             val bytesPerSecond = SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8)
             val fromPcm = if (pcmBytes.isNotEmpty()) (pcmBytes.size / bytesPerSecond).coerceAtLeast(1) else 0
             val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(1)
@@ -118,6 +129,7 @@ class DesktopAudioRecorder : AutoCloseable {
         const val SAMPLE_RATE = 44_100
         const val CHANNELS = 1
         const val BITS_PER_SAMPLE = 16
+        private const val MAX_PCM_BYTES = 64L * 1024L * 1024L // ~12 min mono 44.1kHz cap to protect RAM
 
         fun wrapPcmAsWav(
             pcmData: ByteArray,

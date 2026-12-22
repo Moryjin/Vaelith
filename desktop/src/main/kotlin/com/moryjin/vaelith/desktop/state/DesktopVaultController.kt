@@ -917,7 +917,8 @@ class DesktopVaultController(
             openNote(existingSummary.id)
             return _activeEditor.value!!.note
         }
-        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.first()
+        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.firstOrNull { it.id == "tpl_daily" }
+            ?: MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.first()
         val timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date(now))
         val dayNameAr = arabicDayName(now)
         val expanded = MoriyumiKnowledgeEngine.expandTemplate(
@@ -1231,20 +1232,42 @@ class DesktopVaultController(
     }
 
     suspend fun openOrCreateDailyNote(dateKey: String): NoteItem {
-        val existing = repo.activeSummaries.value.firstOrNull { it.calendarDateKey == dateKey }
+        val targetTitle = MoriyumiKnowledgeEngine.dailyNoteTitle(dateKey)
+        val existing = repo.activeSummaries.value.firstOrNull {
+            !it.isSecretLocked && (
+                it.calendarDateKey == dateKey ||
+                    MoriyumiKnowledgeEngine.normalizeTitle(it.title) == MoriyumiKnowledgeEngine.normalizeTitle(targetTitle)
+                )
+        }
         if (existing != null) {
             openNote(existing.id)
             return repo.getNoteById(existing.id) ?: createNewNote()
         }
+        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.firstOrNull { it.id == "tpl_daily" }
+        val now = nowProvider()
+        val parsedMs = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateKey)?.time }.getOrNull() ?: now
+        val timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date(now))
+        val expanded = if (tpl != null) {
+            MoriyumiKnowledgeEngine.expandTemplate(
+                template = tpl.bodyTemplate,
+                title = targetTitle,
+                dateKey = dateKey,
+                timeLabel = timeLabel,
+                dayNameAr = arabicDayName(parsedMs),
+            )
+        } else {
+            "# $targetTitle\n\n"
+        }
         val created = createNewNote(
             kind = NoteKind.TEXT,
             folderId = null,
-            templateContent = "# يومية $dateKey\n\n## أهم أولويات اليوم\n- \n\n## خواطر وملاحظات\n",
+            templateContent = expanded,
+            initialTitle = targetTitle,
         )
         mutateNoteMetadata(created.id) {
-            it.copy(title = "يومية $dateKey", calendarDateKey = dateKey)
+            it.copy(title = targetTitle, calendarDateKey = dateKey)
         }
-        return repo.getNoteById(created.id) ?: created.copy(title = "يومية $dateKey", calendarDateKey = dateKey)
+        return repo.getNoteById(created.id) ?: created.copy(title = targetTitle, calendarDateKey = dateKey)
     }
 
     suspend fun markAchievementsSeen() {
@@ -1303,8 +1326,15 @@ class DesktopVaultController(
     suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
+            require(!note.isLockedContentUnavailable) { "افتح الملاحظة السرية أولاً قبل تصديرها بصيغة .vaelith." }
+            val unlockAt = note.timeCapsuleUnlockAtMs
+            require(unlockAt == null || unlockAt <= nowProvider()) {
+                "لا يمكن تصدير كبسولة زمنية مغلقة قبل موعد فتحها."
+            }
+            // Strip local host attachment paths so internal file paths are never leaked in shared packages
+            val sanitizedNote = note.copy(attachments = emptyList())
             val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
-                note = note,
+                note = sanitizedNote,
                 passphrase = passphrase?.takeIf { it.isNotBlank() },
             )
             outputPath.parent?.let { Files.createDirectories(it) }

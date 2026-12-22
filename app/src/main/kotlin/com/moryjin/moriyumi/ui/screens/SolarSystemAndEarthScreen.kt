@@ -294,7 +294,7 @@ fun SolarSystemAndEarthScreen(
                         }
                     }
                 }
-                .pointerInput(stage, activePlanetId, planets, earthNotePins) {
+                .pointerInput(stage, activePlanetId, activeMoon?.id, planets, earthNotePins) {
                     detectTapGestures { tap ->
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.42f

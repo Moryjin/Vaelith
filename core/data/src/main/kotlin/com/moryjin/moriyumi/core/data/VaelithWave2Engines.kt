@@ -114,6 +114,12 @@ object CustomFontValidator {
                             bytes = fontBytes,
                         )
                     }
+                } else if (!entry.isDirectory) {
+                    // Drain skipped non-font entries under the global decompressed byte cap to defeat Zip-Bombs
+                    val skipBudget = (maxTotalBytes - totalDecompressedBytes).coerceAtLeast(0L)
+                    val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                    require(drained >= 0L) { "الحجم الإجمالي لحزمة الخطوط يتجاوز الحد الآمن (32 MB)" }
+                    totalDecompressedBytes += drained
                 }
                 zis.closeEntry()
             }

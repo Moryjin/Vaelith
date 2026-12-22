@@ -45,19 +45,19 @@ internal class SecurityLockCoordinator(
     }
 
     @Volatile
-    private var lastInteractionMs: Long = System.currentTimeMillis()
+    private var lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime()
 
     fun setInitialLocked(locked: Boolean) {
         _isLocked.value = locked
     }
 
     fun recordUserActivity() {
-        lastInteractionMs = System.currentTimeMillis()
+        lastInteractionElapsedMs = SystemClock.elapsedRealtime()
     }
 
     fun checkAutoLockOnResume() {
         val s = settingsFlow.value
-        if (MoriyumiSecurityEngine.shouldAutoLock(s.securityEnabled, lastInteractionMs, System.currentTimeMillis(), s.autoLockMinutes)) {
+        if (MoriyumiSecurityEngine.shouldAutoLock(s.securityEnabled, lastInteractionElapsedMs, SystemClock.elapsedRealtime(), s.autoLockMinutes)) {
             lockNow()
         }
     }
@@ -68,7 +68,7 @@ internal class SecurityLockCoordinator(
             if (s.autoLockMinutes <= 0) {
                 lockNow()
             } else {
-                lastInteractionMs = System.currentTimeMillis()
+                lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             }
         }
     }
@@ -83,6 +83,8 @@ internal class SecurityLockCoordinator(
                 val exportsDir = java.io.File(appContext.cacheDir, "exports")
                 exportsDir.listFiles()?.forEach { runCatching { it.delete() } }
             }
+            // Scrub any pinned status-bar note notifications so plaintext snippets never linger when locked
+            NoteReminderScheduler.unpinAllStatusBarNotes(appContext)
             MoriyumiVisualWidgets.refreshAll(
                 context = appContext,
                 activeNotes = emptyList(),
@@ -119,7 +121,7 @@ internal class SecurityLockCoordinator(
             if (storage.secretKeyManager.isUnlocked()) {
                 storage.migrateLegacyPlaintextSecretNotes()
             }
-            lastInteractionMs = System.currentTimeMillis()
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
             _isLocked.value = false
             withContext(Dispatchers.Main) { onResult?.invoke(true) }
@@ -170,7 +172,7 @@ internal class SecurityLockCoordinator(
                 storage.secretKeyManager.syncBiometricWrappedDek()
             }
             storage.migrateLegacyPlaintextSecretNotes()
-            lastInteractionMs = System.currentTimeMillis()
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
             _isLocked.value = false
             MoriyumiViewModel.PinVerifyResult(success = true)
@@ -180,7 +182,7 @@ internal class SecurityLockCoordinator(
             if (isDecoyMatch) {
                 // Keep DEK wiped and do NOT reset failedPinAttempts (prevents brute-force counter reset via Decoy PIN)
                 storage.secretKeyManager.wipeActiveDek()
-                lastInteractionMs = System.currentTimeMillis()
+                lastInteractionElapsedMs = SystemClock.elapsedRealtime()
                 setDecoySession(true)
                 _isLocked.value = false
                 return@withContext MoriyumiViewModel.PinVerifyResult(success = true)
@@ -239,7 +241,7 @@ internal class SecurityLockCoordinator(
             storage.secretKeyManager.unlockWithPin(pin)
             if (s.biometricEnabled) storage.secretKeyManager.syncBiometricWrappedDek()
             storage.migrateLegacyPlaintextSecretNotes()
-            lastInteractionMs = System.currentTimeMillis()
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
             _isLocked.value = false
             MoriyumiViewModel.PinVerifyResult(success = true)
@@ -317,6 +319,8 @@ internal class SecurityLockCoordinator(
             storage.secretKeyManager.configurePinProtection(newPin)
             if (biometricEnabled) {
                 storage.secretKeyManager.syncBiometricWrappedDek()
+            } else {
+                storage.secretKeyManager.clearBiometricWrappedDek()
             }
             storage.updateSettings {
                 it.copy(
@@ -332,8 +336,9 @@ internal class SecurityLockCoordinator(
                 )
             }
             storage.migrateLegacyPlaintextSecretNotes()
-            lastInteractionMs = System.currentTimeMillis()
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
+            NoteReminderScheduler.unpinAllStatusBarNotes(appContext)
             MoriyumiVisualWidgets.refreshAll(appContext, emptyList(), emptySet(), 0, appLockEnabled = true)
         }
     }
@@ -365,6 +370,7 @@ internal class SecurityLockCoordinator(
                 }
                 storage.secretKeyManager.unlockWithPin(currentPin)
                 storage.secretKeyManager.downgradePinToDeviceKeystore()
+                storage.secretKeyManager.clearBiometricWrappedDek()
             }
             storage.updateSettings {
                 it.copy(
@@ -411,7 +417,7 @@ internal class SecurityLockCoordinator(
                 if (settingsFlow.value.biometricEnabled) {
                     storage.secretKeyManager.syncBiometricWrappedDek()
                 }
-                lastInteractionMs = System.currentTimeMillis()
+                lastInteractionElapsedMs = SystemClock.elapsedRealtime()
                 setDecoySession(false)
                 _isLocked.value = false
             }
@@ -431,11 +437,17 @@ internal class SecurityLockCoordinator(
                 isLockedContentUnavailable = false,
                 updatedAtMs = System.currentTimeMillis(),
             )
-            storage.saveNote(updated)
-            if (updated.isStatusBarPinned) {
-                NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
+            runCatching { storage.saveNote(updated) }.onSuccess {
+                if (nextLocked) {
+                    // Purge historical plaintext snapshots & flashcards for the newly locked note
+                    runCatching { storage.deleteSnapshotsForNote(noteId) }
+                    runCatching { storage.deleteFlashcardsForNote(noteId) }
+                }
+                if (updated.isStatusBarPinned) {
+                    NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
+                }
+                onRefreshStickyWidget()
             }
-            onRefreshStickyWidget()
         }
     }
 }

@@ -13,6 +13,7 @@ import android.graphics.RectF as AndroidRectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -192,25 +193,35 @@ fun PdfViewerDialogScreen(
         }
     }
 
-    val rendererHolder = remember(uriString) {
-        runCatching {
-            require(
-                com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(
-                    uriString = uriString,
-                    appPackageName = context.packageName,
-                ),
-            ) { tr("تعذر فتح ملف PDF") }
-            val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
-                ?: error(tr("تعذر فتح ملف PDF"))
-            try {
-                pfd to PdfRenderer(pfd)
-            } catch (t: Throwable) {
-                runCatching { pfd.close() }
-                throw t
+    var rendererHolder by remember(uriString) {
+        mutableStateOf<Pair<ParcelFileDescriptor, PdfRenderer>?>(null)
+    }
+
+    LaunchedEffect(uriString) {
+        errorMsg = null
+        val opened = withContext(Dispatchers.IO) {
+            runCatching {
+                require(
+                    com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(
+                        uriString = uriString,
+                        appPackageName = context.packageName,
+                    ),
+                ) { tr("تعذر فتح ملف PDF") }
+                val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
+                    ?: error(tr("تعذر فتح ملف PDF"))
+                try {
+                    pfd to PdfRenderer(pfd)
+                } catch (t: Throwable) {
+                    runCatching { pfd.close() }
+                    throw t
+                }
             }
-        }.onFailure {
-            errorMsg = it.message ?: tr("تعذر فتح ملف PDF")
-        }.getOrNull()
+        }
+        opened.onSuccess { pair ->
+            rendererHolder = pair
+        }.onFailure { err ->
+            errorMsg = err.message ?: tr("تعذر فتح ملف PDF")
+        }
     }
 
     suspend fun renderPageIfNeeded(pageIdx: Int): Bitmap? {
@@ -290,10 +301,19 @@ fun PdfViewerDialogScreen(
     }
 
     DisposableEffect(rendererHolder) {
+        val toClose = rendererHolder
         onDispose {
-            synchronized(rendererLock) {
-                runCatching { rendererHolder?.second?.close() }
-                runCatching { rendererHolder?.first?.close() }
+            val cachedBitmaps = pageBitmapCache.values.toList()
+            pageBitmapCache.clear()
+            // Close PdfRenderer on a background IO thread so Main thread never blocks if export is running (P0-7 ANR fix)
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                synchronized(rendererLock) {
+                    runCatching { toClose?.second?.close() }
+                    runCatching { toClose?.first?.close() }
+                }
+                cachedBitmaps.forEach { bmp ->
+                    runCatching { if (!bmp.isRecycled) bmp.recycle() }
+                }
             }
         }
     }
@@ -729,9 +749,13 @@ fun PdfViewerDialogScreen(
                                         if (!swipeConsumed && zoom in 0.98f..1.02f && abs(pan.x) > abs(pan.y)) {
                                             swipeAccumX += pan.x
                                             if (abs(swipeAccumX) >= 92f) {
-                                                swipeConsumed = true
                                                 val goNext = if (isRtl) swipeAccumX > 0f else swipeAccumX < 0f
-                                                if (goNext) goToPage(currentPage + 1) else goToPage(currentPage - 1)
+                                                val targetPage = if (goNext) currentPage + 1 else currentPage - 1
+                                                swipeAccumX = 0f
+                                                if (targetPage in 0 until pageCount) {
+                                                    swipeConsumed = true
+                                                    goToPage(targetPage)
+                                                }
                                             }
                                         }
                                     }
@@ -753,11 +777,8 @@ fun PdfViewerDialogScreen(
                     val bmp = pageBitmapCache[pageIdx]
                     val pageInk = nbLocal?.pages?.firstOrNull { it.pageIndex == pageIdx } ?: InkPage(pageIdx)
                     if (bmp != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
-                            shadowElevation = 6.dp,
+                        val pageRatio = if (bmp.height > 0) (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.45f, 1.8f) else 0.72f
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
@@ -766,65 +787,75 @@ fun PdfViewerDialogScreen(
                                     translationX = offsetX
                                     translationY = offsetY
                                 },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = tr("صفحة PDF"),
-                                    contentScale = ContentScale.Fit,
-                                    colorFilter = pageColorFilter,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                // Subtle book spine shadow on the binding edge
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .width(14.dp)
-                                        .fillMaxHeight()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent),
-                                            ),
-                                        ),
-                                )
-                                if (annotateMode || pageInk.strokes.isNotEmpty() || pageInk.studyTapes.isNotEmpty()) {
-                                    InkAnnotationCanvasOverlay(
-                                        page = pageInk,
-                                        paperTemplate = null,
-                                        activeTool = if (annotateMode) activeTool else InkToolType.STUDY_TAPE,
-                                        activePreset = activePreset,
-                                        stylusOnlyLock = if (annotateMode) stylusOnlyLock else false,
-                                        onStrokeCommitted = { stroke ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
-                                        onEraseAt = { nx, ny ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            if (updated !== cur) {
-                                                annotationNotebook = updated
-                                                vm.saveInkNotebook(updated)
-                                            }
-                                        },
-                                        onAddStudyTape = { strip ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
-                                        onToggleStudyTapeAt = { nx, ny ->
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.toggleStudyTapeAt(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.aspectRatio(pageRatio),
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = tr("صفحة PDF"),
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = pageColorFilter,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    // Subtle book spine shadow on the binding edge
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .width(14.dp)
+                                            .fillMaxHeight()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent),
+                                                ),
+                                            ),
+                                    )
+                                    if (annotateMode || pageInk.strokes.isNotEmpty() || pageInk.studyTapes.isNotEmpty()) {
+                                        InkAnnotationCanvasOverlay(
+                                            page = pageInk,
+                                            paperTemplate = null,
+                                            activeTool = activeTool,
+                                            activePreset = activePreset,
+                                            stylusOnlyLock = stylusOnlyLock,
+                                            readOnly = !annotateMode,
+                                            onStrokeCommitted = { stroke ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
+                                                val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            },
+                                            onEraseAt = { nx, ny ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
+                                                val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
+                                                if (updated !== cur) {
+                                                    annotationNotebook = updated
+                                                    vm.saveInkNotebook(updated)
+                                                }
+                                            },
+                                            onAddStudyTape = { strip ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
+                                                val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            },
+                                            onToggleStudyTapeAt = { nx, ny ->
+                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
+                                                val updated = InkNotebookEngine.toggleStudyTapeAt(cur, pageIdx, nx, ny)
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -875,9 +906,10 @@ fun PdfViewerDialogScreen(
                                     InkAnnotationCanvasOverlay(
                                         page = pageInk,
                                         paperTemplate = null,
-                                        activeTool = if (annotateMode) activeTool else InkToolType.STUDY_TAPE,
+                                        activeTool = activeTool,
                                         activePreset = activePreset,
-                                        stylusOnlyLock = if (annotateMode) stylusOnlyLock else false,
+                                        stylusOnlyLock = stylusOnlyLock,
+                                        readOnly = !annotateMode,
                                         onStrokeCommitted = { stroke ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
                                             val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay

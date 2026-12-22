@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Keep your daily streak alive!</string>
     <string name="vx_1908" formatted="false">Words &amp; Chars</string>
     <string name="vx_1909" formatted="false">Example: Capital of Palestine :: Jerusalem\nVÆLITH automatically turns it into spaced-repetition flashcards.</string>
+    <string name="vx_1910">Unlock the vault first to include secret notes in an encrypted backup</string>
+    <string name="vx_1911">Decompressed Word document exceeds the safe size limit</string>
+    <string name="vx_1912">Delete ink notebook?</string>
+    <string name="vx_1913">This notebook and all its hand-drawn pages will be permanently deleted.</string>
+    <string name="vx_1914">Empty trash?</string>
+    <string name="vx_1915">All notes in the trash will be permanently deleted and cannot be recovered.</string>
+    <string name="vx_1916">All templates (%1$s)...</string>
+    <string name="vx_1917">No matching templates</string>
+    <string name="vx_1918">Try another keyword or browse all 5 domains.</string>
 </resources>

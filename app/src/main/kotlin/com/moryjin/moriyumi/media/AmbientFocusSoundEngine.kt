@@ -75,6 +75,7 @@ class AmbientFocusSoundEngine(
     private var synthTrack: AudioTrack? = null
     private var currentMasterVolume: Float = 0.86f
     private var currentSleepFadeMultiplier: Float = 1.0f
+    private var mixGeneration: Long = 0L
 
     fun selectPreset(scope: CoroutineScope, preset: AmbientSoundPreset) {
         if (preset == AmbientSoundPreset.OFF) {
@@ -135,8 +136,11 @@ class AmbientFocusSoundEngine(
         val existingToRetune = ArrayList<Pair<SoundscapeLayer, MediaPlayer>>()
         val headroom = layerMixHeadroom(effective.size)
         val clampedMaster = masterVolume.coerceIn(0f, 1f)
+        val callGeneration: Long
 
         synchronized(lock) {
+            mixGeneration += 1L
+            callGeneration = mixGeneration
             currentMasterVolume = clampedMaster
             if (sleepTimerMinutes == null) {
                 currentSleepFadeMultiplier = 1.0f
@@ -172,45 +176,59 @@ class AmbientFocusSoundEngine(
             newlyCreated.add(layer to prepared)
         }
 
-        // 3. Commit active layers, update gains, and launch gentle 280ms fade-in for new layers
+        // 3. Commit active layers (discarding if a newer setMixLayers/stop call superseded us while preparing!)
+        val supersededPlayers = ArrayList<MediaPlayer>()
+        var committed = false
         synchronized(lock) {
-            for ((layer, mp) in newlyCreated) {
-                activePlayers[layer.kind] = mp
-            }
-            val fadeMult = currentSleepFadeMultiplier
-            for ((layer, mp) in existingToRetune) {
-                val vol = computeChannelGain(layer.volume, clampedMaster, headroom, fadeMult)
-                runCatching { mp.setVolume(vol, vol) }
-            }
-            for ((layer, mp) in newlyCreated) {
-                fadeJobs.remove(layer.kind)?.cancel()
-                fadeJobs[layer.kind] = scope.launch(Dispatchers.IO) {
-                    try {
-                        runCatching { mp.start() }
-                        val steps = 14
-                        for (step in 1..steps) {
-                            if (!isActive) break
-                            val curLayer = _activeMixLayers.value.firstOrNull { it.kind == layer.kind } ?: break
-                            val target = computeChannelGain(
-                                layerVolume = curLayer.volume,
-                                masterVolume = currentMasterVolume,
-                                mixHeadroom = layerMixHeadroom(_activeMixLayers.value.size),
-                                fadeMultiplier = currentSleepFadeMultiplier,
-                            )
-                            val frac = step.toFloat() / steps.toFloat()
-                            val eased = target * frac * frac
-                            runCatching { mp.setVolume(eased, eased) }
-                            delay(20L)
+            if (mixGeneration != callGeneration) {
+                newlyCreated.forEach { (_, mp) -> supersededPlayers.add(mp) }
+            } else {
+                committed = true
+                // Publish StateFlows BEFORE launching fade-in coroutines so step 1 never sees stale empty layers
+                _activeMixLayers.value = effective
+                _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
+
+                for ((layer, mp) in newlyCreated) {
+                    val replaced = activePlayers.put(layer.kind, mp)
+                    if (replaced != null && replaced !== mp) {
+                        supersededPlayers.add(replaced)
+                    }
+                }
+                val fadeMult = currentSleepFadeMultiplier
+                for ((layer, mp) in existingToRetune) {
+                    val vol = computeChannelGain(layer.volume, clampedMaster, headroom, fadeMult)
+                    runCatching { mp.setVolume(vol, vol) }
+                }
+                for ((layer, mp) in newlyCreated) {
+                    fadeJobs.remove(layer.kind)?.cancel()
+                    fadeJobs[layer.kind] = scope.launch(Dispatchers.IO) {
+                        try {
+                            runCatching { mp.start() }
+                            val steps = 14
+                            for (step in 1..steps) {
+                                if (!isActive) break
+                                val curLayers = _activeMixLayers.value
+                                val curLayer = curLayers.firstOrNull { it.kind == layer.kind } ?: break
+                                val target = computeChannelGain(
+                                    layerVolume = curLayer.volume,
+                                    masterVolume = currentMasterVolume,
+                                    mixHeadroom = layerMixHeadroom(curLayers.size),
+                                    fadeMultiplier = currentSleepFadeMultiplier,
+                                )
+                                val frac = step.toFloat() / steps.toFloat()
+                                val eased = target * frac * frac
+                                runCatching { mp.setVolume(eased, eased) }
+                                delay(20L)
+                            }
+                        } catch (_: Throwable) {
+                            // Released during rapid preset toggle
                         }
-                    } catch (_: Throwable) {
-                        // Released during rapid preset toggle
                     }
                 }
             }
         }
-
-        _activeMixLayers.value = effective
-        _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
+        supersededPlayers.forEach { releaseMediaPlayerSafely(it) }
+        if (!committed) return true
 
         // 4. Configure or clear sleep fade-out timer
         configureSleepTimer(scope, sleepTimerMinutes)
@@ -421,12 +439,10 @@ class AmbientFocusSoundEngine(
 
     private fun releaseMediaPlayerSafely(mp: MediaPlayer?) {
         if (mp == null) return
-        runCatching {
-            if (mp.isPlaying) mp.pause()
-            mp.stop()
-            mp.reset()
-            mp.release()
-        }
+        runCatching { if (mp.isPlaying) mp.pause() }
+        runCatching { mp.stop() }
+        runCatching { mp.reset() }
+        runCatching { mp.release() }
     }
 
     fun stop() {
@@ -440,6 +456,7 @@ class AmbientFocusSoundEngine(
         val synthJobToCancel: Job?
         val trackToStop: AudioTrack?
         synchronized(lock) {
+            mixGeneration += 1L
             playersToRelease = activePlayers.values.toList()
             activePlayers.clear()
             jobsToCancel = fadeJobs.values.toList()

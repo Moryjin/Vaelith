@@ -467,8 +467,14 @@ fun SettingsScreen(
                         settings = settings,
                         onSelectProfile = { vm.setWorkspaceProfile(it) },
                         onSelectTheme = { vm.setThemeMode(it) },
-                        onTapLanguage = { expandedGroups[SettingsGroupId.IDENTITY_LANG] = true },
-                        onTapSecurity = { expandedGroups[SettingsGroupId.SECURITY] = true },
+                        onTapLanguage = {
+                            settingsCategory = SettingsHubCategory.WORKSPACE
+                            expandedGroups[SettingsGroupId.IDENTITY_LANG] = true
+                        },
+                        onTapSecurity = {
+                            settingsCategory = SettingsHubCategory.PRIVACY
+                            expandedGroups[SettingsGroupId.SECURITY] = true
+                        },
                     )
                 }
             }

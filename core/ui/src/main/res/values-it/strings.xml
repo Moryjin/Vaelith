@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Mantieni viva la tua serie giornaliera!</string>
     <string name="vx_1908" formatted="false">Parole e car.</string>
     <string name="vx_1909" formatted="false">Esempio: Capitale della Palestina :: Gerusalemme\nVÆLITH la trasforma automaticamente in flashcard a ripetizione spaziata.</string>
+    <string name="vx_1910">Sblocca prima il vault per includere le note segrete nel backup crittografato</string>
+    <string name="vx_1911">Il documento Word decompresso supera il limite sicuro di dimensione</string>
+    <string name="vx_1912">Eliminare il taccuino a inchiostro?</string>
+    <string name="vx_1913">Questo taccuino e tutte le sue pagine disegnate verranno eliminati definitivamente.</string>
+    <string name="vx_1914">Svuotare il cestino?</string>
+    <string name="vx_1915">Tutte le note nel cestino saranno eliminate definitivamente e non potranno essere recuperate.</string>
+    <string name="vx_1916">Tutti i modelli (%1$s)...</string>
+    <string name="vx_1917">Nessun modello corrispondente</string>
+    <string name="vx_1918">Prova un\'altra parola chiave o esplora tutti i 5 ambiti.</string>
 </resources>

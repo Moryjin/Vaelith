@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">保持您的每日连续记录！</string>
     <string name="vx_1908" formatted="false">字词与字符</string>
     <string name="vx_1909" formatted="false">示例：巴勒斯坦首都 :: 耶路撒冷\nVÆLITH 会自动将其转化为间隔重复记忆闪卡。</string>
+    <string name="vx_1910">请先解锁保险库，才能将私密笔记包含在加密备份中</string>
+    <string name="vx_1911">解压后的 Word 文档超出了安全大小限制</string>
+    <string name="vx_1912">删除手写笔记本？</string>
+    <string name="vx_1913">此笔记本及其所有手绘页面将被永久删除。</string>
+    <string name="vx_1914">清空回收站？</string>
+    <string name="vx_1915">回收站中的所有笔记将被永久删除，且无法恢复。</string>
+    <string name="vx_1916">全部模板 (%1$s)...</string>
+    <string name="vx_1917">没有匹配的模板</string>
+    <string name="vx_1918">请尝试其他关键词，或浏览全部 5 大领域。</string>
 </resources>

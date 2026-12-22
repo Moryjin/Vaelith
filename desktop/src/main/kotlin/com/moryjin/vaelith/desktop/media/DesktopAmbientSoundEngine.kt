@@ -181,6 +181,9 @@ class DesktopAmbientSoundEngine : AutoCloseable {
     @Volatile
     private var activeWorkerStopToken: AtomicBoolean? = null
 
+    @Volatile
+    private var activeLine: SourceDataLine? = null
+
     private fun startThreadLocked() {
         stopThreadLocked()
         val token = AtomicBoolean(true)
@@ -191,6 +194,7 @@ class DesktopAmbientSoundEngine : AutoCloseable {
             var line: SourceDataLine? = null
             try {
                 line = AudioSystem.getSourceDataLine(format)
+                activeLine = line
                 line.open(format, BLOCK_FRAMES * 2 * 2 * 4)
                 line.start()
                 val stereoBuf = ShortArray(BLOCK_FRAMES * 2)
@@ -229,11 +233,10 @@ class DesktopAmbientSoundEngine : AutoCloseable {
             } catch (_: Throwable) {
                 // Headless or no audio device available — degrade cleanly without crashing app
             } finally {
-                runCatching {
-                    line?.stop()
-                    line?.flush()
-                    line?.close()
-                }
+                if (activeLine === line) activeLine = null
+                runCatching { line?.stop() }
+                runCatching { line?.flush() }
+                runCatching { line?.close() }
                 if (activeWorkerStopToken === token) {
                     running.set(false)
                 }
@@ -249,6 +252,11 @@ class DesktopAmbientSoundEngine : AutoCloseable {
         activeWorkerStopToken?.set(false)
         activeWorkerStopToken = null
         running.set(false)
+        val lineToStop = activeLine
+        activeLine = null
+        runCatching { lineToStop?.stop() }
+        runCatching { lineToStop?.flush() }
+        runCatching { lineToStop?.close() }
         val t = audioThread
         audioThread = null
         if (t != null && t !== Thread.currentThread()) {

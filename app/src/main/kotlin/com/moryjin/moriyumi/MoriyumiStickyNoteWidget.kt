@@ -41,31 +41,34 @@ class MoriyumiStickyNoteWidget : AppWidgetProvider() {
         val colorHex = if (isLocked) "#A78BFA" else (prefs.getString(KEY_COLOR_HEX, "#38BDF8") ?: "#38BDF8")
 
         val bgBmp = renderStickyBackdrop(colorHex)
+        try {
+            for (widgetId in appWidgetIds) {
+                val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_sticky)
+                views.setImageViewBitmap(R.id.widget_sticky_bg, bgBmp)
+                views.setTextViewText(R.id.widget_sticky_title, title)
+                views.setTextViewText(R.id.widget_sticky_badge, badge)
+                views.setTextViewText(R.id.widget_sticky_body, body)
 
-        for (widgetId in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_sticky)
-            views.setImageViewBitmap(R.id.widget_sticky_bg, bgBmp)
-            views.setTextViewText(R.id.widget_sticky_title, title)
-            views.setTextViewText(R.id.widget_sticky_badge, badge)
-            views.setTextViewText(R.id.widget_sticky_body, body)
-
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                if (!noteId.isNullOrBlank()) {
-                    action = MainActivity.ACTION_OPEN_NOTE
-                    putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, noteId)
-                } else {
-                    action = MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    if (!noteId.isNullOrBlank()) {
+                        action = MainActivity.ACTION_OPEN_NOTE
+                        putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, noteId)
+                    } else {
+                        action = MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE
+                    }
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                val pending = PendingIntent.getActivity(
+                    context,
+                    307,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                views.setOnClickPendingIntent(R.id.widget_sticky_root, pending)
+                appWidgetManager.updateAppWidget(widgetId, views)
             }
-            val pending = PendingIntent.getActivity(
-                context,
-                307,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(R.id.widget_sticky_root, pending)
-            appWidgetManager.updateAppWidget(widgetId, views)
+        } finally {
+            if (!bgBmp.isRecycled) bgBmp.recycle()
         }
     }
 

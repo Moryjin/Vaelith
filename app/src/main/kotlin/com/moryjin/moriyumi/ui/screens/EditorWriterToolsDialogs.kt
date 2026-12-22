@@ -383,6 +383,7 @@ internal fun WordStyleDocumentStatsDialog(
 @Composable
 internal fun NewNoteTitleFirstDialog(
     onConfirmCreate: (title: String, template: NoteTemplate?) -> Unit,
+    onOpenAllTemplates: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
@@ -453,6 +454,24 @@ internal fun NewNoteTitleFirstDialog(
                                 color = if (active) c.primary else c.foreground,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
+                        }
+                    }
+                    if (onOpenAllTemplates != null) {
+                        item(key = "all-templates-entry") {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = c.secondary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, c.secondary.copy(alpha = 0.5f)),
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onOpenAllTemplates() },
+                            ) {
+                                Text(
+                                    text = trf("كل القوالب (%1\$s)...", MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.secondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }

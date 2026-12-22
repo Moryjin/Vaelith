@@ -617,6 +617,19 @@ class VaelithDesktopDatabase(
         }
     }
 
+    fun updateNoteReminderAt(noteId: String, reminderAtMs: Long?) = synchronized(lock) {
+        ensureOpen()
+        connection.prepareStatement("UPDATE notes SET reminderAtMs = ? WHERE id = ?").use { ps ->
+            if (reminderAtMs == null) {
+                ps.setNull(1, java.sql.Types.BIGINT)
+            } else {
+                ps.setLong(1, reminderAtMs)
+            }
+            ps.setString(2, noteId)
+            ps.executeUpdate()
+        }
+    }
+
     fun deleteAllNotes() = synchronized(lock) {
         ensureOpen()
         connection.createStatement().use { it.executeUpdate("DELETE FROM notes") }

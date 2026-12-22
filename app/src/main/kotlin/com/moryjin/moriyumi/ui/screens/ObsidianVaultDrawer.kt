@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -977,6 +978,24 @@ fun TemplatesPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var previewingId by remember { mutableStateOf<String?>(null) }
 
+    val previewDateKey = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
+    val previewTimeLabel = remember {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+    }
+    val previewDayAr = remember {
+        when (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)) {
+            java.util.Calendar.SATURDAY -> tr("السبت")
+            java.util.Calendar.SUNDAY -> tr("الأحد")
+            java.util.Calendar.MONDAY -> tr("الاثنين")
+            java.util.Calendar.TUESDAY -> tr("الثلاثاء")
+            java.util.Calendar.WEDNESDAY -> tr("الأربعاء")
+            java.util.Calendar.THURSDAY -> tr("الخميس")
+            else -> tr("الجمعة")
+        }
+    }
+
     val visibleTemplates = remember(allTemplates, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
         allTemplates.filter { tpl ->
@@ -985,8 +1004,10 @@ fun TemplatesPickerDialog(
                 tr(tpl.nameAr).contains(q, ignoreCase = true) ||
                 tr(tpl.subtitleAr).contains(q, ignoreCase = true) ||
                 tr(tpl.badge).contains(q, ignoreCase = true) ||
+                tr(tpl.category.labelAr).contains(q, ignoreCase = true) ||
                 tpl.nameAr.contains(q, ignoreCase = true) ||
-                tpl.subtitleAr.contains(q, ignoreCase = true)
+                tpl.subtitleAr.contains(q, ignoreCase = true) ||
+                tpl.bodyTemplate.contains(q, ignoreCase = true)
             matchCat && matchQ
         }
     }
@@ -1113,108 +1134,176 @@ fun TemplatesPickerDialog(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.height(420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(visibleTemplates, key = { it.id }, contentType = { "template_card" }) { tpl ->
-                        val interaction = remember { MutableInteractionSource() }
-                        val isPreviewing = previewingId == tpl.id
-                        val catColor = when (tpl.category) {
-                            TemplateCategory.NOVEL -> c.primary
-                            TemplateCategory.STUDY -> c.secondary
-                            TemplateCategory.WORK -> Color(0xFF4F8FF7)
-                            TemplateCategory.LIFE -> Color(0xFF5AD6A0)
-                            TemplateCategory.CREATIVE -> Color(0xFFF5A623)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isPreviewing) c.surfaceTint.copy(alpha = 0.6f) else c.background.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, if (isPreviewing) catColor.copy(alpha = 0.75f) else c.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .tactilePressScale(interaction)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    onDismiss()
-                                    onSelectTemplate(tpl)
-                                },
+                if (visibleTemplates.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(260.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(modifier = Modifier.padding(13.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.dp)
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(catColor),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tr(tpl.nameAr),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = c.foreground,
-                                        )
-                                        Text(
-                                            text = tr(tpl.subtitleAr),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = c.muted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    AtelierChip(
-                                        label = tr(tpl.badge),
-                                        containerColor = catColor.copy(alpha = 0.14f),
-                                        contentColor = catColor,
-                                    )
-                                    IconButton(
-                                        onClick = { previewingId = if (isPreviewing) null else tpl.id },
-                                        modifier = Modifier.size(30.dp),
+                            Text(
+                                text = tr("لا توجد قوالب مطابقة"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.foreground,
+                            )
+                            Text(
+                                text = tr("جرّب كلمة أخرى أو استعرض جميع المجالات الخمسة."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    selectedCategory = null
+                                },
+                                border = BorderStroke(1.dp, c.primary),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(tr("مسح البحث"), color = c.primary)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(420.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visibleTemplates, key = { it.id }, contentType = { "template_card" }) { tpl ->
+                            val interaction = remember { MutableInteractionSource() }
+                            val isPreviewing = previewingId == tpl.id
+                            val catColor = when (tpl.category) {
+                                TemplateCategory.NOVEL -> c.primary
+                                TemplateCategory.STUDY -> c.secondary
+                                TemplateCategory.WORK -> Color(0xFF4F8FF7)
+                                TemplateCategory.LIFE -> Color(0xFF5AD6A0)
+                                TemplateCategory.CREATIVE -> Color(0xFFF5A623)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isPreviewing) c.surfaceTint.copy(alpha = 0.65f) else c.background.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, if (isPreviewing) catColor.copy(alpha = 0.78f) else c.border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactilePressScale(interaction)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    // Tapping the card safely toggles structured live preview (zero accidental note spawns!)
+                                    .clickable(interactionSource = interaction, indication = null) {
+                                        previewingId = if (isPreviewing) null else tpl.id
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(13.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Visibility,
-                                            contentDescription = tr("معاينة القالب"),
-                                            tint = if (isPreviewing) catColor else c.muted,
-                                            modifier = Modifier.size(17.dp),
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(catColor),
                                         )
-                                    }
-                                }
-
-                                AnimatedVisibility(
-                                    visible = isPreviewing,
-                                    enter = expandVertically(MoriyumiMotion.snappySpring()) + fadeIn(),
-                                    exit = shrinkVertically(MoriyumiMotion.snappySpring()) + fadeOut(),
-                                ) {
-                                    Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = c.surface,
-                                            border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = tpl.bodyTemplate.lineSequence().take(12).joinToString("\n"),
-                                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                                color = c.foreground.copy(alpha = 0.88f),
-                                                modifier = Modifier.padding(10.dp),
+                                                text = tr(tpl.nameAr),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = c.foreground,
+                                            )
+                                            Text(
+                                                text = tr(tpl.subtitleAr),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = c.muted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Button(
-                                            onClick = {
-                                                onDismiss()
-                                                onSelectTemplate(tpl)
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                                        AtelierChip(
+                                            label = tr(tpl.badge),
+                                            containerColor = catColor.copy(alpha = 0.14f),
+                                            contentColor = catColor,
+                                        )
+                                        // 40.dp dedicated 1-tap quick-use button on the row
+                                        Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth(),
+                                            color = catColor.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, catColor.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    onDismiss()
+                                                    onSelectTemplate(tpl)
+                                                },
                                         ) {
-                                            Text(tr("استخدام هذا القالب الآن"), fontWeight = FontWeight.Bold)
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = tr("استخدام هذا القالب الآن"),
+                                                    tint = catColor,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = isPreviewing,
+                                        enter = expandVertically(MoriyumiMotion.snappySpring()) + fadeIn(),
+                                        exit = shrinkVertically(MoriyumiMotion.snappySpring()) + fadeOut(),
+                                    ) {
+                                        val expandedPreviewBlocks = remember(tpl.id, previewDateKey, previewDayAr) {
+                                            val resolvedTitle = MoriyumiKnowledgeEngine.expandTemplate(
+                                                template = tr(tpl.defaultTitle),
+                                                title = tr(tpl.nameAr),
+                                                dateKey = previewDateKey,
+                                                timeLabel = previewTimeLabel,
+                                                dayNameAr = previewDayAr,
+                                            )
+                                            val expandedBody = MoriyumiKnowledgeEngine.expandTemplate(
+                                                template = tpl.bodyTemplate,
+                                                title = resolvedTitle,
+                                                dateKey = previewDateKey,
+                                                timeLabel = previewTimeLabel,
+                                                dayNameAr = previewDayAr,
+                                            )
+                                            MoriyumiKnowledgeEngine.parseReadingBlocks(expandedBody).take(7)
+                                        }
+                                        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = c.surface,
+                                                border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(11.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    expandedPreviewBlocks.forEach { block ->
+                                                        ReadingBlockCard(
+                                                            block = block,
+                                                            fontSizeSp = 13f,
+                                                            onToggleChecklist = {},
+                                                            onClickWikiLink = {},
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onSelectTemplate(tpl)
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text(tr("استخدام هذا القالب الآن"), fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }

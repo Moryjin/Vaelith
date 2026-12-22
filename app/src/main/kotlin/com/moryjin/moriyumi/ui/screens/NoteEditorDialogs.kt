@@ -6,6 +6,8 @@ import com.moryjin.moriyumi.core.model.trf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -166,7 +168,13 @@ internal fun EditorOutlineSheet(
 ) {
     val c = MoriyumiTheme.colors
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(trf("فهرس العناوين (%1\$s)", outline.size), style = MaterialTheme.typography.titleLarge, color = c.foreground)
             if (outline.isEmpty()) {
                 Text(tr("أضف عناوين باستخدام # أو ## أو ### لتظهر هنا كفهرس قفز فوري."), style = MaterialTheme.typography.bodySmall, color = c.muted)
@@ -249,7 +257,13 @@ internal fun EditorSnapshotsSheet(
     var diffingSnapshot by remember { mutableStateOf<NoteSnapshot?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(trf("سجل النسخ المحلية (%1\$s)", snapshots.size), style = MaterialTheme.typography.titleLarge, color = c.foreground)
                 Button(
@@ -320,7 +334,13 @@ internal fun EditorFolderPickerSheet(
 ) {
     val c = MoriyumiTheme.colors
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(tr("اختر مجلد الملاحظة"), style = MaterialTheme.typography.titleLarge, color = c.foreground)
             Surface(
                 shape = RoundedCornerShape(14.dp),

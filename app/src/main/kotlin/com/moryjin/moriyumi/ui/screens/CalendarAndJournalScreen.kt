@@ -214,7 +214,7 @@ fun CalendarAndJournalScreen(
                                         if (dayNum == null) {
                                             Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
                                         } else {
-                                            val key = "%04d-%02d-%02d".format(displayYear, displayMonth + 1, dayNum)
+                                            val key = String.format(Locale.US, "%04d-%02d-%02d", displayYear, displayMonth + 1, dayNum)
                                             val isSelected = key == selectedDateKey
                                             val dayNotes = notesByDate[key].orEmpty()
                                             val dotColors = dayNotes.take(3).map { parseHexColor(it.colorHex ?: "#38BDF8", c.primary) }

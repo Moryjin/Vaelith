@@ -176,8 +176,13 @@ private val ObsidianAmoled = AtelierDark.copy(
     border = Color(0xFF232538),
 )
 
-val LocalMoriyumiColors = staticCompositionLocalOf { AtelierDark }
+val LocalMoriyumiColors = androidx.compose.runtime.compositionLocalOf { AtelierDark }
 val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalHapticsPreset = staticCompositionLocalOf { com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT }
+
+private object NoOpHapticFeedback : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+}
 
 object MoriyumiTheme {
     val colors: MoriyumiPalette
@@ -213,6 +218,7 @@ private fun animatedColor(target: Color, reduceMotion: Boolean): Color {
 fun MoriyumiAppTheme(
     mode: MoriyumiThemeMode = MoriyumiThemeMode.MORI_GLASS,
     reduceMotion: Boolean = false,
+    hapticsPreset: com.moryjin.moriyumi.core.model.VaelithHapticsPreset = com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT,
     languageTag: String = VaelithI18n.activeLanguageTag,
     content: @Composable () -> Unit,
 ) {
@@ -276,10 +282,18 @@ fun MoriyumiAppTheme(
     }
 
     val layoutDirection = if (VaelithLanguage.isRtlTag(languageTag)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val platformHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val effectiveHaptics = if (hapticsPreset == com.moryjin.moriyumi.core.model.VaelithHapticsPreset.OFF) {
+        NoOpHapticFeedback
+    } else {
+        platformHaptics
+    }
 
     CompositionLocalProvider(
         LocalMoriyumiColors provides palette,
         LocalReduceMotion provides reduceMotion,
+        LocalHapticsPreset provides hapticsPreset,
+        androidx.compose.ui.platform.LocalHapticFeedback provides effectiveHaptics,
         LocalLayoutDirection provides layoutDirection,
         LocalVaelithLanguage provides languageTag,
     ) {

@@ -90,11 +90,14 @@ internal fun EditorProofreadDialog(
                         style = MaterialTheme.typography.labelMedium,
                         color = c.muted,
                     )
+                    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val arrowSymbol = if (isRtl) "←" else "→"
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(issues, key = { "${it.start}_${it.end}_${it.original}" }) { issue ->
+                        items(issues.size, key = { idx -> "${idx}_${issues[idx].start}_${issues[idx].end}" }) { idx ->
+                            val issue = issues[idx]
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = c.background.copy(alpha = 0.6f),
@@ -140,7 +143,7 @@ internal fun EditorProofreadDialog(
                                             color = c.error,
                                             textDecoration = TextDecoration.LineThrough,
                                         )
-                                        Text("←", color = c.muted)
+                                        Text(arrowSymbol, color = c.muted)
                                         Text(
                                             text = issue.suggestion.replace(" ", "␣"),
                                             style = MaterialTheme.typography.bodyMedium,

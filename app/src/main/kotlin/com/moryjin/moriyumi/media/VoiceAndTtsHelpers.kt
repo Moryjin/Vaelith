@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.media.PlaybackParams
 import android.os.Build
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,7 +83,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
         if (_isRecording.value && startedAtMs > 0L) ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(0) else 0
 
     internal fun isSafeAudioSource(pathOrUri: String): Boolean =
-        isSafeAudioSourcePath(pathOrUri, appContext.filesDir)
+        isSafeAudioSourcePath(pathOrUri, appContext.filesDir, appContext.packageName)
 
     fun playOrSeekTo(pathOrUri: String, targetSeconds: Int) {
         if (!isSafeAudioSource(pathOrUri)) return
@@ -97,27 +98,32 @@ class VoiceNoteRecorderPlayer(context: Context) {
             return
         }
         stopPlayback()
+        var created: MediaPlayer? = null
         runCatching {
-            val mp = MediaPlayer().apply {
-                if (pathOrUri.startsWith("content://")) {
-                    setDataSource(appContext, android.net.Uri.parse(pathOrUri))
-                } else {
-                    setDataSource(pathOrUri)
-                }
-                setOnPreparedListener { ready ->
-                    applySpeedToPlayer(ready, _playbackSpeed.value)
-                    if (targetMs > 0 && targetMs < ready.duration) ready.seekTo(targetMs)
-                    ready.start()
-                }
-                setOnErrorListener { _, _, _ ->
-                    stopPlayback()
-                    true
-                }
-                setOnCompletionListener { stopPlayback() }
-                prepareAsync()
+            val mp = MediaPlayer()
+            created = mp
+            if (pathOrUri.startsWith("content://")) {
+                mp.setDataSource(appContext, android.net.Uri.parse(pathOrUri))
+            } else {
+                mp.setDataSource(pathOrUri)
             }
+            mp.setOnPreparedListener { ready ->
+                applySpeedToPlayer(ready, _playbackSpeed.value)
+                if (targetMs > 0 && targetMs < ready.duration) ready.seekTo(targetMs)
+                ready.start()
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                stopPlayback()
+                true
+            }
+            mp.setOnCompletionListener { stopPlayback() }
+            mp.prepareAsync()
             player = mp
             _playingUri.value = pathOrUri
+        }.onFailure {
+            runCatching { created?.release() }
+            player = null
+            _playingUri.value = null
         }
     }
 
@@ -126,29 +132,44 @@ class VoiceNoteRecorderPlayer(context: Context) {
         val out = File(voiceDir, "memo_${System.currentTimeMillis()}.m4a")
         @Suppress("DEPRECATION")
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(appContext) else MediaRecorder()
-        rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-        rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        rec.setAudioEncodingBitRate(96_000)
-        rec.setAudioSamplingRate(44_100)
-        rec.setOutputFile(out.absolutePath)
-        rec.prepare()
-        rec.start()
-        recorder = rec
-        activeFile = out
-        startedAtMs = System.currentTimeMillis()
-        _isRecording.value = true
+        try {
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioEncodingBitRate(96_000)
+            rec.setAudioSamplingRate(44_100)
+            rec.setOutputFile(out.absolutePath)
+            rec.prepare()
+            rec.start()
+            recorder = rec
+            activeFile = out
+            startedAtMs = System.currentTimeMillis()
+            _isRecording.value = true
+        } catch (t: Throwable) {
+            runCatching { rec.reset() }
+            runCatching { rec.release() }
+            runCatching { out.delete() }
+            recorder = null
+            activeFile = null
+            _isRecording.value = false
+            throw t
+        }
     }
 
     fun stopRecording(): Result<VoiceRecordingResult> = runCatching {
         val rec = recorder ?: error(tr("لا يوجد تسجيل نشط"))
         val out = activeFile ?: error(tr("ملف التسجيل مفقود"))
         val durationSec = ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(1)
-        runCatching { rec.stop() }
+        val stopResult = runCatching { rec.stop() }
         runCatching { rec.release() }
         recorder = null
         activeFile = null
         _isRecording.value = false
+        if (stopResult.isFailure || !out.exists() || out.length() <= 0L) {
+            runCatching { out.delete() }
+            stopResult.exceptionOrNull()?.let { throw it }
+            error(tr("ملف التسجيل مفقود"))
+        }
         VoiceRecordingResult(
             filePath = out.absolutePath,
             fileName = trf("مذكرة صوتية (%1\$sث)", durationSec),
@@ -164,26 +185,31 @@ class VoiceNoteRecorderPlayer(context: Context) {
         }
         if (!isSafeAudioSource(pathOrUri)) return
         stopPlayback()
+        var created: MediaPlayer? = null
         runCatching {
-            val mp = MediaPlayer().apply {
-                if (pathOrUri.startsWith("content://")) {
-                    setDataSource(appContext, android.net.Uri.parse(pathOrUri))
-                } else {
-                    setDataSource(pathOrUri)
-                }
-                setOnPreparedListener { ready ->
-                    applySpeedToPlayer(ready, _playbackSpeed.value)
-                    ready.start()
-                }
-                setOnErrorListener { _, _, _ ->
-                    stopPlayback()
-                    true
-                }
-                setOnCompletionListener { stopPlayback() }
-                prepareAsync()
+            val mp = MediaPlayer()
+            created = mp
+            if (pathOrUri.startsWith("content://")) {
+                mp.setDataSource(appContext, android.net.Uri.parse(pathOrUri))
+            } else {
+                mp.setDataSource(pathOrUri)
             }
+            mp.setOnPreparedListener { ready ->
+                applySpeedToPlayer(ready, _playbackSpeed.value)
+                ready.start()
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                stopPlayback()
+                true
+            }
+            mp.setOnCompletionListener { stopPlayback() }
+            mp.prepareAsync()
             player = mp
             _playingUri.value = pathOrUri
+        }.onFailure {
+            runCatching { created?.release() }
+            player = null
+            _playingUri.value = null
         }
     }
 
@@ -218,10 +244,21 @@ class VoiceNoteRecorderPlayer(context: Context) {
         fun secondsToSeekMs(targetSeconds: Int): Int =
             (targetSeconds.coerceAtLeast(0).toLong() * 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-        fun isSafeAudioSourcePath(pathOrUri: String, allowedRootDir: File): Boolean {
+        fun isSafeAudioSourcePath(
+            pathOrUri: String,
+            allowedRootDir: File,
+            appPackageName: String? = null,
+        ): Boolean {
             val trimmed = pathOrUri.trim()
             if (trimmed.isEmpty()) return false
-            if (trimmed.startsWith("content://")) return true
+            if (trimmed.startsWith("content://")) {
+                if (!appPackageName.isNullOrBlank()) {
+                    val lower = trimmed.lowercase(Locale.ROOT)
+                    val selfPrefix = "content://${appPackageName.lowercase(Locale.ROOT)}.fileprovider"
+                    if (lower.startsWith("$selfPrefix/") || lower == selfPrefix) return false
+                }
+                return true
+            }
             if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("file://")) return false
             val file = runCatching { File(trimmed).canonicalFile }.getOrNull() ?: return false
             val allowedRoot = runCatching { allowedRootDir.canonicalFile }.getOrNull() ?: return false
@@ -232,22 +269,56 @@ class VoiceNoteRecorderPlayer(context: Context) {
 
 class MoriyumiTtsEngine(context: Context) {
     private var ready = false
+    private val _isSpeaking = MutableStateFlow(false)
+    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+
     private val tts = TextToSpeech(context.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
+    }.apply {
+        setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    _isSpeaking.value = true
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    _isSpeaking.value = false
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    _isSpeaking.value = false
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    _isSpeaking.value = false
+                }
+
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    _isSpeaking.value = false
+                }
+            },
+        )
     }
 
     fun speak(text: String) {
-        if (!ready || text.isBlank()) return
+        if (!ready || text.isBlank()) {
+            _isSpeaking.value = false
+            return
+        }
         val hasArabic = text.any { it in '\u0600'..'\u06FF' }
         tts.language = if (hasArabic) Locale("ar") else Locale.US
-        tts.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "moriyumi_tts")
+        val result = tts.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "moriyumi_tts")
+        _isSpeaking.value = result == TextToSpeech.SUCCESS
     }
 
     fun stop() {
+        _isSpeaking.value = false
         runCatching { tts.stop() }
     }
 
     fun release() {
+        _isSpeaking.value = false
         runCatching { tts.stop(); tts.shutdown() }
     }
 }

@@ -1909,4 +1909,13 @@
     <string name="vx_1907" formatted="false">Préservez votre série quotidienne !</string>
     <string name="vx_1908" formatted="false">Mots &amp; car.</string>
     <string name="vx_1909" formatted="false">Exemple : Capitale de la Palestine :: Jérusalem\nVÆLITH la transforme automatiquement en cartes de révision espacée.</string>
+    <string name="vx_1910">Déverrouillez d\'abord le coffre pour inclure les notes secrètes dans la sauvegarde chiffrée</string>
+    <string name="vx_1911">Le document Word décompressé dépasse la limite de taille sûre</string>
+    <string name="vx_1912">Supprimer le carnet d\'encre ?</string>
+    <string name="vx_1913">Ce carnet et toutes ses pages dessinées seront supprimés définitivement.</string>
+    <string name="vx_1914">Vider la corbeille ?</string>
+    <string name="vx_1915">Toutes les notes de la corbeille seront supprimées définitivement et de façon irréversible.</string>
+    <string name="vx_1916">Tous les modèles (%1$s)...</string>
+    <string name="vx_1917">Aucun modèle correspondant</string>
+    <string name="vx_1918">Essayez un autre mot-clé ou parcourez les 5 domaines.</string>
 </resources>

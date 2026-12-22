@@ -410,6 +410,7 @@ fun VaelithFastScrubberOverlay(
     ) {
         val trackHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val thumbHeightPx = with(density) { thumbHeight.toPx() }
+        val latestThumbHeightPx by rememberUpdatedState(thumbHeightPx)
         val maxTravelPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
         val thumbOffsetY = (displayFraction * maxTravelPx).roundToInt()
 
@@ -417,14 +418,14 @@ fun VaelithFastScrubberOverlay(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(28.dp)
-                .pointerInput(trackHeightPx, thumbHeightPx) {
+                .pointerInput(trackHeightPx) {
                     detectVerticalDragGestures(
                         onDragStart = { startOffset ->
                             isDragging = true
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = startOffset.y,
                                 trackHeightPx = trackHeightPx,
-                                thumbHeightPx = thumbHeightPx,
+                                thumbHeightPx = latestThumbHeightPx,
                             )
                             dragFraction = f
                             lastHapticBucket = (f * 10f).roundToInt()
@@ -436,7 +437,7 @@ fun VaelithFastScrubberOverlay(
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = change.position.y,
                                 trackHeightPx = trackHeightPx,
-                                thumbHeightPx = thumbHeightPx,
+                                thumbHeightPx = latestThumbHeightPx,
                             )
                             dragFraction = f
                             val bucket = (f * 10f).roundToInt()

@@ -322,6 +322,13 @@ object UniversalImporterEngine {
                 if (name.contains("..") || name.startsWith("/") || name.startsWith("\\") || name.contains(':')) {
                     skipped++
                     warnings += "تم رفض مسار غير آمن داخل الأرشيف: $name"
+                    val skipBudget = (MAX_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
+                    val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                    if (drained < 0L) {
+                        warnings += "تم إيقاف فك الضغط لحماية الجهاز من أرشيف مضغوط بشكل غير آمن."
+                        break
+                    }
+                    totalBytes += drained
                     zis.closeEntry()
                     entry = zis.nextEntry
                     continue
@@ -336,13 +343,10 @@ object UniversalImporterEngine {
                         val entryCap = minOf(MAX_SINGLE_FILE_BYTES.toLong(), remainingBudget).toInt()
                         val contentBytes = if (entryCap > 0) readBounded(zis, entryCap) else null
                         if (contentBytes == null) {
-                            totalBytes += entryCap.toLong() + 1L
                             skipped++
-                            warnings += "تم تجاوز ملف كبير جداً: $name"
-                            if (totalBytes > MAX_TOTAL_BYTES) {
-                                warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
-                                break
-                            }
+                            warnings += "تم تجاوز ملف كبير جداً وإيقاف القراءة لحماية الذاكرة: $name"
+                            // Do NOT call closeEntry() on an oversized entry — ZipInputStream would decompress it completely!
+                            break
                         } else {
                             totalBytes += contentBytes.size
                             if (totalBytes > MAX_TOTAL_BYTES) {
@@ -355,6 +359,13 @@ object UniversalImporterEngine {
                         }
                     } else {
                         skipped++
+                        val skipBudget = (MAX_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
+                        val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                        if (drained < 0L) {
+                            warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
+                            break
+                        }
+                        totalBytes += drained
                     }
                 }
                 zis.closeEntry()

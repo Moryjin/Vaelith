@@ -28,6 +28,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -523,6 +525,75 @@ internal fun ReadingBlockCard(
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = c.foreground,
                     )
+                }
+            }
+        }
+
+        is ReadingBlock.Table -> {
+            val hScroll = androidx.compose.foundation.rememberScrollState()
+            val colCount = block.headers.size.coerceAtLeast(1)
+            val minColWidth = if (colCount <= 3) 108.dp else 94.dp
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = c.surface,
+                border = BorderStroke(1.dp, c.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(hScroll),
+                ) {
+                    // Header row
+                    Row(
+                        modifier = Modifier
+                            .background(c.surfaceTint.copy(alpha = 0.85f))
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        block.headers.forEach { header ->
+                            Text(
+                                text = header,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = fontFamily ?: MaterialTheme.typography.labelMedium.fontFamily,
+                                ),
+                                color = c.primary,
+                                modifier = Modifier.width(minColWidth),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = c.border, thickness = 1.dp)
+                    // Data rows
+                    block.rows.forEachIndexed { rowIdx, row ->
+                        Row(
+                            modifier = Modifier
+                                .background(
+                                    if (rowIdx % 2 == 1) c.background.copy(alpha = 0.32f)
+                                    else Color.Transparent,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            row.forEach { cell ->
+                                Text(
+                                    text = cell.ifBlank { "—" },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = (fontSizeSp - 1.5f).coerceAtLeast(12f).sp,
+                                        fontFamily = fontFamily ?: MaterialTheme.typography.bodySmall.fontFamily,
+                                        lineHeight = ((fontSizeSp - 1.5f).coerceAtLeast(12f) * 1.45f).sp,
+                                    ),
+                                    color = if (cell.isBlank()) c.muted.copy(alpha = 0.6f) else c.foreground,
+                                    modifier = Modifier.width(minColWidth),
+                                )
+                            }
+                        }
+                        if (rowIdx < block.rows.lastIndex) {
+                            HorizontalDivider(color = c.border.copy(alpha = 0.55f), thickness = 0.7.dp)
+                        }
+                    }
                 }
             }
         }

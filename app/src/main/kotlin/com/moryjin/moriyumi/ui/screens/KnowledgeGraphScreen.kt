@@ -949,13 +949,18 @@ fun InteractivePhysicsGraphCanvas(
     }
     val sharedTagDash2d = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
 
+    val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
+    val latestPanOffset by androidx.compose.runtime.rememberUpdatedState(panOffset)
+
     Canvas(
         modifier = modifier
-            .pointerInput(graphData, zoom, panOffset) {
+            .pointerInput(graphData) {
                 detectTapGestures(
                     onTap = { tap ->
-                        val worldX = (tap.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (tap.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (tap.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (tap.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 26f) {
                             onSelectNode(hit.id)
@@ -964,8 +969,10 @@ fun InteractivePhysicsGraphCanvas(
                         }
                     },
                     onDoubleTap = { tap ->
-                        val worldX = (tap.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (tap.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (tap.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (tap.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 26f) {
                             onDoubleTapNode(hit.id)
@@ -976,8 +983,10 @@ fun InteractivePhysicsGraphCanvas(
             .pointerInput(graphData) {
                 detectDragGestures(
                     onDragStart = { start ->
-                        val worldX = (start.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (start.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (start.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (start.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 30f) {
                             draggedNodeId = hit.id
@@ -989,18 +998,17 @@ fun InteractivePhysicsGraphCanvas(
                     onDragEnd = { draggedNodeId = null },
                     onDragCancel = { draggedNodeId = null },
                     onDrag = { change, dragAmount ->
-                        change.consume()
                         val dId = draggedNodeId
                         if (dId != null) {
+                            change.consume()
+                            val z = latestZoom
                             renderedNodes = renderedNodes.map { node ->
                                 if (node.id == dId) {
-                                    node.copy(x = node.x + dragAmount.x / zoom, y = node.y + dragAmount.y / zoom)
+                                    node.copy(x = node.x + dragAmount.x / z, y = node.y + dragAmount.y / z)
                                 } else {
                                     node
                                 }
                             }
-                        } else {
-                            panOffset += dragAmount
                         }
                     },
                 )

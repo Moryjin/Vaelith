@@ -54,6 +54,7 @@ sealed interface ReadingBlock {
     data class Heading(val level: Int, val text: String) : ReadingBlock
     data class Callout(val kind: CalloutKind, val title: String, val bodyLines: List<String>) : ReadingBlock
     data class CodeBlock(val language: String, val code: String) : ReadingBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : ReadingBlock
     data class Quote(val text: String) : ReadingBlock
     data class ChecklistItem(val lineIndex: Int, val checked: Boolean, val text: String) : ReadingBlock
     data class BulletItem(val text: String) : ReadingBlock
@@ -341,6 +342,24 @@ object MoriyumiKnowledgeEngine {
                 i++
                 continue
             }
+            // Markdown pipe table (header row + separator row + 0..N body rows)
+            if (trimmed.contains('|') && i + 1 < lines.size && isMarkdownTableSeparator(lines[i + 1].trim())) {
+                val headers = parseMarkdownTableRow(trimmed)
+                if (headers.isNotEmpty()) {
+                    i += 2
+                    val rows = mutableListOf<List<String>>()
+                    while (i < lines.size) {
+                        val rowTrimmed = lines[i].trim()
+                        if (rowTrimmed.isBlank() || !rowTrimmed.contains('|')) break
+                        val cells = parseMarkdownTableRow(rowTrimmed)
+                        val normalized = List(headers.size) { col -> cells.getOrElse(col) { "" } }
+                        rows.add(normalized)
+                        i++
+                    }
+                    blocks.add(ReadingBlock.Table(headers = headers, rows = rows))
+                    continue
+                }
+            }
             // Blockquote
             if (trimmed.startsWith(">")) {
                 val quoteLines = mutableListOf<String>()
@@ -362,6 +381,22 @@ object MoriyumiKnowledgeEngine {
             i++
         }
         return blocks
+    }
+
+    private fun isMarkdownTableSeparator(line: String): Boolean {
+        if (!line.contains('-')) return false
+        val stripped = line.trim().removePrefix("|").removeSuffix("|")
+        val parts = stripped.split('|')
+        if (parts.isEmpty()) return false
+        return parts.all { cell ->
+            val t = cell.trim()
+            t.length >= 3 && t.all { it == '-' || it == ':' } && t.count { it == '-' } >= 3
+        }
+    }
+
+    private fun parseMarkdownTableRow(line: String): List<String> {
+        val stripped = line.trim().removePrefix("|").removeSuffix("|")
+        return stripped.split('|').map { it.trim() }
     }
 
     fun expandTemplate(

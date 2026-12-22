@@ -251,6 +251,7 @@ object MoriyumiDocxEngine {
             closeUnderlying = true,
             limitMessage = tr("حجم ملف Word المضغوط يتجاوز الحد الآمن (25 MB)"),
         )
+        var totalSkippedUncompressed = 0L
         ZipInputStream(boundedCompressed).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
@@ -275,6 +276,11 @@ object MoriyumiDocxEngine {
                     parser.parse(guarded, handler)
                     break
                 }
+                // Guard against Zip-Bomb entries placed before word/document.xml (never let closeEntry inflate unboundedly)
+                val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
+                val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                require(drained >= 0L) { tr("حجم ملف Word المفكوك يتجاوز الحد الآمن") }
+                totalSkippedUncompressed += drained
                 zis.closeEntry()
                 entry = zis.nextEntry
             }

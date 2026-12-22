@@ -72,7 +72,9 @@ fun VaelithDynamicCapsule(
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
     onStopAction: () -> Unit = {},
+    onStopTimerAction: () -> Unit = {},
     onOpenHub: () -> Unit = {},
+    onOpenFocusHub: () -> Unit = {},
 ) {
     var expanded by remember(state != null) { mutableStateOf(false) }
     val c = MoriyumiTheme.colors
@@ -129,6 +131,7 @@ fun VaelithDynamicCapsule(
                             color = VaelithPrimitives.Ivory100,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (current.subtitle.isNotBlank()) {
                             Text(
@@ -158,7 +161,7 @@ fun VaelithDynamicCapsule(
 
                     if (expanded) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Surface(
@@ -178,6 +181,40 @@ fun VaelithDynamicCapsule(
                                     color = c.primary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
+                            }
+                            if (current.isSoundscapeActive && current.isTimerActive) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = c.secondary.copy(alpha = 0.20f),
+                                    border = BorderStroke(1.dp, c.secondary.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            expanded = false
+                                            onOpenFocusHub()
+                                        },
+                                ) {
+                                    Text(
+                                        text = tr("فتح جلسة التركيز"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = VaelithPrimitives.Ivory100,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        expanded = false
+                                        onStopTimerAction()
+                                    },
+                                    modifier = Modifier.size(26.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = tr("إيقاف جلسة التركيز"),
+                                        tint = VaelithPrimitives.Violet300,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
