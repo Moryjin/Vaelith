@@ -206,6 +206,14 @@ fun NeonStudiosDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.muted,
                             )
+                            DesktopAuthorStudioSection(
+                                controller = controller,
+                                summaries = summaries,
+                                scope = scope,
+                                onDismissDialog = onDismiss,
+                                onFeedback = { feedback = it },
+                            )
+                            HorizontalDivider(color = c.border)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = bookTitle,

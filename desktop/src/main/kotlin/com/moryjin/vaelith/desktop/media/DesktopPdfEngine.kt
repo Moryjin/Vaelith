@@ -269,4 +269,288 @@ object DesktopPdfEngine {
             throw t
         }
     }
+
+    /**
+     * Atticus-style Print-Ready Book Typesetting PDF Engine for Windows Desktop (100% offline):
+     * Uses Java2D `LineBreakMeasurer` + native Windows font shaping (perfect Arabic RTL ligatures)
+     * rendered at crisp 180 DPI onto exact trim-size PDFBox pages with mirrored binding gutters,
+     * front/back matter, ornamental chapter openers, and alternating running headers.
+     */
+    fun exportTypesetBookPdf(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        chapterNotes: List<com.moryjin.moriyumi.core.model.NoteItem>,
+        outputPdf: Path,
+    ) {
+        val cfg = book.typesetting
+        val ptW = cfg.trimSize.widthPt.toFloat()
+        val ptH = cfg.trimSize.heightPt.toFloat()
+        val dpiScale = 2.5f // 180 DPI
+        val pxW = (ptW * dpiScale).toInt().coerceAtLeast(300)
+        val pxH = (ptH * dpiScale).toInt().coerceAtLeast(400)
+        val isRtl = book.languageTag.startsWith("ar", ignoreCase = true) ||
+            book.title.any { it in '\u0600'..'\u06FF' }
+        val innerMargin = (if (cfg.mirroredGutterMargins) 56f else 44f) * dpiScale
+        val outerMargin = (if (cfg.mirroredGutterMargins) 38f else 44f) * dpiScale
+        val topMargin = 54f * dpiScale
+        val bottomMargin = 50f * dpiScale
+        val textW = (pxW - innerMargin - outerMargin).coerceAtLeast(160f)
+        val bodySizePx = (cfg.bodyFontSizePt.coerceIn(9f, 16f) * dpiScale)
+        val divider = cfg.dividerStyle.glyph
+
+        val fontFamily = if (isRtl) "Segoe UI" else "Georgia"
+        val titleFont = java.awt.Font(fontFamily, java.awt.Font.BOLD, (bodySizePx * 1.85f).toInt())
+        val chapterFont = java.awt.Font(fontFamily, java.awt.Font.BOLD, (bodySizePx * 1.4f).toInt())
+        val subtitleFont = java.awt.Font(fontFamily, java.awt.Font.ITALIC, (bodySizePx * 1.05f).toInt())
+        val bodyFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, bodySizePx.toInt())
+        val headerFont = java.awt.Font(fontFamily, java.awt.Font.ITALIC, (8.5f * dpiScale).toInt())
+        val folioFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, (9f * dpiScale).toInt())
+
+        val pages = mutableListOf<BufferedImage>()
+
+        fun leftFor(pageNumber: Int): Float {
+            if (!cfg.mirroredGutterMargins) return outerMargin
+            val odd = (pageNumber % 2) == 1
+            return if (isRtl) {
+                if (odd) outerMargin else innerMargin
+            } else {
+                if (odd) innerMargin else outerMargin
+            }
+        }
+
+        fun createPageCanvas(pageNumber: Int, runningHeader: String?, drawFolio: Boolean): Pair<BufferedImage, java.awt.Graphics2D> {
+            val img = BufferedImage(pxW, pxH, BufferedImage.TYPE_INT_RGB)
+            val g = img.createGraphics()
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB)
+            g.color = Color.WHITE
+            g.fillRect(0, 0, pxW, pxH)
+            val left = leftFor(pageNumber)
+            if (cfg.runningHeaderEnabled && !runningHeader.isNullOrBlank()) {
+                g.font = headerFont
+                g.color = Color(0x78, 0x71, 0x6C)
+                val fm = g.fontMetrics
+                val hdr = runningHeader.take(56)
+                val x = left + ((textW - fm.stringWidth(hdr)) / 2f).coerceAtLeast(0f)
+                g.drawString(hdr, x, 28f * dpiScale)
+                g.color = Color(0xD6, 0xD3, 0xD1)
+                g.drawLine(left.toInt(), (36f * dpiScale).toInt(), (left + textW).toInt(), (36f * dpiScale).toInt())
+            }
+            if (drawFolio) {
+                g.font = folioFont
+                g.color = Color(0x6B, 0x72, 0x80)
+                val s = pageNumber.toString()
+                val fm = g.fontMetrics
+                g.drawString(s, (pxW - fm.stringWidth(s)) / 2f, pxH - (22f * dpiScale))
+            }
+            return img to g
+        }
+
+        fun drawWrappedParagraph(
+            g: java.awt.Graphics2D,
+            text: String,
+            font: java.awt.Font,
+            color: Color,
+            left: Float,
+            startY: Float,
+            centered: Boolean = false,
+            rtl: Boolean = isRtl || text.any { it in '\u0600'..'\u06FF' },
+        ): Float {
+            if (text.isBlank()) return startY + bodySizePx * 0.6f
+            val attr = java.text.AttributedString(text).apply {
+                addAttribute(java.awt.font.TextAttribute.FONT, font)
+                addAttribute(
+                    java.awt.font.TextAttribute.RUN_DIRECTION,
+                    if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
+                )
+            }
+            g.color = color
+            val measurer = java.awt.font.LineBreakMeasurer(attr.iterator, g.fontRenderContext)
+            var y = startY
+            while (measurer.position < text.length) {
+                val layout = measurer.nextLayout(textW)
+                y += layout.ascent
+                val drawX = when {
+                    centered -> left + ((textW - layout.advance) / 2f).coerceAtLeast(0f)
+                    rtl -> left + (textW - layout.advance).coerceAtLeast(0f)
+                    else -> left
+                }
+                layout.draw(g, drawX, y)
+                y += layout.descent + layout.leading + (bodySizePx * 0.28f)
+            }
+            return y
+        }
+
+        fun measureHeight(
+            g: java.awt.Graphics2D,
+            text: String,
+            font: java.awt.Font,
+            rtl: Boolean = isRtl || text.any { it in '\u0600'..'\u06FF' },
+        ): Float {
+            if (text.isBlank()) return bodySizePx * 0.6f
+            val attr = java.text.AttributedString(text).apply {
+                addAttribute(java.awt.font.TextAttribute.FONT, font)
+                addAttribute(
+                    java.awt.font.TextAttribute.RUN_DIRECTION,
+                    if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
+                )
+            }
+            val measurer = java.awt.font.LineBreakMeasurer(attr.iterator, g.fontRenderContext)
+            var h = 0f
+            while (measurer.position < text.length) {
+                val layout = measurer.nextLayout(textW)
+                h += layout.ascent + layout.descent + layout.leading + (bodySizePx * 0.28f)
+            }
+            return h
+        }
+
+        val bookTitle = book.title.ifBlank { "VÆLITH" }
+        val bookAuthor = book.author.ifBlank { "VÆLITH Author" }
+        val darkInk = Color(0x1C, 0x19, 0x17)
+        val mutedInk = Color(0x57, 0x53, 0x4E)
+        val accentInk = Color(0x6E, 0x48, 0xDB)
+
+        // 1. Title page
+        if (cfg.includeTitlePage) {
+            val pNum = pages.size + 1
+            val (img, g) = createPageCanvas(pNum, null, drawFolio = false)
+            val left = leftFor(pNum)
+            var y = pxH * 0.28f
+            if (book.seriesName.isNotBlank()) {
+                y = drawWrappedParagraph(g, book.seriesName.trim(), subtitleFont, mutedInk, left, y, centered = true) + 12f * dpiScale
+            }
+            y = drawWrappedParagraph(g, bookTitle, titleFont, darkInk, left, y, centered = true) + 10f * dpiScale
+            if (book.subtitle.isNotBlank()) {
+                y = drawWrappedParagraph(g, book.subtitle.trim(), subtitleFont, mutedInk, left, y, centered = true) + 14f * dpiScale
+            }
+            y = drawWrappedParagraph(g, divider, subtitleFont, accentInk, left, y + 8f * dpiScale, centered = true) + 22f * dpiScale
+            drawWrappedParagraph(g, bookAuthor, chapterFont, darkInk, left, y, centered = true)
+            g.dispose()
+            pages += img
+        }
+
+        // 2. Copyright page
+        if (cfg.includeCopyrightPage) {
+            val pNum = pages.size + 1
+            val (img, g) = createPageCanvas(pNum, null, drawFolio = false)
+            val left = leftFor(pNum)
+            var y = pxH * 0.62f
+            val year = cfg.copyrightYear.ifBlank { "2026" }
+            val lines = if (isRtl) {
+                listOf(bookTitle, "جميع الحقوق محفوظة © $year $bookAuthor", "تم التنسيق والإخراج للطباعة أوفلاين عبر VÆLITH.")
+            } else {
+                listOf(bookTitle, "Copyright © $year $bookAuthor. All rights reserved.", "Typeset offline with VÆLITH.")
+            }
+            lines.forEach { ln -> y = drawWrappedParagraph(g, ln, subtitleFont, mutedInk, left, y) + 6f * dpiScale }
+            g.dispose()
+            pages += img
+        }
+
+        // 3. Dedication
+        if (cfg.dedicationText.isNotBlank()) {
+            val pNum = pages.size + 1
+            val (img, g) = createPageCanvas(pNum, null, drawFolio = false)
+            drawWrappedParagraph(g, cfg.dedicationText.trim(), subtitleFont, mutedInk, leftFor(pNum), pxH * 0.36f, centered = true)
+            g.dispose()
+            pages += img
+        }
+
+        // 4. Table of contents
+        val chapters = chapterNotes.ifEmpty {
+            listOf(com.moryjin.moriyumi.core.model.NoteItem(id = "empty", title = bookTitle, content = ""))
+        }
+        if (cfg.includeTableOfContents && chapters.size > 1) {
+            var pNum = pages.size + 1
+            var (img, g) = createPageCanvas(pNum, null, drawFolio = false)
+            var left = leftFor(pNum)
+            var y = drawWrappedParagraph(g, if (isRtl) "فهرس الفصول" else "Table of Contents", chapterFont, darkInk, left, topMargin + 10f * dpiScale, centered = true)
+            y = drawWrappedParagraph(g, divider, subtitleFont, accentInk, left, y + 6f * dpiScale, centered = true) + 14f * dpiScale
+            chapters.forEachIndexed { idx, ch ->
+                val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
+                val h = measureHeight(g, label, bodyFont)
+                if (y + h > pxH - bottomMargin) {
+                    g.dispose()
+                    pages += img
+                    pNum = pages.size + 1
+                    val next = createPageCanvas(pNum, null, drawFolio = false)
+                    img = next.first
+                    g = next.second
+                    left = leftFor(pNum)
+                    y = topMargin
+                }
+                y = drawWrappedParagraph(g, label, bodyFont, darkInk, left, y) + 4f * dpiScale
+            }
+            g.dispose()
+            pages += img
+        }
+
+        // 5. Chapters
+        chapters.forEachIndexed { idx, ch ->
+            val chTitle = ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }
+            var pNum = pages.size + 1
+            var (img, g) = createPageCanvas(pNum, null, drawFolio = true)
+            var left = leftFor(pNum)
+            var y = drawWrappedParagraph(g, chTitle, chapterFont, darkInk, left, topMargin + 18f * dpiScale, centered = true)
+            y = drawWrappedParagraph(g, divider, subtitleFont, accentInk, left, y + 6f * dpiScale, centered = true) + 16f * dpiScale
+
+            for (raw in ch.content.replace("\r\n", "\n").split("\n")) {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) {
+                    y += 5f * dpiScale
+                    continue
+                }
+                val isBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
+                val display = if (isBreak) divider else trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
+                val font = if (isBreak) subtitleFont else bodyFont
+                val color = if (isBreak) accentInk else darkInk
+                val h = measureHeight(g, display, font)
+                if (y + h > pxH - bottomMargin) {
+                    g.dispose()
+                    pages += img
+                    pNum = pages.size + 1
+                    val hdr = if (pNum % 2 == 0) bookTitle else chTitle
+                    val next = createPageCanvas(pNum, hdr, drawFolio = true)
+                    img = next.first
+                    g = next.second
+                    left = leftFor(pNum)
+                    y = topMargin
+                }
+                y = drawWrappedParagraph(g, display, font, color, left, y, centered = isBreak) + (if (isBreak) 8f else 4f) * dpiScale
+            }
+            g.dispose()
+            pages += img
+        }
+
+        // 6. Back Matter
+        if (cfg.aboutAuthorText.isNotBlank()) {
+            val pNum = pages.size + 1
+            val (img, g) = createPageCanvas(pNum, null, drawFolio = true)
+            val left = leftFor(pNum)
+            var y = drawWrappedParagraph(g, if (isRtl) "عن المؤلف" else "About the Author", chapterFont, darkInk, left, topMargin + 16f * dpiScale, centered = true)
+            y = drawWrappedParagraph(g, divider, subtitleFont, accentInk, left, y + 6f * dpiScale, centered = true) + 16f * dpiScale
+            drawWrappedParagraph(g, cfg.aboutAuthorText.trim(), bodyFont, darkInk, left, y)
+            g.dispose()
+            pages += img
+        }
+
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_book_", ".pdf.tmp")
+        try {
+            PDDocument().use { doc ->
+                val rect = PDRectangle(ptW, ptH)
+                for (pageImg in pages) {
+                    val pdPage = PDPage(rect)
+                    doc.addPage(pdPage)
+                    val xObj = org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc, pageImg)
+                    PDPageContentStream(doc, pdPage).use { cs ->
+                        cs.drawImage(xObj, 0f, 0f, ptW, ptH)
+                    }
+                }
+                doc.save(tmpOut.toFile())
+            }
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
+        }
+    }
 }

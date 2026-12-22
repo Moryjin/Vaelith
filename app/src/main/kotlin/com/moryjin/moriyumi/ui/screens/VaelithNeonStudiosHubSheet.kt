@@ -376,7 +376,20 @@ fun VaelithNeonStudiosHubSheet(
                         }
                     }
 
-                    // EPUB 3 Book Compiler
+                    // Complete Offline Author Studio (Deadline Pacer, Corkboard, Dual Timeline & Ages, Series Bible, Print Typesetting & DOCX Review)
+                    VaelithAuthorStudioSection(
+                        vm = vm,
+                        summaries = summaries,
+                        context = context,
+                        view = view,
+                        scope = scope,
+                        hapticsPreset = hapticsPreset,
+                        onOpenNote = onOpenNote,
+                        onDismissSheet = onDismiss,
+                        onStatusMessage = { statusMessage = it },
+                    )
+
+                    // Quick EPUB 3 Book Compiler
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = c.background.copy(alpha = 0.55f),

@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.withTransaction
+import com.moryjin.moriyumi.core.model.AuthorStudioWorkspace
 import com.moryjin.moriyumi.core.model.ChecklistItem
 import com.moryjin.moriyumi.core.model.CustomPlanetRecord
 import com.moryjin.moriyumi.core.model.DefaultPenCase
@@ -154,6 +155,26 @@ class MoriyumiStorage(context: Context) {
     val settings: Flow<MoriyumiSettings> = dataStore.data.map { p -> decodeSettings(p) }
 
     val gamification: Flow<GamificationState> = dataStore.data.map { p -> decodeGamification(p) }
+
+    val authorStudio: Flow<AuthorStudioWorkspace> = dataStore.data.map { p ->
+        val raw = p[KEY_AUTHOR_STUDIO_JSON]
+        if (raw.isNullOrBlank()) AuthorStudioWorkspace()
+        else runCatching { json.decodeFromString<AuthorStudioWorkspace>(raw) }.getOrDefault(AuthorStudioWorkspace())
+    }
+
+    suspend fun currentAuthorStudioOnce(): AuthorStudioWorkspace = authorStudio.first()
+
+    suspend fun updateAuthorStudio(transform: (AuthorStudioWorkspace) -> AuthorStudioWorkspace): AuthorStudioWorkspace {
+        var updated = AuthorStudioWorkspace()
+        dataStore.edit { p ->
+            val current = p[KEY_AUTHOR_STUDIO_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<AuthorStudioWorkspace>(raw) }.getOrNull()
+            } ?: AuthorStudioWorkspace()
+            updated = transform(current)
+            p[KEY_AUTHOR_STUDIO_JSON] = json.encodeToString(updated)
+        }
+        return updated
+    }
 
     val activeNotes: Flow<List<NoteItem>> = db.noteDao().observeActiveNotes().map { list -> list.map { it.toModel() } }
     val activeSummaries: Flow<List<NoteSummary>> = db.noteDao().observeActiveSummaries().map { list ->
@@ -600,6 +621,7 @@ class MoriyumiStorage(context: Context) {
         inkNotebooks: List<InkNotebook> = emptyList(),
         flashcards: List<FlashcardItem> = emptyList(),
         customPlanets: List<CustomPlanetRecord> = emptyList(),
+        authorStudio: AuthorStudioWorkspace? = null,
     ) {
         db.withTransaction {
             db.folderDao().upsertAll(folders.map { FolderEntity(it.id, it.name, it.colorHex, it.createdAtMs) })
@@ -640,6 +662,9 @@ class MoriyumiStorage(context: Context) {
             }
         }
         updateGamification { gam }
+        if (authorStudio != null && (authorStudio.books.isNotEmpty() || authorStudio.entities.isNotEmpty() || authorStudio.timelineEvents.isNotEmpty())) {
+            updateAuthorStudio { authorStudio }
+        }
     }
 
     private fun InkNotebookEntity.toModel(): InkNotebook = InkNotebook(
@@ -916,6 +941,7 @@ class MoriyumiStorage(context: Context) {
         private val KEY_ACTIVE_CUSTOM_FONT = stringPreferencesKey("neon_active_custom_font_id")
         private val KEY_DECOY_PIN_SALT = stringPreferencesKey("neon_decoy_pin_salt")
         private val KEY_DECOY_PIN_HASH = stringPreferencesKey("neon_decoy_pin_hash")
+        private val KEY_AUTHOR_STUDIO_JSON = stringPreferencesKey("neon_author_studio_json")
 
         private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)\\]\\]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")

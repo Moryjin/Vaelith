@@ -124,6 +124,20 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         viewModelScope, SharingStarted.WhileSubscribed(5_000), GamificationState(),
     )
 
+    val authorStudio: StateFlow<com.moryjin.moriyumi.core.model.AuthorStudioWorkspace> = kotlinx.coroutines.flow.combine(
+        storage.authorStudio,
+        _decoySessionActive,
+    ) { ws, decoy -> if (decoy) com.moryjin.moriyumi.core.model.AuthorStudioWorkspace() else ws }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), com.moryjin.moriyumi.core.model.AuthorStudioWorkspace(),
+    )
+
+    fun updateAuthorStudio(
+        transform: (com.moryjin.moriyumi.core.model.AuthorStudioWorkspace) -> com.moryjin.moriyumi.core.model.AuthorStudioWorkspace,
+    ) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch { storage.updateAuthorStudio(transform) }
+    }
+
     val activeNotes: StateFlow<List<NoteItem>> = kotlinx.coroutines.flow.combine(
         storage.activeNotes,
         _decoySessionActive,
@@ -473,6 +487,13 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             .take(limit)
             .map { it.id }
         return ids.mapNotNull { id -> storage.getNoteById(id) }
+    }
+
+    suspend fun loadNotesByIdsForExport(noteIds: List<String>): List<NoteItem> {
+        if (_decoySessionActive.value) return emptyList()
+        return noteIds.mapNotNull { id ->
+            storage.getNoteById(id)?.takeIf { !it.isSecretLocked }
+        }
     }
 
     fun setThemeMode(mode: MoriyumiThemeMode) {

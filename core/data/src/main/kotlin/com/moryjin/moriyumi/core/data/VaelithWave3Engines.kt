@@ -164,33 +164,139 @@ object VaelithEpub3Compiler {
 </container>""",
                 )
 
-                // 3. OEBPS/style.css
+                val cfg = book.typesetting
+                val bodySizePt = cfg.bodyFontSizePt.coerceIn(9f, 18f)
+                val dividerGlyph = escapeXml(cfg.dividerStyle.glyph)
+                val dropCapCss = if (cfg.dropCapEnabled && !isRtl) {
+                    "p.first-para::first-letter { float: left; font-size: 3.1em; line-height: 0.85; padding-right: 0.14em; font-weight: bold; }"
+                } else {
+                    ""
+                }
+
+                // 3. OEBPS/style.css — Print-Ready Book Typesetting CSS
                 writeEntry(
                     zos,
                     "OEBPS/style.css",
-                    """body { font-family: serif; line-height: 1.8; margin: 1.4em; direction: $dirAttr; }
-h1 { font-size: 1.6em; margin-bottom: 0.8em; }
-p { margin: 0.6em 0; text-align: justify; }""",
+                    """body { font-family: serif; font-size: ${bodySizePt}pt; line-height: 1.85; margin: 1.4em; direction: $dirAttr; color: #1c1917; }
+h1.chapter-title { font-size: 1.65em; text-align: center; margin: 1.8em 0 0.4em 0; letter-spacing: 0.03em; }
+.chapter-ornament { text-align: center; color: #6e48db; margin-bottom: 1.6em; font-size: 1.1em; }
+.scene-break { text-align: center; margin: 1.4em 0; color: #78716c; letter-spacing: 0.18em; }
+p { margin: 0.55em 0; text-align: justify; text-indent: 1.2em; }
+p.first-para { text-indent: 0; }
+.front-page { text-align: center; margin-top: 24%; }
+.front-title { font-size: 2.2em; font-weight: bold; margin-bottom: 0.4em; }
+.front-subtitle { font-size: 1.15em; color: #57534e; margin-bottom: 1.6em; }
+.front-author { font-size: 1.25em; margin-top: 1.4em; font-weight: 600; }
+.copyright-box { margin-top: 38%; font-size: 0.88em; color: #57534e; line-height: 1.7; }
+.dedication-box { margin-top: 30%; text-align: center; font-style: italic; font-size: 1.1em; }
+$dropCapCss""",
                 )
 
                 val chapters = chapterNotes.ifEmpty {
                     listOf(NoteItem(id = "empty", title = book.title, content = ""))
                 }
 
-                // 4. Chapter XHTML files
                 val manifestItems = StringBuilder()
                 val spineItems = StringBuilder()
                 val navItems = StringBuilder()
 
+                fun addFrontOrBackPage(id: String, fileName: String, navTitle: String, bodyHtml: String) {
+                    writeEntry(
+                        zos,
+                        "OEBPS/$fileName",
+                        """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(safeLang)}" dir="$dirAttr">
+<head><title>${escapeXml(navTitle)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+$bodyHtml
+</body>
+</html>""",
+                    )
+                    manifestItems.append("""    <item id="$id" href="$fileName" media-type="application/xhtml+xml"/>""").append('\n')
+                    spineItems.append("""    <itemref idref="$id"/>""").append('\n')
+                    navItems.append("""      <li><a href="$fileName">${escapeXml(navTitle)}</a></li>""").append('\n')
+                }
+
+                // 4a. Front Matter: Title Page, Copyright Page, Dedication Page
+                if (cfg.includeTitlePage) {
+                    val subtitleHtml = book.subtitle.trim().takeIf { it.isNotEmpty() }
+                        ?.let { """<div class="front-subtitle">${escapeXml(it)}</div>""" }.orEmpty()
+                    val seriesHtml = book.seriesName.trim().takeIf { it.isNotEmpty() }
+                        ?.let { """<div class="front-subtitle">${escapeXml(it)}</div>""" }.orEmpty()
+                    addFrontOrBackPage(
+                        id = "titlepage",
+                        fileName = "titlepage.xhtml",
+                        navTitle = if (isRtl) "صفحة العنوان" else "Title Page",
+                        bodyHtml = """<div class="front-page">
+  $seriesHtml
+  <div class="front-title">$safeTitle</div>
+  $subtitleHtml
+  <div class="chapter-ornament">$dividerGlyph</div>
+  <div class="front-author">$safeAuthor</div>
+</div>""",
+                    )
+                }
+
+                if (cfg.includeCopyrightPage) {
+                    val year = escapeXml(cfg.copyrightYear.ifBlank { "2026" })
+                    val rightsLine = if (isRtl) {
+                        "جميع الحقوق محفوظة © $year $safeAuthor"
+                    } else {
+                        "Copyright © $year $safeAuthor. All rights reserved."
+                    }
+                    val craftedLine = if (isRtl) {
+                        "أُعدّ ونُسّق بالكامل دون اتصال عبر VÆLITH."
+                    } else {
+                        "Typeset offline with VÆLITH."
+                    }
+                    addFrontOrBackPage(
+                        id = "copyright",
+                        fileName = "copyright.xhtml",
+                        navTitle = if (isRtl) "حقوق النشر" else "Copyright",
+                        bodyHtml = """<div class="copyright-box">
+  <p class="first-para">$safeTitle</p>
+  <p class="first-para">$rightsLine</p>
+  <p class="first-para">$craftedLine</p>
+</div>""",
+                    )
+                }
+
+                if (cfg.dedicationText.isNotBlank()) {
+                    addFrontOrBackPage(
+                        id = "dedication",
+                        fileName = "dedication.xhtml",
+                        navTitle = if (isRtl) "الإهداء" else "Dedication",
+                        bodyHtml = """<div class="dedication-box">
+  <p class="first-para">${escapeXml(cfg.dedicationText.trim())}</p>
+</div>""",
+                    )
+                }
+
+                // 4b. Chapter XHTML files with ornamental headers & scene breaks
                 chapters.forEachIndexed { idx, note ->
                     val chId = "ch${idx + 1}"
                     val fileName = "$chId.xhtml"
-                    val chTitle = escapeXml(note.title.ifBlank { "Chapter ${idx + 1}" })
+                    val chTitle = escapeXml(note.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" })
+                    var isFirstBodyPara = true
                     val paragraphsHtml = note.content
                         .replace("\r\n", "\n")
                         .split("\n")
-                        .filter { it.isNotBlank() }
-                        .joinToString("\n") { line -> "<p>${escapeXml(line.trim())}</p>" }
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .joinToString("\n") { line ->
+                            if (line == "***" || line == "---" || line == "* * *") {
+                                """<div class="scene-break">$dividerGlyph</div>"""
+                            } else {
+                                val cls = if (isFirstBodyPara) {
+                                    isFirstBodyPara = false
+                                    """ class="first-para""""
+                                } else {
+                                    ""
+                                }
+                                "<p$cls>${escapeXml(line)}</p>"
+                            }
+                        }
 
                     writeEntry(
                         zos,
@@ -200,7 +306,8 @@ p { margin: 0.6em 0; text-align: justify; }""",
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(safeLang)}" dir="$dirAttr">
 <head><title>$chTitle</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body>
-<h1>$chTitle</h1>
+<h1 class="chapter-title">$chTitle</h1>
+<div class="chapter-ornament">$dividerGlyph</div>
 $paragraphsHtml
 </body>
 </html>""",
@@ -208,6 +315,19 @@ $paragraphsHtml
                     manifestItems.append("""    <item id="$chId" href="$fileName" media-type="application/xhtml+xml"/>""").append('\n')
                     spineItems.append("""    <itemref idref="$chId"/>""").append('\n')
                     navItems.append("""      <li><a href="$fileName">$chTitle</a></li>""").append('\n')
+                }
+
+                // 4c. Back Matter: About Author
+                if (cfg.aboutAuthorText.isNotBlank()) {
+                    val aboutTitle = if (isRtl) "عن المؤلف" else "About the Author"
+                    addFrontOrBackPage(
+                        id = "about",
+                        fileName = "about.xhtml",
+                        navTitle = aboutTitle,
+                        bodyHtml = """<h1 class="chapter-title">$aboutTitle</h1>
+<div class="chapter-ornament">$dividerGlyph</div>
+<p class="first-para">${escapeXml(cfg.aboutAuthorText.trim())}</p>""",
+                    )
                 }
 
                 // 5. OEBPS/nav.xhtml

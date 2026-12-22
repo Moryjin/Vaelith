@@ -52,12 +52,66 @@ data class PdfExportOptions(
 // ==================== WAVE W3: UNIFIED BOOK HUB & WORLDBUILDING ====================
 
 @Serializable
+enum class BookChapterStatus(val labelAr: String, val colorHex: String) {
+    DRAFT("مسودة", "#94A3B8"),
+    REVISION("مراجعة", "#F59E0B"),
+    POLISHED("منقّح", "#38BDF8"),
+    FINAL("مكتمل", "#34D399"),
+    ;
+
+    fun next(): BookChapterStatus = entries[(ordinal + 1) % entries.size]
+}
+
+@Serializable
+enum class BookTrimSize(
+    val labelAr: String,
+    val widthPt: Int,
+    val heightPt: Int,
+) {
+    TRIM_5X8("5×8 إنش (رواية جيب)", 360, 576),
+    TRIM_5_5X8_5("5.5×8.5 إنش (روائي قياسي)", 396, 612),
+    TRIM_6X9("6×9 إنش (طباعة فاخرة)", 432, 648),
+    TRIM_A5("A5 (طباعة عربية قياسية)", 420, 595),
+    TRIM_A4("A4 (مخطوطة مراجعة)", 595, 842),
+}
+
+@Serializable
+enum class BookDividerStyle(val labelAr: String, val glyph: String) {
+    ORNAMENT_STARS("نجوم أدبية", "✦   ✦   ✦"),
+    ORNAMENT_FLEURON("زخرفة كلاسيكية", "❦"),
+    ORNAMENT_DIAMOND("معين هندسي", "◆   ❖   ◆"),
+    ORNAMENT_LINE("خط فاصل ناعم", "──────────"),
+    MINIMAL("نقاط هادئة", "•  •  •"),
+}
+
+@Serializable
+data class BookTypesettingConfig(
+    val trimSize: BookTrimSize = BookTrimSize.TRIM_6X9,
+    val mirroredGutterMargins: Boolean = true,
+    val includeTitlePage: Boolean = true,
+    val includeCopyrightPage: Boolean = true,
+    val copyrightYear: String = "2026",
+    val dedicationText: String = "",
+    val includeTableOfContents: Boolean = true,
+    val aboutAuthorText: String = "",
+    val runningHeaderEnabled: Boolean = true,
+    val dropCapEnabled: Boolean = true,
+    val dividerStyle: BookDividerStyle = BookDividerStyle.ORNAMENT_STARS,
+    val bodyFontSizePt: Float = 11.5f,
+)
+
+@Serializable
 data class BookChapterRef(
     val noteId: String,
     val title: String,
     val orderIndex: Int,
     val partTitle: String = "",
     val wordCount: Int = 0,
+    // Scrivener-style Corkboard metadata
+    val synopsis: String = "",
+    val povCharacter: String = "",
+    val status: BookChapterStatus = BookChapterStatus.DRAFT,
+    val cardColorHex: String = "#9675FF",
 )
 
 @Serializable
@@ -71,6 +125,12 @@ data class BookProjectRecord(
     val targetWordCount: Int = 50_000,
     val chapters: List<BookChapterRef> = emptyList(),
     val createdAtMs: Long = System.currentTimeMillis(),
+    // World Anvil series sharing + Ulysses deadline pacer + Atticus typesetting
+    val seriesName: String = "",
+    val folderId: String? = null,
+    val deadlineEpochDay: Long? = null,
+    val restWeekdays: List<Int> = emptyList(), // Calendar.DAY_OF_WEEK (1=Sun..7=Sat)
+    val typesetting: BookTypesettingConfig = BookTypesettingConfig(),
 )
 
 @Serializable
@@ -91,6 +151,12 @@ data class StoryBibleEntity(
     val summary: String = "",
     val traits: List<String> = emptyList(),
     val colorHex: String = "#9675FF",
+    // Aeon Timeline auto-age & World Anvil series sharing
+    val seriesScope: Boolean = false,
+    val birthYear: Int? = null,
+    val deathYear: Int? = null,
+    val eraName: String = "",
+    val linkedNoteId: String? = null,
 )
 
 @Serializable
@@ -122,6 +188,33 @@ data class StoryTimelineEvent(
     val title: String,
     val description: String = "",
     val orderIndex: Int = 0,
+    // Aeon Timeline dual chronological vs narrative order + linked characters
+    val chronologicalYear: Int? = null,
+    val chronologicalMonth: Int = 1,
+    val narrativeChapterIndex: Int? = null,
+    val linkedChapterNoteId: String? = null,
+    val linkedCharacterIds: List<String> = emptyList(),
+    val seriesScope: Boolean = false,
+)
+
+@Serializable
+data class EditorialReviewComment(
+    val id: String,
+    val author: String = "",
+    val dateIso: String = "",
+    val quotedSnippet: String = "",
+    val commentText: String,
+    val resolved: Boolean = false,
+)
+
+@Serializable
+data class AuthorStudioWorkspace(
+    val books: List<BookProjectRecord> = emptyList(),
+    val entities: List<StoryBibleEntity> = emptyList(),
+    val relations: List<CharacterRelationEdge> = emptyList(),
+    val timelineEvents: List<StoryTimelineEvent> = emptyList(),
+    val mapPins: List<StoryMapPin> = emptyList(),
+    val reviewCommentsByBookId: Map<String, List<EditorialReviewComment>> = emptyMap(),
 )
 
 // ==================== WAVE W4–W5: SMART FOLDERS, UNDO JOURNAL & TRACKERS ====================

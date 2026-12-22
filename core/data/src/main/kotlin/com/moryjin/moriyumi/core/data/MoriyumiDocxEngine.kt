@@ -1,5 +1,7 @@
 package com.moryjin.moriyumi.core.data
 
+import com.moryjin.moriyumi.core.model.EditorialReviewComment
+import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.tr
 
 import org.xml.sax.Attributes
@@ -20,6 +22,11 @@ data class ImportedDocument(
     val content: String,
     val sourceFormat: String,
     val extractedTags: List<String> = emptyList(),
+)
+
+data class ImportedDocxReview(
+    val document: ImportedDocument,
+    val comments: List<EditorialReviewComment> = emptyList(),
 )
 
 /**
@@ -138,7 +145,18 @@ object MoriyumiDocxEngine {
         input: InputStream,
         fallbackTitle: String,
         maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
-    ): Result<ImportedDocument> = runCatching {
+    ): Result<ImportedDocument> = importDocxWithComments(input, fallbackTitle, maxUncompressedBytes).map { it.document }
+
+    /**
+     * Offline Editorial / Beta-Reader Review Round-Trip:
+     * Streams both `word/document.xml` (including `<w:commentRangeStart>/<w:commentRangeEnd>` quoted snippets)
+     * and `word/comments.xml` (`<w:comment>` margin notes) through the exact same XXE/Zip-Bomb-hardened parser.
+     */
+    fun importDocxWithComments(
+        input: InputStream,
+        fallbackTitle: String,
+        maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
+    ): Result<ImportedDocxReview> = runCatching {
         val output = StringBuilder(4096)
         var foundDocumentXml = false
         var entryCount = 0
@@ -146,7 +164,11 @@ object MoriyumiDocxEngine {
         val factory = SAXParserFactory.newInstance().also { configureSecureSaxFactory(it) }
         val parser = factory.newSAXParser()
 
-        val handler = object : DefaultHandler() {
+        val quotedByCommentId = LinkedHashMap<String, StringBuilder>()
+        val activeCommentIds = LinkedHashSet<String>()
+        val rawComments = mutableListOf<EditorialReviewComment>()
+
+        val docHandler = object : DefaultHandler() {
             private var inParagraph = false
             private var inText = false
             private var inTableRow = false
@@ -164,6 +186,17 @@ object MoriyumiDocxEngine {
             override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
                 val tag = qName.substringAfter(':')
                 when (tag) {
+                    "commentRangeStart" -> {
+                        val cid = attributes.getValue("w:id") ?: attributes.getValue("id")
+                        if (!cid.isNullOrBlank()) {
+                            activeCommentIds.add(cid)
+                            quotedByCommentId.getOrPut(cid) { StringBuilder() }
+                        }
+                    }
+                    "commentRangeEnd" -> {
+                        val cid = attributes.getValue("w:id") ?: attributes.getValue("id")
+                        if (!cid.isNullOrBlank()) activeCommentIds.remove(cid)
+                    }
                     "tr" -> {
                         inTableRow = true
                         currentRowCells.clear()
@@ -199,6 +232,14 @@ object MoriyumiDocxEngine {
                         throw IllegalArgumentException(tr("النص المستخرج من مستند Word يتجاوز الحد الأقصى المسموح"))
                     }
                     paragraphBuf.append(ch, start, length)
+                    if (activeCommentIds.isNotEmpty()) {
+                        for (cid in activeCommentIds) {
+                            val sb = quotedByCommentId[cid] ?: continue
+                            if (sb.length < 240) {
+                                sb.append(ch, start, length.coerceAtMost(240 - sb.length))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -245,6 +286,61 @@ object MoriyumiDocxEngine {
             }
         }
 
+        val commentsHandler = object : DefaultHandler() {
+            private var inComment = false
+            private var inText = false
+            private var curId = ""
+            private var curAuthor = ""
+            private var curDate = ""
+            private val curBuf = StringBuilder()
+
+            override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
+                throw SAXException("External XML entities (XXE) are forbidden")
+            }
+
+            override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+                val tag = qName.substringAfter(':')
+                when (tag) {
+                    "comment" -> {
+                        inComment = true
+                        curId = (attributes.getValue("w:id") ?: attributes.getValue("id") ?: "${rawComments.size + 1}").trim()
+                        curAuthor = (attributes.getValue("w:author") ?: attributes.getValue("author") ?: "").trim()
+                        curDate = (attributes.getValue("w:date") ?: attributes.getValue("date") ?: "").trim().take(10)
+                        curBuf.setLength(0)
+                    }
+                    "t" -> if (inComment) inText = true
+                    "br", "cr" -> if (inComment) curBuf.append("\n")
+                }
+            }
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                if (inComment && inText && curBuf.length < 4000) {
+                    curBuf.append(ch, start, length.coerceAtMost(4000 - curBuf.length))
+                }
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String) {
+                val tag = qName.substringAfter(':')
+                when (tag) {
+                    "t" -> inText = false
+                    "p" -> if (inComment && curBuf.isNotEmpty()) curBuf.append("\n")
+                    "comment" -> {
+                        val txt = curBuf.toString().trim()
+                        if (txt.isNotEmpty() && rawComments.size < 500) {
+                            rawComments += EditorialReviewComment(
+                                id = curId,
+                                author = curAuthor.ifBlank { tr("مراجع") },
+                                dateIso = curDate,
+                                quotedSnippet = "",
+                                commentText = txt,
+                            )
+                        }
+                        inComment = false
+                    }
+                }
+            }
+        }
+
         val boundedCompressed = BoundedZipEntryStream(
             source = input,
             maxBytes = MAX_COMPRESSED_DOCX_BYTES,
@@ -252,6 +348,7 @@ object MoriyumiDocxEngine {
             limitMessage = tr("حجم ملف Word المضغوط يتجاوز الحد الآمن (25 MB)"),
         )
         var totalSkippedUncompressed = 0L
+        var foundCommentsXml = false
         ZipInputStream(boundedCompressed).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
@@ -268,20 +365,28 @@ object MoriyumiDocxEngine {
                 ) {
                     tr("اسم عنصر غير آمن داخل ملف Word")
                 }
-                if (name.equals("word/document.xml", ignoreCase = true)) {
-                    foundDocumentXml = true
-                    // Stream through both strict uncompressed byte cap and full-stream UTF-8/UTF-16 DOCTYPE/ENTITY guard
-                    val bounded = BoundedZipEntryStream(zis, maxUncompressedBytes)
-                    val guarded = DoctypeRejectingInputStream(bounded)
-                    parser.parse(guarded, handler)
-                    break
+                when {
+                    name.equals("word/document.xml", ignoreCase = true) -> {
+                        foundDocumentXml = true
+                        val bounded = BoundedZipEntryStream(zis, maxUncompressedBytes)
+                        val guarded = DoctypeRejectingInputStream(bounded)
+                        parser.parse(guarded, docHandler)
+                    }
+                    name.equals("word/comments.xml", ignoreCase = true) -> {
+                        foundCommentsXml = true
+                        val bounded = BoundedZipEntryStream(zis, (maxUncompressedBytes / 4L).coerceAtLeast(1024L * 1024L))
+                        val guarded = DoctypeRejectingInputStream(bounded)
+                        parser.parse(guarded, commentsHandler)
+                    }
+                    else -> {
+                        val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
+                        val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                        require(drained >= 0L) { tr("حجم ملف Word المفكوك يتجاوز الحد الآمن") }
+                        totalSkippedUncompressed += drained
+                    }
                 }
-                // Guard against Zip-Bomb entries placed before word/document.xml (never let closeEntry inflate unboundedly)
-                val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
-                val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
-                require(drained >= 0L) { tr("حجم ملف Word المفكوك يتجاوز الحد الآمن") }
-                totalSkippedUncompressed += drained
                 zis.closeEntry()
+                if (foundDocumentXml && foundCommentsXml) break
                 entry = zis.nextEntry
             }
         }
@@ -295,10 +400,47 @@ object MoriyumiDocxEngine {
             .trim()
             .ifBlank { tr("مستند Word مستورد") }
 
-        ImportedDocument(
-            title = cleanTitle,
-            content = cleanBody,
-            sourceFormat = "DOCX",
+        val enrichedComments = rawComments.map { comment ->
+            val snippet = quotedByCommentId[comment.id]?.toString()?.trim().orEmpty()
+            if (snippet.isNotEmpty()) comment.copy(quotedSnippet = snippet) else comment
+        }
+
+        ImportedDocxReview(
+            document = ImportedDocument(
+                title = cleanTitle,
+                content = cleanBody,
+                sourceFormat = "DOCX",
+            ),
+            comments = enrichedComments,
+        )
+    }
+
+    /**
+     * Exports a structured offline Beta-Reader / Editor Review Packet (`.docx`)
+     * so editors can add native Word/Docs margin comments and return the `.docx` to VÆLITH.
+     */
+    fun exportReviewPacketDocx(
+        bookTitle: String,
+        authorName: String,
+        chapters: List<NoteItem>,
+        output: OutputStream,
+    ) {
+        val body = buildString {
+            appendLine("> نسخة مراجعة تحريرية — مُصدّرة من VÆLITH بدون إنترنت")
+            if (authorName.isNotBlank()) appendLine("> المؤلف: ${authorName.trim()}")
+            appendLine("> أضف تعليقاتك في هامش المستند (Comments) وأعد الملف لاستيرادها تلقائياً داخل VÆLITH.")
+            appendLine()
+            chapters.forEachIndexed { idx, ch ->
+                appendLine("## ${idx + 1}. ${ch.title.ifBlank { "الفصل ${idx + 1}" }}")
+                appendLine()
+                appendLine(ch.content.trim())
+                appendLine()
+            }
+        }.trim()
+        exportDocx(
+            title = bookTitle.ifBlank { tr("نسخة مراجعة فاليث") },
+            content = body,
+            output = output,
         )
     }
 

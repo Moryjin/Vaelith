@@ -1321,6 +1321,91 @@ class DesktopVaultController(
     }
 
     /**
+     * VÆLITH 1.2 «NEON» Author Suite: Exports a configured [BookProjectRecord] as print-ready PDF, EPUB 3, or DOCX Review Packet.
+     */
+    suspend fun exportAuthorBookEpub3(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
+            val bytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(book, notes)
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, bytes)
+            postStatusMessage("تم تصدير كتاب EPUB 3 المنسّق (${notes.size} فصول) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun exportAuthorBookTypesetPdf(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
+            com.moryjin.vaelith.desktop.media.DesktopPdfEngine.exportTypesetBookPdf(book, notes, outputPath)
+            postStatusMessage("تم إخراج كتاب PDF للطباعة (${book.typesetting.trimSize.labelAr}) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun exportAuthorReviewDocx(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير نسخة المراجعة." }
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.newOutputStream(outputPath).use { out ->
+                com.moryjin.moriyumi.core.data.MoriyumiDocxEngine.exportReviewPacketDocx(
+                    bookTitle = book.title,
+                    authorName = book.author,
+                    chapters = notes,
+                    output = out,
+                )
+            }
+            postStatusMessage("تم تصدير نسخة المراجعة التحريرية (.docx) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun importAuthorEditorialDocxComments(
+        bookId: String,
+        sourcePath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            val review = Files.newInputStream(sourcePath).use { stream ->
+                com.moryjin.moriyumi.core.data.MoriyumiDocxEngine.importDocxWithComments(
+                    input = stream,
+                    fallbackTitle = sourcePath.fileName?.toString() ?: "review.docx",
+                ).getOrThrow()
+            }
+            if (review.comments.isNotEmpty()) {
+                repo.updateAuthorStudio { ws ->
+                    val existing = ws.reviewCommentsByBookId[bookId].orEmpty()
+                    val merged = existing + review.comments.filterNot { nc ->
+                        existing.any { it.id == nc.id && it.commentText == nc.commentText }
+                    }
+                    ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (bookId to merged))
+                }
+            }
+            postStatusMessage("تم استيراد ${review.comments.size} تعليق مراجعة من Word ✨")
+            review.comments.size
+        }
+    }
+
+    private suspend fun resolveBookChapterNotes(book: com.moryjin.moriyumi.core.model.BookProjectRecord): List<NoteItem> {
+        val orderedIds = book.chapters.sortedBy { it.orderIndex }.map { it.noteId }
+        val loaded = orderedIds.mapNotNull { id -> repo.getNoteById(id, unlockSecret = false)?.takeIf { !it.isSecretLocked } }
+        if (loaded.isNotEmpty()) return loaded
+        return repo.getAllActiveNotesOnce(unlockSecrets = false).filter { !it.isSecretLocked }.take(40)
+    }
+
+    /**
      * VÆLITH 1.2 «NEON»: Exports the currently active note as a portable `.vaelith` package.
      */
     suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = withContext(Dispatchers.IO) {

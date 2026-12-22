@@ -1,6 +1,7 @@
 package com.moryjin.vaelith.desktop.storage
 
 import com.moryjin.moriyumi.core.model.AttachmentType
+import com.moryjin.moriyumi.core.model.AuthorStudioWorkspace
 import com.moryjin.moriyumi.core.model.ChecklistItem
 import com.moryjin.moriyumi.core.model.CustomPlanetRecord
 import com.moryjin.moriyumi.core.model.DefaultPenCase
@@ -138,6 +139,20 @@ class DesktopVaultRepository(
 
     private val _settings = MutableStateFlow(DesktopAppSettings())
     val settings: StateFlow<DesktopAppSettings> = _settings.asStateFlow()
+
+    private val _authorStudio = MutableStateFlow(AuthorStudioWorkspace())
+    val authorStudio: StateFlow<AuthorStudioWorkspace> = _authorStudio.asStateFlow()
+
+    suspend fun updateAuthorStudio(transform: (AuthorStudioWorkspace) -> AuthorStudioWorkspace): AuthorStudioWorkspace = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            val current = loadAuthorStudioSync()
+            val updated = transform(current)
+            db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(updated))
+            _authorStudio.value = updated
+            updated
+        }
+    }
 
     init {
         require(this.secretNoteKey.size == SECRET_KEY_BYTES) {
@@ -541,6 +556,7 @@ class DesktopVaultRepository(
                 db.upsertFlashcards(flashcardRecords)
                 db.upsertCustomPlanets(planetRecords)
                 db.putMeta(META_GAMIFICATION, json.encodeToString(sanitizedGamification))
+                db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(bundle.authorStudio))
             }
             refreshAllFlowsSync()
         }
@@ -557,6 +573,7 @@ class DesktopVaultRepository(
             val allFlashcards = db.queryAllFlashcards().map { it.toModel() }
             val allPlanets = db.queryAllCustomPlanets().map { it.toModel() }
             val currentGamification = loadGamificationSync()
+            val currentAuthorStudio = loadAuthorStudioSync()
 
             MoriyumiBackupBundle(
                 version = 7,
@@ -569,6 +586,7 @@ class DesktopVaultRepository(
                 flashcards = allFlashcards,
                 customPlanets = allPlanets,
                 gamification = currentGamification,
+                authorStudio = currentAuthorStudio,
             )
         }
     }
@@ -732,6 +750,7 @@ class DesktopVaultRepository(
         _customPlanets.value = db.queryAllCustomPlanets().map { it.toModel() }
         _gamification.value = loadGamificationSync()
         _settings.value = loadSettingsSync()
+        _authorStudio.value = loadAuthorStudioSync()
     }
 
     private fun refreshNotesSync() {
@@ -749,6 +768,12 @@ class DesktopVaultRepository(
         val raw = db.getMeta(META_SETTINGS) ?: return DesktopAppSettings()
         return runCatching { sanitizeSettings(json.decodeFromString<DesktopAppSettings>(raw)) }
             .getOrDefault(DesktopAppSettings())
+    }
+
+    private fun loadAuthorStudioSync(): AuthorStudioWorkspace {
+        val raw = db.getMeta(META_AUTHOR_STUDIO) ?: return AuthorStudioWorkspace()
+        return runCatching { json.decodeFromString<AuthorStudioWorkspace>(raw) }
+            .getOrDefault(AuthorStudioWorkspace())
     }
 
     private fun sanitizeGamification(g: GamificationState): GamificationState = g.copy(
@@ -1063,6 +1088,7 @@ class DesktopVaultRepository(
 
         private const val META_GAMIFICATION = "gamification_state"
         private const val META_SETTINGS = "desktop_app_settings"
+        private const val META_AUTHOR_STUDIO = "author_studio_workspace"
 
         private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)]]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")

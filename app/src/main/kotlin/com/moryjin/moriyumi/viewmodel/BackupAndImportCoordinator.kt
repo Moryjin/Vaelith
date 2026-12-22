@@ -131,6 +131,7 @@ internal class BackupAndImportCoordinator(
             notes.filterNot { it.isSecretLocked }
         }
         val gam = storage.currentGamificationOnce()
+        val authorStudio = storage.currentAuthorStudioOnce()
         val allDiagrams = storage.getAllDiagramsOnce()
         val allNotebooks = storage.getAllInkNotebooksOnce()
         val allCards = storage.getAllFlashcardsOnce()
@@ -146,6 +147,7 @@ internal class BackupAndImportCoordinator(
                 flashcards = allCards,
                 customPlanets = allPlanets,
                 gamification = gam,
+                authorStudio = authorStudio,
             ),
         )
         if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptAesGcmHex(raw, passphrase) else raw
@@ -170,6 +172,7 @@ internal class BackupAndImportCoordinator(
                 inkNotebooks = bundle.inkNotebooks,
                 flashcards = bundle.flashcards,
                 customPlanets = bundle.customPlanets,
+                authorStudio = bundle.authorStudio,
             )
             onRefreshStickyWidget()
             bundle.notes.size

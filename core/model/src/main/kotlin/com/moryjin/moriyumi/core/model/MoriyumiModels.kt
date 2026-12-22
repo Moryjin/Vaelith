@@ -599,6 +599,7 @@ data class MoriyumiBackupBundle(
     val flashcards: List<FlashcardItem> = emptyList(),
     val customPlanets: List<CustomPlanetRecord> = emptyList(),
     val gamification: GamificationState = GamificationState(),
+    val authorStudio: AuthorStudioWorkspace = AuthorStudioWorkspace(),
 )
 
 fun countWords(text: String): Int {

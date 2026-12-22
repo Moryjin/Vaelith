@@ -309,6 +309,283 @@ object MoriyumiPdfEngine {
         }
     }
 
+    /**
+     * Atticus-style Print-Ready Book Typesetting PDF Engine (100% offline):
+     * - Standard book trim sizes (5×8", 5.5×8.5", 6×9", A5, A4)
+     * - Mirrored inner/outer binding gutter margins (RTL binds on right, LTR binds on left)
+     * - Front Matter (Title Page, Copyright Page, Dedication Page, Auto Table of Contents)
+     * - Ornamental chapter openers, scene-break dividers, alternating running headers & centered folios
+     * - Back Matter (About the Author)
+     */
+    fun exportTypesetBookPdf(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        chapterNotes: List<com.moryjin.moriyumi.core.model.NoteItem>,
+        output: OutputStream,
+    ) {
+        val cfg = book.typesetting
+        val pageWidth = cfg.trimSize.widthPt
+        val pageHeight = cfg.trimSize.heightPt
+        val isRtl = book.languageTag.startsWith("ar", ignoreCase = true) || hasArabic(book.title)
+        val innerMargin = if (cfg.mirroredGutterMargins) 56f else 44f
+        val outerMargin = if (cfg.mirroredGutterMargins) 38f else 44f
+        val topMargin = 54f
+        val bottomMargin = 50f
+        val textWidth = (pageWidth - innerMargin - outerMargin).toInt().coerceAtLeast(160)
+        val bodyPt = cfg.bodyFontSizePt.coerceIn(9f, 16f)
+        val divider = cfg.dividerStyle.glyph
+
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#181A20")
+            textSize = (bodyPt * 1.9f).coerceAtMost(24f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#57534E")
+            textSize = bodyPt * 1.05f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
+        val chapterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1C1917")
+            textSize = (bodyPt * 1.45f).coerceAtMost(19f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val ornamentPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#6E48DB")
+            textSize = bodyPt * 1.05f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1F232B")
+            textSize = bodyPt
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#78716C")
+            textSize = 8.5f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
+        val folioPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#6B7280")
+            textSize = 9f
+            textAlign = Paint.Align.CENTER
+        }
+        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D6D3D1")
+            strokeWidth = 0.6f
+        }
+
+        val doc = PdfDocument()
+        try {
+            var pageNum = 0
+            var page: PdfDocument.Page? = null
+            var canvas: android.graphics.Canvas? = null
+
+            fun leftMarginFor(pNum: Int): Float {
+                if (!cfg.mirroredGutterMargins) return outerMargin
+                // Odd pages in LTR have binding gutter on the left; in RTL books, odd pages bind on the right.
+                val oddPage = (pNum % 2) == 1
+                return if (isRtl) {
+                    if (oddPage) outerMargin else innerMargin
+                } else {
+                    if (oddPage) innerMargin else outerMargin
+                }
+            }
+
+            fun makeLayout(
+                text: String,
+                paint: TextPaint,
+                width: Int = textWidth,
+                align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+                rtl: Boolean = isRtl || hasArabic(text),
+            ): StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+                .setTextDirection(
+                    if (rtl) android.text.TextDirectionHeuristics.RTL
+                    else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
+                )
+                .setAlignment(align)
+                .setLineSpacing(2.5f, 1.32f)
+                .build()
+
+            fun finishCurrentPage(drawFolio: Boolean) {
+                val curCanvas = canvas ?: return
+                val curPage = page ?: return
+                if (drawFolio) {
+                    curCanvas.drawText(pageNum.toString(), pageWidth / 2f, pageHeight - 24f, folioPaint)
+                }
+                doc.finishPage(curPage)
+                page = null
+                canvas = null
+            }
+
+            fun startNewPage(runningHeader: String? = null, drawFolio: Boolean = true): Float {
+                finishCurrentPage(drawFolio)
+                pageNum++
+                val p = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                page = p
+                val cv = p.canvas
+                canvas = cv
+                val left = leftMarginFor(pageNum)
+                if (cfg.runningHeaderEnabled && !runningHeader.isNullOrBlank()) {
+                    val hdrLayout = makeLayout(runningHeader.take(56), headerPaint, textWidth, Layout.Alignment.ALIGN_CENTER)
+                    cv.save()
+                    cv.translate(left, 22f)
+                    hdrLayout.draw(cv)
+                    cv.restore()
+                    cv.drawLine(left, 38f, left + textWidth, 38f, rulePaint)
+                }
+                return topMargin
+            }
+
+            fun drawCenteredBlock(text: String, paint: TextPaint, y: Float): Float {
+                val cv = canvas ?: return y
+                val left = leftMarginFor(pageNum)
+                val layout = makeLayout(text, paint, textWidth, Layout.Alignment.ALIGN_CENTER)
+                cv.save()
+                cv.translate(left, y)
+                layout.draw(cv)
+                cv.restore()
+                return y + layout.height
+            }
+
+            val bookTitle = book.title.ifBlank { "VÆLITH" }
+            val bookAuthor = book.author.ifBlank { "VÆLITH Author" }
+
+            // 1. Title Page
+            if (cfg.includeTitlePage) {
+                startNewPage(runningHeader = null, drawFolio = false)
+                var y = pageHeight * 0.28f
+                if (book.seriesName.isNotBlank()) {
+                    y = drawCenteredBlock(book.seriesName.trim(), subtitlePaint, y) + 12f
+                }
+                y = drawCenteredBlock(bookTitle, titlePaint, y) + 10f
+                if (book.subtitle.isNotBlank()) {
+                    y = drawCenteredBlock(book.subtitle.trim(), subtitlePaint, y) + 14f
+                }
+                y = drawCenteredBlock(divider, ornamentPaint, y + 6f) + 28f
+                drawCenteredBlock(bookAuthor, chapterPaint, y)
+                finishCurrentPage(drawFolio = false)
+            }
+
+            // 2. Copyright Page
+            if (cfg.includeCopyrightPage) {
+                startNewPage(runningHeader = null, drawFolio = false)
+                var y = pageHeight * 0.62f
+                val year = cfg.copyrightYear.ifBlank { "2026" }
+                val lines = if (isRtl) {
+                    listOf(
+                        bookTitle,
+                        "جميع الحقوق محفوظة © $year $bookAuthor",
+                        "تم التنسيق والإخراج للطباعة أوفلاين عبر VÆLITH.",
+                    )
+                } else {
+                    listOf(
+                        bookTitle,
+                        "Copyright © $year $bookAuthor. All rights reserved.",
+                        "Typeset offline with VÆLITH.",
+                    )
+                }
+                for (ln in lines) {
+                    val left = leftMarginFor(pageNum)
+                    val layout = makeLayout(ln, subtitlePaint, textWidth)
+                    canvas?.save()
+                    canvas?.translate(left, y)
+                    layout.draw(canvas!!)
+                    canvas?.restore()
+                    y += layout.height + 6f
+                }
+                finishCurrentPage(drawFolio = false)
+            }
+
+            // 3. Dedication Page
+            if (cfg.dedicationText.isNotBlank()) {
+                startNewPage(runningHeader = null, drawFolio = false)
+                drawCenteredBlock(cfg.dedicationText.trim(), subtitlePaint, pageHeight * 0.36f)
+                finishCurrentPage(drawFolio = false)
+            }
+
+            // 4. Table of Contents
+            val chapters = chapterNotes.ifEmpty {
+                listOf(com.moryjin.moriyumi.core.model.NoteItem(id = "empty", title = bookTitle, content = ""))
+            }
+            if (cfg.includeTableOfContents && chapters.size > 1) {
+                var y = startNewPage(runningHeader = null, drawFolio = false)
+                y = drawCenteredBlock(if (isRtl) "فهرس الفصول" else "Table of Contents", chapterPaint, y + 8f) + 6f
+                y = drawCenteredBlock(divider, ornamentPaint, y) + 18f
+                chapters.forEachIndexed { idx, ch ->
+                    val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
+                    val layout = makeLayout(label, bodyPaint, textWidth)
+                    if (y + layout.height > pageHeight - bottomMargin) {
+                        y = startNewPage(runningHeader = null, drawFolio = false)
+                    }
+                    val left = leftMarginFor(pageNum)
+                    canvas?.save()
+                    canvas?.translate(left, y)
+                    layout.draw(canvas!!)
+                    canvas?.restore()
+                    y += layout.height + 7f
+                }
+                finishCurrentPage(drawFolio = false)
+            }
+
+            // 5. Chapters
+            chapters.forEachIndexed { idx, ch ->
+                val chTitle = ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }
+                var y = startNewPage(runningHeader = null, drawFolio = true)
+                y = drawCenteredBlock(chTitle, chapterPaint, y + 18f) + 8f
+                y = drawCenteredBlock(divider, ornamentPaint, y) + 20f
+
+                val paragraphs = ch.content.replace("\r\n", "\n").split("\n")
+                for (raw in paragraphs) {
+                    val trimmed = raw.trim()
+                    if (trimmed.isEmpty()) {
+                        y += 6f
+                        continue
+                    }
+                    val isSceneBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
+                    if (isSceneBreak) {
+                        if (y + 24f > pageHeight - bottomMargin) {
+                            val hdr = if ((pageNum + 1) % 2 == 0) bookTitle else chTitle
+                            y = startNewPage(runningHeader = hdr, drawFolio = true)
+                        }
+                        y = drawCenteredBlock(divider, ornamentPaint, y + 6f) + 10f
+                        continue
+                    }
+                    val display = trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
+                    val layout = makeLayout(display, bodyPaint, textWidth)
+                    if (y + layout.height > pageHeight - bottomMargin) {
+                        val hdr = if ((pageNum + 1) % 2 == 0) bookTitle else chTitle
+                        y = startNewPage(runningHeader = hdr, drawFolio = true)
+                    }
+                    val left = leftMarginFor(pageNum)
+                    canvas?.save()
+                    canvas?.translate(left, y)
+                    layout.draw(canvas!!)
+                    canvas?.restore()
+                    y += layout.height + 5f
+                }
+                finishCurrentPage(drawFolio = true)
+            }
+
+            // 6. Back Matter: About Author
+            if (cfg.aboutAuthorText.isNotBlank()) {
+                var y = startNewPage(runningHeader = null, drawFolio = true)
+                y = drawCenteredBlock(if (isRtl) "عن المؤلف" else "About the Author", chapterPaint, y + 16f) + 8f
+                y = drawCenteredBlock(divider, ornamentPaint, y) + 18f
+                val layout = makeLayout(cfg.aboutAuthorText.trim(), bodyPaint, textWidth)
+                val left = leftMarginFor(pageNum)
+                canvas?.save()
+                canvas?.translate(left, y)
+                layout.draw(canvas!!)
+                canvas?.restore()
+                finishCurrentPage(drawFolio = true)
+            }
+
+            doc.writeTo(output)
+        } finally {
+            doc.close()
+        }
+    }
+
     private fun hasArabic(text: String): Boolean =
         text.any { it in '\u0600'..'\u06FF' }
 }
