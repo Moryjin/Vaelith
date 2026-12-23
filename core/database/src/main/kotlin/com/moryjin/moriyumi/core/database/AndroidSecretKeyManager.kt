@@ -160,7 +160,11 @@ class AndroidSecretKeyManager(
         val prefs = dataStore.data.first()
         val pinWrapped = prefs[KEY_DEK_PIN_WRAPPED]
         val dekSalt = prefs[KEY_DEK_SALT]
-        if (pinWrapped.isNullOrBlank() || dekSalt.isNullOrBlank()) {
+        // Fail closed: if a PIN-wrapped DEK exists but its salt is missing/corrupt, NEVER overwrite it with a fresh DEK.
+        if (!pinWrapped.isNullOrBlank() && dekSalt.isNullOrBlank()) {
+            return false
+        }
+        if (pinWrapped.isNullOrBlank()) {
             // Upgrade from device-only DEK to PIN-protected composite DEK seamlessly (fail closed on unwrap failure)
             val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrNull() ?: return false
             try {
@@ -201,8 +205,9 @@ class AndroidSecretKeyManager(
             }
         }
 
+        val safeDekSalt = dekSalt ?: return false
         val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrNull() ?: return false
-        val pinFactor = MoriyumiSecurityEngine.derivePinFactorBytes(pin, dekSalt)
+        val pinFactor = MoriyumiSecurityEngine.derivePinFactorBytes(pin, safeDekSalt)
         val compositeKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(rootSecret, pinFactor)
         return try {
             val unwrapped = MoriyumiSecurityEngine.unwrapKey(compositeKek, pinWrapped, AAD_PIN_DEK).getOrNull()
@@ -229,7 +234,11 @@ class AndroidSecretKeyManager(
                 }
                 return@withLock
             }
-            val rootSecret = getOrCreateRootSecretLocked(prefs)
+            // If AndroidKeyStore lost/invalidated the old root secret, we already authenticated & recovered the DEK
+            // via the user's Recovery Key — safely provision a fresh root secret to re-wrap the recovered DEK.
+            val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse {
+                provisionFreshRootSecretLocked()
+            }
             val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
                 rootSecret,
                 DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
@@ -286,7 +295,11 @@ class AndroidSecretKeyManager(
             } finally {
                 MoriyumiSecurityEngine.wipe(recKek)
             }
-            val rootSecret = getOrCreateRootSecretLocked(prefs)
+            // If AndroidKeyStore lost/invalidated the old root secret, we already authenticated & recovered the DEK
+            // via the user's Recovery Key — safely provision a fresh root secret to re-wrap the recovered DEK.
+            val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse {
+                provisionFreshRootSecretLocked()
+            }
             val newDekSalt = MoriyumiSecurityEngine.generateSaltHex(16)
             val pinFactor = MoriyumiSecurityEngine.derivePinFactorBytes(newPin, newDekSalt)
             val compositeKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(rootSecret, pinFactor)
@@ -316,7 +329,7 @@ class AndroidSecretKeyManager(
     suspend fun syncBiometricWrappedDek(): Boolean = lock.withLock {
         val dek = getActiveDekCopy() ?: return@withLock false
         try {
-            val keyPair = getOrCreateBiometricRsaKeyPair()
+            val keyPair = getOrCreateValidBiometricRsaKeyPair()
             val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
             val ct = cipher.doFinal(dek)
@@ -352,13 +365,19 @@ class AndroidSecretKeyManager(
         val parts = envelope.split(":")
         // Only allow hardware-authenticated KS2 RSA-OAEP envelopes; legacy KS1 prompts one-time PIN re-sync
         if (parts.size != 2 || parts[0] != "KS2") return null
-        return runCatching {
+        return try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val privateKey = ks.getKey(KEYSTORE_BIO_RSA_ALIAS, null) as? PrivateKey ?: return@runCatching null
+            val privateKey = ks.getKey(KEYSTORE_BIO_RSA_ALIAS, null) as? PrivateKey ?: return null
             Cipher.getInstance(RSA_OAEP_TRANSFORMATION).apply {
                 init(Cipher.DECRYPT_MODE, privateKey, rsaOaepSpec())
             }
-        }.getOrNull()
+        } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            // New biometric enrolled -> purge invalidated alias so the next PIN unlock generates a fresh valid keypair.
+            deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     suspend fun unlockWithBiometricCipher(authenticatedCipher: Cipher?): Boolean = lock.withLock {
@@ -406,6 +425,18 @@ class AndroidSecretKeyManager(
         return freshRoot
     }
 
+    private suspend fun provisionFreshRootSecretLocked(): ByteArray {
+        deleteKeystoreAliasQuietly(KEYSTORE_ROOT_ALIAS)
+        val ksKey = getOrCreateKeystoreKey(KEYSTORE_ROOT_ALIAS)
+        val freshRoot = MoriyumiSecurityEngine.generateRandomKeyBytes(32)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, ksKey)
+        val ct = cipher.doFinal(freshRoot)
+        val newWrapped = "KS1:${cipher.iv.toHex()}:${ct.toHex()}"
+        dataStore.edit { p -> p[KEY_ROOT_SECRET_WRAPPED] = newWrapped }
+        return freshRoot
+    }
+
     private fun getOrCreateKeystoreKey(alias: String): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -423,12 +454,23 @@ class AndroidSecretKeyManager(
         return keyGenerator.generateKey()
     }
 
-    private fun getOrCreateBiometricRsaKeyPair(): KeyPair {
+    private fun getOrCreateValidBiometricRsaKeyPair(): KeyPair {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val existingPrivate = ks.getKey(KEYSTORE_BIO_RSA_ALIAS, null) as? PrivateKey
         val existingPublic = ks.getCertificate(KEYSTORE_BIO_RSA_ALIAS)?.publicKey
         if (existingPrivate != null && existingPublic != null) {
-            return KeyPair(existingPublic, existingPrivate)
+            val stillValid = try {
+                Cipher.getInstance(RSA_OAEP_TRANSFORMATION).init(Cipher.DECRYPT_MODE, existingPrivate, rsaOaepSpec())
+                true
+            } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+                false
+            } catch (_: Throwable) {
+                false
+            }
+            if (stillValid) {
+                return KeyPair(existingPublic, existingPrivate)
+            }
+            deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
         }
         val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, ANDROID_KEYSTORE)
         val builder = KeyGenParameterSpec.Builder(

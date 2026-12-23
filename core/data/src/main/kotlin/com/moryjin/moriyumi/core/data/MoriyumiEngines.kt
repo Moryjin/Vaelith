@@ -85,13 +85,14 @@ object MoriyumiGamificationEngine {
         val prevWords = current.totalWords
         val newTotalWords = prevWords + safeWords
 
-        // Calm milestone detection: at most ONE meaningful milestone award per write save — zero spam!
+        // Calm milestone detection: at most ONE meaningful milestone award per write save — zero spam,
+        // while never permanently skipping word milestones when a large paste crosses multiple thresholds at once.
         val newlyCrossedMilestone = MILESTONES.firstOrNull { ms ->
             if (ms.id in unlockedMilestones) return@firstOrNull false
             if (ms.isStreak) {
                 nextLongest >= ms.targetValue && current.longestStreak < ms.targetValue
             } else {
-                newTotalWords >= ms.targetValue && prevWords < ms.targetValue
+                newTotalWords >= ms.targetValue
             }
         }
 
@@ -125,7 +126,7 @@ object MoriyumiGamificationEngine {
             this[todayKey] = newTodayWords
         }.entries
             .sortedByDescending { it.key }
-            .take(30)
+            .take(90)
             .associate { it.key to it.value }
 
         var nextGoalStreak = current.dailyGoalStreak

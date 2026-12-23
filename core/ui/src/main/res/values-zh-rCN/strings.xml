@@ -2056,4 +2056,7 @@
     <string name="vx_2054">双开口符 (Fathatan)</string>
     <string name="vx_2055">双合口符 (Dammatan)</string>
     <string name="vx_2056">双齐齿符 (Kasratan)</string>
+    <string name="vx_2057">已封存的时间胶囊</string>
+    <string name="vx_2058">再次点击以确认删除此书。</string>
+    <string name="vx_2059">确认</string>
 </resources>

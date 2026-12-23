@@ -934,4 +934,31 @@ class VaelithBackupAndMigrationTest {
             }
         }
     }
+
+    @Test
+    fun attachmentResolverRejectsUncSmbPathsAndVaultRootInternalFiles() {
+        val vaultDir = tempFolder.newFolder("confined-att-vault").toPath()
+        val attachmentsDir = vaultDir.resolve("attachments")
+        Files.createDirectories(attachmentsDir)
+        Files.writeString(vaultDir.resolve("vaelith.db"), "db-secret", Charsets.UTF_8)
+        Files.writeString(vaultDir.resolve("vault.key.pin"), "key-secret", Charsets.UTF_8)
+        val safeFile = attachmentsDir.resolve("safe_pic.png").also {
+            Files.writeString(it, "png", Charsets.UTF_8)
+        }
+
+        // Valid vault-relative attachment resolves
+        assertTrue(isLocalAttachmentAvailable(vaultDir, "attachments/safe_pic.png"))
+        assertEquals(safeFile.toAbsolutePath().normalize(), resolveConfinedAttachmentPath(vaultDir, "attachments/safe_pic.png"))
+
+        // UNC / SMB / remote file:// host URIs MUST be rejected without network access
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "\\\\attacker.example\\share\\x.png"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "//attacker.example/share/x.png"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "file://attacker.example/share/x.png"))
+
+        // Internal vault files outside attachments/ MUST be rejected
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "vaelith.db"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "vault.key.pin"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "attachments/../vault.key.pin"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, vaultDir.resolve("vaelith.db").toAbsolutePath().toString()))
+    }
 }

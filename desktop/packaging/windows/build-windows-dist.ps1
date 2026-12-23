@@ -74,7 +74,7 @@ try {
     if ($isccPath) {
         Write-Host "=== Compiling VÆLITH Inno Setup 6 Installer ==="
         $issFile = Join-Path $scriptDir "vaelith-setup.iss"
-        & $isccPath "/DSourceAppDir=$appImageDir" "/DOutputDistDir=$releaseAssetsDir" $issFile
+        & $isccPath "/DMyAppVersion=$Version" "/DSourceAppDir=$appImageDir" "/DOutputDistDir=$releaseAssetsDir" $issFile
         if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
         $setupExe = Join-Path $releaseAssetsDir "Vaelith-$Version-Neon-Setup.exe"

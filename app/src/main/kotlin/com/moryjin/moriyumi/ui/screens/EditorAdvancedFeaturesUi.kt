@@ -574,8 +574,14 @@ fun BookCompilerDialog(
 
     var lastSyncedFolderKey by remember { mutableStateOf<String?>("__init__") }
     LaunchedEffect(selectedFolderId, allNotes) {
+        val nowMs = System.currentTimeMillis()
         val eligible = allNotes
-            .filter { !it.isTrashed && !it.isSecretLocked && (selectedFolderId == null || it.folderId == selectedFolderId) }
+            .filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    (selectedFolderId == null || it.folderId == selectedFolderId)
+            }
             .sortedBy { it.createdAtMs }
         val folderKey = selectedFolderId ?: "__all__"
         if (lastSyncedFolderKey != folderKey) {

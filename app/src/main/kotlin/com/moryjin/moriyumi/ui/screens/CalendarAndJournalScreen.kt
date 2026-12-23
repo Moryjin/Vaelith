@@ -454,16 +454,21 @@ private fun CalendarDayNoteCard(note: NoteItem, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(tint))
+            val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = (note.moodEmoji?.let { "$it " } ?: "") +
-                        if (note.isSecretLocked) tr("🔒 ملاحظة سرّية") else deriveDisplayTitle(note.title, note.content),
+                        when {
+                            note.isSecretLocked -> tr("🔒 ملاحظة سرّية")
+                            isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مختومة") }
+                            else -> deriveDisplayTitle(note.title, note.content)
+                        },
                     style = MaterialTheme.typography.titleSmall,
                     color = c.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!note.isSecretLocked) {
+                if (!note.isSecretLocked && !isSealedCapsule) {
                     val sub = if (note.checklistItems.isNotEmpty()) {
                         val done = note.checklistItems.count { it.isDone }
                         trf("☑️ قائمة مهام: %1\$s / %2\$s مكتمل", done, note.checklistItems.size)

@@ -259,8 +259,11 @@ internal class BackupAndImportCoordinator(
 
     suspend fun mirrorVaultMarkdownToSafFolder(treeUri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            val nowMs = System.currentTimeMillis()
             val (notes, _, _) = storage.snapshotAllForBackup()
-            val active = notes.filter { !it.isTrashed && !it.isSecretLocked }
+            val active = notes.filter {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
             val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
             val existingChildren = HashMap<String, Uri>()

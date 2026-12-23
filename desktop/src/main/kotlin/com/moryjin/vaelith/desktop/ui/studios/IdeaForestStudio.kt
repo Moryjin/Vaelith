@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -289,12 +290,15 @@ fun IdeaForestStudio(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Box(modifier = Modifier.fillMaxSize()) {
+                        val latestPositions by rememberUpdatedState(effectivePositions)
+                        val latestOffsets by rememberUpdatedState(dragOffsets)
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(activeTree.treeId, effectivePositions) {
+                                .pointerInput(activeTree.treeId) {
                                     detectTapGestures { tap ->
-                                        val hit = effectivePositions.entries.minByOrNull { (_, p) ->
+                                        val positions = latestPositions
+                                        val hit = positions.entries.minByOrNull { (_, p) ->
                                             hypot((p.first * size.width - tap.x).toDouble(), (p.second * size.height - tap.y).toDouble())
                                         }
                                         if (hit != null) {
@@ -303,10 +307,11 @@ fun IdeaForestStudio(
                                         }
                                     }
                                 }
-                                .pointerInput(activeTree.treeId, effectivePositions) {
+                                .pointerInput(activeTree.treeId) {
                                     detectDragGestures(
                                         onDragStart = { start ->
-                                            val hit = effectivePositions.entries.minByOrNull { (_, p) ->
+                                            val positions = latestPositions
+                                            val hit = positions.entries.minByOrNull { (_, p) ->
                                                 hypot((p.first * size.width - start.x).toDouble(), (p.second * size.height - start.y).toDouble())
                                             }
                                             if (hit != null && hypot((hit.value.first * size.width - start.x).toDouble(), (hit.value.second * size.height - start.y).toDouble()) <= 44.0) {
@@ -317,19 +322,22 @@ fun IdeaForestStudio(
                                         onDrag = { change, dragAmount ->
                                             val id = draggingId ?: return@detectDragGestures
                                             change.consume()
-                                            val cur = effectivePositions[id] ?: return@detectDragGestures
+                                            val cur = latestPositions[id] ?: return@detectDragGestures
                                             val nx = (cur.first + dragAmount.x / size.width.coerceAtLeast(1)).coerceIn(0.06f, 0.94f)
                                             val ny = (cur.second + dragAmount.y / size.height.coerceAtLeast(1)).coerceIn(0.06f, 0.94f)
-                                            dragOffsets = dragOffsets + (id to (nx to ny))
+                                            dragOffsets = latestOffsets + (id to (nx to ny))
                                         },
                                         onDragEnd = {
                                             val id = draggingId ?: return@detectDragGestures
                                             draggingId = null
-                                            val finalPos = dragOffsets[id] ?: return@detectDragGestures
+                                            val finalPos = latestOffsets[id] ?: return@detectDragGestures
                                             uiScope.launch {
                                                 val note = controller.repo.getNoteById(id) ?: return@launch
                                                 controller.repo.upsertNote(note.copy(treeNodePosX = finalPos.first, treeNodePosY = finalPos.second))
                                             }
+                                        },
+                                        onDragCancel = {
+                                            draggingId = null
                                         },
                                     )
                                 },

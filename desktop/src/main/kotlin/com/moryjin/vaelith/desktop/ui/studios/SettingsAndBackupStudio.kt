@@ -678,6 +678,7 @@ fun SettingsAndBackupStudio(
                                         )
                                     } ?: return@launch
                                     runCatching {
+                                        controller.flushPendingSave()
                                         controller.backupService.exportMoriV3(target, backupPassphrase)
                                         controller.postStatusMessage("تم تصدير النسخة المشفّرة بنجاح")
                                     }.onFailure { controller.postStatusMessage("فشل التصدير: ${it.message}") }
@@ -730,6 +731,7 @@ fun SettingsAndBackupStudio(
                                             )
                                         } ?: return@launch
                                         runCatching {
+                                            controller.flushPendingSave()
                                             val count = controller.backupService.exportObsidianZip(zip)
                                             controller.postStatusMessage("تم تصدير $count ملاحظة إلى Obsidian ZIP")
                                         }.onFailure { controller.postStatusMessage("فشل التصدير: ${it.message}") }

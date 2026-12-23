@@ -113,14 +113,14 @@ private data class DesktopPinLockoutState(
 
 private fun readPersistedPinLockout(vaultDir: Path): DesktopPinLockoutState = runCatching {
     val f = vaultDir.resolve("pin_lockout.state")
-    if (!Files.isRegularFile(f)) return@runCatching DesktopPinLockoutState()
+    if (!Files.isRegularFile(f) || Files.size(f) > 128L) return@runCatching DesktopPinLockoutState()
     val parts = Files.readString(f, Charsets.UTF_8).trim().split(":")
     if (parts.size != 2) return@runCatching DesktopPinLockoutState()
     val fails = parts[0].toIntOrNull()?.coerceIn(0, 100) ?: 0
     val until = parts[1].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
     val now = System.currentTimeMillis()
     val maxLock = MoriyumiSecurityEngine.computeLockoutDurationMs(fails)
-    val clampedUntil = if (until > now) until.coerceAtMost(now + maxLock.coerceAtLeast(60_000L)) else 0L
+    val clampedUntil = if (maxLock > 0L && until > now) until.coerceAtMost(now + maxLock) else 0L
     DesktopPinLockoutState(failedAttempts = fails, lockoutUntilWallMs = clampedUntil)
 }.getOrDefault(DesktopPinLockoutState())
 
@@ -288,7 +288,9 @@ private fun openUnlockedSession(
 
 private fun closeSessionCleanly(session: VaultAppSession?) {
     if (session is VaultAppSession.Unlocked) {
-        MoriyumiSecurityEngine.wipe(session.sessionSecretKey)
+        synchronized(session) {
+            MoriyumiSecurityEngine.wipe(session.sessionSecretKey)
+        }
         runCatching { session.audioRecorder.close() }
         runCatching { session.ambientEngine.close() }
         runCatching { session.ttsEngine.close() }
@@ -701,7 +703,12 @@ fun main(args: Array<String>) {
                         onExportPortableBundle = { targetDir, portablePin ->
                             runCatching {
                                 active.controller.flushPendingSave()
-                                val secretCopy = active.sessionSecretKey.copyOf()
+                                val secretCopy = synchronized(active) {
+                                    check(active.sessionSecretKey.any { it != 0.toByte() }) {
+                                        "تم قفل الخزنة أثناء التصدير — أعد فتحها ثم كرّر التصدير."
+                                    }
+                                    active.sessionSecretKey.copyOf()
+                                }
                                 try {
                                     active.controller.backupService.exportPortableBundle(
                                         appImageDir = null,

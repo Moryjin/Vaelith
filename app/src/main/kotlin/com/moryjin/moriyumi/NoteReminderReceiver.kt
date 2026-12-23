@@ -52,7 +52,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                             return@launch
                         }
                         val nowMs = System.currentTimeMillis()
-                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(false)
+                        // Fail closed: if settings cannot be read, treat vault as locked so no plaintext leaks on lock screen
+                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(true)
                         val (title, preview) = NotificationRedactor.buildReminderContent(
                             note = note,
                             nowMs = nowMs,
@@ -75,6 +76,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                                 repeat = note.reminderRepeat,
                             )
                         }
+                    } catch (_: Throwable) {
+                        // Never crash background receiver on transient SQLite/DataStore failure
                     } finally {
                         pending.finish()
                     }
@@ -89,6 +92,10 @@ class NoteReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             -> {
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+                    // Clear stale focus session prefs whose ELAPSED_REALTIME alarms were wiped by device reboot
+                    runCatching { WritingFocusAlarmScheduler.stopSession(context.applicationContext) }
+                }
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -107,6 +114,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                                 NoteReminderScheduler.scheduleReminder(context, note.id, targetMs, note.reminderRepeat)
                             }
                         }
+                    } catch (_: Throwable) {
+                        // Never crash system boot/time-change receiver on transient DB failure
                     } finally {
                         pending.finish()
                     }

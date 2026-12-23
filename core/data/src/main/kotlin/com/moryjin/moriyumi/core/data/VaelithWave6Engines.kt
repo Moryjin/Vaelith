@@ -72,27 +72,39 @@ object InkStudio2Engine {
     }
 
     /**
-     * Ramer-Douglas-Peucker simplification to keep serialized ink JSON compact & fast.
+     * Iterative Ramer-Douglas-Peucker simplification (stack-safe on long stylus strokes).
      */
     fun simplifyStrokeRdp(points: List<NormalizedPoint>, epsilon: Float = 0.0025f): List<NormalizedPoint> {
         if (points.size <= 2) return points
-        var maxDist = 0f
-        var index = 0
-        val start = points.first()
-        val end = points.last()
-        for (i in 1 until points.lastIndex) {
-            val d = perpendicularDistance(points[i], start, end)
-            if (d > maxDist) {
-                maxDist = d
-                index = i
+        val keep = BooleanArray(points.size)
+        keep[0] = true
+        keep[points.lastIndex] = true
+        val stack = ArrayDeque<Pair<Int, Int>>()
+        stack.addLast(0 to points.lastIndex)
+        while (stack.isNotEmpty()) {
+            val (firstIdx, lastIdx) = stack.removeLast()
+            if (lastIdx - firstIdx <= 1) continue
+            var maxDist = 0f
+            var splitIdx = firstIdx
+            val start = points[firstIdx]
+            val end = points[lastIdx]
+            for (i in (firstIdx + 1) until lastIdx) {
+                val d = perpendicularDistance(points[i], start, end)
+                if (d > maxDist) {
+                    maxDist = d
+                    splitIdx = i
+                }
+            }
+            if (maxDist > epsilon && splitIdx != firstIdx) {
+                keep[splitIdx] = true
+                stack.addLast(firstIdx to splitIdx)
+                stack.addLast(splitIdx to lastIdx)
             }
         }
-        return if (maxDist > epsilon) {
-            val left = simplifyStrokeRdp(points.subList(0, index + 1), epsilon)
-            val right = simplifyStrokeRdp(points.subList(index, points.size), epsilon)
-            left.dropLast(1) + right
-        } else {
-            listOf(start, end)
+        return buildList {
+            for (i in points.indices) {
+                if (keep[i]) add(points[i])
+            }
         }
     }
 

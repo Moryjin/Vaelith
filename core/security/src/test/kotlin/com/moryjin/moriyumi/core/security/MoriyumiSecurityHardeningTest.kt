@@ -95,4 +95,15 @@ class MoriyumiSecurityHardeningTest {
         val recWrapped = MoriyumiSecurityEngine.wrapKey(recKek, dek, "VAELITH-RECOVERY-DEK-V1")
         assertArrayEquals(dek, MoriyumiSecurityEngine.unwrapKey(recKek, recWrapped, "VAELITH-RECOVERY-DEK-V1").getOrThrow())
     }
+
+    @Test
+    fun `api24 pbkdf2 hmac-sha256 fallback matches JCA PBKDF2WithHmacSHA256 byte-for-byte`() {
+        val salt = byteArrayOf(0x01, 0x23, 0x45, 0x67, 0x78, 0x56, 0x34, 0x12, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x00)
+        val secret = "VÆLITH-Pin-2026-عربي!"
+        val iters = 2_000
+        val jcaSpec = javax.crypto.spec.PBEKeySpec(secret.toCharArray(), salt, iters, 256)
+        val expected = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(jcaSpec).encoded
+        val fallback = MoriyumiSecurityEngine.derivePbkdf2HmacSha256Fallback(secret, salt, iters, 32)
+        assertArrayEquals("Pure-Kotlin RFC 2898 fallback must match JCA PBKDF2WithHmacSHA256 identically", expected, fallback)
+    }
 }

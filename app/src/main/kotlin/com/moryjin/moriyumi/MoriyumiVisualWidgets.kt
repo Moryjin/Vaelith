@@ -193,7 +193,12 @@ object MoriyumiVisualWidgets {
                 broadcastUpdate(context, MoriyumiPlanetWidget::class.java)
                 return
             }
-            val publicNotes = activeNotes.filter { !it.isTrashed && !it.isSecretLocked }
+            val nowMs = System.currentTimeMillis()
+            val publicNotes = activeNotes.filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
             val trees = IdeaTreeGrowthEngine.evaluateAllTrees(publicNotes, claimedTreeIds)
             val leadTree = trees.firstOrNull()
             val totalLinks = publicNotes.sumOf { MoriyumiKnowledgeEngine.extractWikiLinks(it.content).size }

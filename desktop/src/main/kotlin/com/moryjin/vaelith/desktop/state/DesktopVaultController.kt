@@ -576,59 +576,8 @@ class DesktopVaultController(
      * Vault-aware attachment path resolver matching [isLocalAttachmentAvailable] semantics:
      * supports `file://` URIs, absolute paths, and relative paths inside `vaultDir` or `vaultDir/attachments/`.
      */
-    fun resolveAttachmentPath(uri: String): Path? {
-        val trimmed = uri.trim()
-        if (trimmed.isEmpty()) return null
-
-        val lower = trimmed.lowercase(Locale.ROOT)
-        if (lower.startsWith("content://") ||
-            lower.startsWith("android.resource://") ||
-            lower.startsWith("http://") ||
-            lower.startsWith("https://") ||
-            lower.startsWith("/data/user/") ||
-            lower.startsWith("/data/data/") ||
-            lower.startsWith("/storage/emulated/") ||
-            lower.startsWith("/sdcard/")
-        ) {
-            return null
-        }
-
-        if (lower.startsWith("file://")) {
-            val filePath = runCatching { Path.of(URI(trimmed)).toAbsolutePath().normalize() }.getOrNull() ?: return null
-            if (runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)) return filePath
-            val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() } ?: return null
-            val attachmentsDir = repo.vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
-            val fallback = attachmentsDir.resolve(fileName).normalize()
-            return if (fallback.startsWith(attachmentsDir) && runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)) {
-                fallback
-            } else {
-                null
-            }
-        }
-
-        val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return null
-        if (candidate.isAbsolute) {
-            val normalized = candidate.toAbsolutePath().normalize()
-            return normalized.takeIf { runCatching { Files.isRegularFile(it) }.getOrDefault(false) }
-        }
-
-        val normalizedVault = repo.vaultDir.toAbsolutePath().normalize()
-        val direct = normalizedVault.resolve(candidate).normalize()
-        if (direct.startsWith(normalizedVault) &&
-            runCatching { Files.isRegularFile(direct) }.getOrDefault(false)
-        ) {
-            return direct
-        }
-
-        val attachmentsDir = normalizedVault.resolve("attachments").normalize()
-        val inAttachments = attachmentsDir.resolve(candidate).normalize()
-        if (inAttachments.startsWith(attachmentsDir) &&
-            runCatching { Files.isRegularFile(inAttachments) }.getOrDefault(false)
-        ) {
-            return inAttachments
-        }
-        return null
-    }
+    fun resolveAttachmentPath(uri: String): Path? =
+        com.moryjin.vaelith.desktop.storage.resolveConfinedAttachmentPath(repo.vaultDir, uri)
 
     suspend fun attachLocalFile(source: Path): NoteAttachment = saveMutex.withLock {
         cancelAutoSave()
@@ -840,8 +789,9 @@ class DesktopVaultController(
         sourceFile: Path,
         passphrase: String? = null,
     ): com.moryjin.vaelith.desktop.storage.BackupImportReport = saveMutex.withLock {
-        cancelAutoSave()
+        // Validate & apply backup BEFORE cancelling active auto-save so a wrong passphrase never strands dirty edits
         val report = backupService.importMoriOrJson(sourceFile = sourceFile, passphrase = passphrase)
+        cancelAutoSave()
         _activeEditor.value = null
         lastSavedWordCountByNoteId.clear()
         tabs.closeAllNoteTabs()
@@ -914,6 +864,10 @@ class DesktopVaultController(
         val existing = repo.getNoteById(noteId, unlockSecret = false) ?: return@withLock null
         if (existing.isSecretLocked) {
             postStatusMessage("لا يمكن نسخ ملاحظة سرّية وهي مقفلة")
+            return@withLock null
+        }
+        if (isTimeCapsuleCurrentlyLocked(existing)) {
+            postStatusMessage("لا يمكن نسخ كبسولة زمنية مغلقة قبل موعد فتحها")
             return@withLock null
         }
         val now = nowProvider()
@@ -1099,10 +1053,10 @@ class DesktopVaultController(
                 backlinks = backlinks,
             )
         }
-        val tabTitle = if (loaded.isSecretLocked) {
-            "ملاحظة سرّية"
-        } else {
-            deriveDisplayTitle(loaded.title, loaded.content)
+        val tabTitle = when {
+            loaded.isSecretLocked -> "ملاحظة سرّية"
+            isTimeCapsuleLocked -> loaded.title.ifBlank { "كبسولة زمنية مختومة" }
+            else -> deriveDisplayTitle(loaded.title, loaded.content)
         }
         tabs.openNote(loaded.id, tabTitle)
     }
@@ -1455,8 +1409,13 @@ class DesktopVaultController(
             require(unlockAt == null || unlockAt <= nowProvider()) {
                 "لا يمكن تصدير كبسولة زمنية مغلقة قبل موعد فتحها."
             }
-            // Strip local host attachment paths so internal file paths are never leaked in shared packages
-            val sanitizedNote = note.copy(attachments = emptyList())
+            // Strip all local host paths so Windows user paths never leak in shared .vaelith packages
+            val sanitizedNote = note.copy(
+                attachments = emptyList(),
+                sourcePdfUri = null,
+                sourcePdfPage = null,
+                treeNodeImageUri = null,
+            )
             val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
                 note = sanitizedNote,
                 passphrase = passphrase?.takeIf { it.isNotBlank() },
@@ -1522,8 +1481,10 @@ class DesktopVaultController(
     }
 
     private suspend fun computeBacklinks(note: NoteItem): List<NoteSummary> {
-        if (note.isSecretLocked || note.title.isBlank()) return emptyList()
+        if (note.isSecretLocked || isTimeCapsuleCurrentlyLocked(note) || note.title.isBlank()) return emptyList()
+        val nowMs = nowProvider()
         val allActive = repo.getAllActiveNotesOnce(unlockSecrets = false)
+            .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
         val matches = MoriyumiKnowledgeEngine.findBacklinks(note, allActive)
         val summaryById = repo.activeSummaries.value.associateBy { it.id }
         return matches.mapNotNull { m -> summaryById[m.sourceNote.id] }

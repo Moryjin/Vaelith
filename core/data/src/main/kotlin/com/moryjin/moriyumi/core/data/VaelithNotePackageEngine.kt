@@ -111,7 +111,8 @@ object VaelithNotePackageEngine {
 
         return if (isEncrypted) {
             val b64Zip = VaelithApi24Compat.encodeBase64(zipBytes)
-            val envelope = MoriyumiSecurityEngine.encryptAesGcmHex(b64Zip, passphrase!!.trim())
+            val pass = passphrase?.trim().orEmpty()
+            val envelope = MoriyumiSecurityEngine.encryptAesGcmHex(b64Zip, pass)
             MAGIC_ENCRYPTED + envelope.toByteArray(Charsets.UTF_8)
         } else {
             MAGIC_PLAIN + zipBytes
@@ -122,8 +123,10 @@ object VaelithNotePackageEngine {
         bytes: ByteArray,
         passphrase: String? = null,
     ): Result<DecodedVaelithPackage> = runCatching {
-        require(bytes.size <= MAX_DECOMPRESSED_BYTES) { "حجم حزمة .vaelith يتجاوز الحد الآمن" }
         val isEncryptedPkg = startsWith(bytes, MAGIC_ENCRYPTED)
+        // Base64 (4/3) + hex (2x) expands encrypted ZIP payloads ~2.67x; allow up to 3x outer cap while readSafeZipEntries still enforces MAX_DECOMPRESSED_BYTES on inner entries.
+        val maxOuterBytes = if (isEncryptedPkg) MAX_DECOMPRESSED_BYTES * 3 else MAX_DECOMPRESSED_BYTES
+        require(bytes.size <= maxOuterBytes) { "حجم حزمة .vaelith يتجاوز الحد الآمن" }
         val zipBytes = when {
             startsWith(bytes, MAGIC_PLAIN) -> {
                 bytes.copyOfRange(MAGIC_PLAIN.size, bytes.size)

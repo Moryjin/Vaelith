@@ -312,6 +312,8 @@ object DesktopPdfEngine {
         val bodyFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, bodySizePx.toInt())
         val headerFont = java.awt.Font(fontFamily, java.awt.Font.ITALIC, (8.5f * dpiScale).toInt())
         val folioFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, (9f * dpiScale).toInt())
+        val ornamentFont = java.awt.Font("Segoe UI Symbol", java.awt.Font.PLAIN, (bodySizePx * 1.1f).toInt())
+        val arabicFallbackFont = java.awt.Font("Segoe UI", java.awt.Font.PLAIN, bodySizePx.toInt())
 
         val bookTitle = book.title.ifBlank { "VÆLITH" }
         val bookAuthor = book.author.ifBlank { "VÆLITH Author" }
@@ -368,14 +370,17 @@ object DesktopPdfEngine {
                     rtl: Boolean,
                 ) {
                     if (text.isBlank()) return
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' }) arabicFallbackFont else font
                     val attr = java.text.AttributedString(text).apply {
-                        addAttribute(java.awt.font.TextAttribute.FONT, font)
+                        addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
                         addAttribute(
                             java.awt.font.TextAttribute.RUN_DIRECTION,
                             if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
                         )
                     }
                     val layout = java.awt.font.TextLayout(attr.iterator, g.fontRenderContext)
+                    val prevClip = g.clip
+                    g.clipRect(left.toInt(), 0, textW.toInt().coerceAtLeast(1), pxH)
                     g.color = color
                     val drawX = when {
                         centered -> left + ((textW - layout.advance) / 2f).coerceAtLeast(0f)
@@ -383,6 +388,7 @@ object DesktopPdfEngine {
                         else -> left
                     }
                     layout.draw(g, drawX, baselineY)
+                    g.clip = prevClip
                 }
 
                 fun startPage(runningHeader: String?, drawFolio: Boolean): Float {
@@ -434,8 +440,9 @@ object DesktopPdfEngine {
                     nextPageProvider: () -> Float,
                 ): Float {
                     if (text.isBlank()) return startY + bodySizePx * 0.6f
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' } && font != ornamentFont) arabicFallbackFont else font
                     val attr = java.text.AttributedString(text).apply {
-                        addAttribute(java.awt.font.TextAttribute.FONT, font)
+                        addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
                         addAttribute(
                             java.awt.font.TextAttribute.RUN_DIRECTION,
                             if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
@@ -465,100 +472,119 @@ object DesktopPdfEngine {
                     return y
                 }
 
-                // 1. Title page
-                if (cfg.includeTitlePage) {
-                    startPage(null, drawFolio = false)
-                    var y = pxH * 0.28f
-                    if (book.seriesName.isNotBlank()) {
-                        y = drawParagraphPaginated(book.seriesName.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 12f * dpiScale
-                    }
-                    y = drawParagraphPaginated(bookTitle, titleFont, darkInk, y, centered = true) { startPage(null, false) } + 10f * dpiScale
-                    if (book.subtitle.isNotBlank()) {
-                        y = drawParagraphPaginated(book.subtitle.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 14f * dpiScale
-                    }
-                    y = drawParagraphPaginated(divider, subtitleFont, accentInk, y + 8f * dpiScale, centered = true) { startPage(null, false) } + 22f * dpiScale
-                    drawParagraphPaginated(bookAuthor, chapterFont, darkInk, y, centered = true) { startPage(null, false) }
-                    flushCurrentPage()
-                }
-
-                // 2. Copyright page
-                if (cfg.includeCopyrightPage) {
-                    startPage(null, drawFolio = false)
-                    var y = pxH * 0.62f
-                    val year = cfg.copyrightYear.ifBlank { "2026" }
-                    val lines = if (isRtl) {
-                        listOf(bookTitle, "جميع الحقوق محفوظة © $year $bookAuthor", "تم التنسيق والإخراج للطباعة أوفلاين عبر VÆLITH.")
-                    } else {
-                        listOf(bookTitle, "Copyright © $year $bookAuthor. All rights reserved.", "Typeset offline with VÆLITH.")
-                    }
-                    lines.forEach { ln ->
-                        y = drawParagraphPaginated(ln, subtitleFont, mutedInk, y) { startPage(null, false) } + 6f * dpiScale
-                    }
-                    flushCurrentPage()
-                }
-
-                // 3. Dedication
-                if (cfg.dedicationText.isNotBlank()) {
-                    startPage(null, drawFolio = false)
-                    val dedText = cfg.dedicationText.trim()
-                    val dedY = if (dedText.length > 260) topMargin + 20f * dpiScale else pxH * 0.36f
-                    drawParagraphPaginated(dedText, subtitleFont, mutedInk, dedY, centered = true) { startPage(null, false) }
-                    flushCurrentPage()
-                }
-
-                // 4. Table of contents
-                val chapters = chapterNotes.ifEmpty {
-                    listOf(com.moryjin.moriyumi.core.model.NoteItem(id = "empty", title = bookTitle, content = ""))
-                }
-                if (cfg.includeTableOfContents && chapters.size > 1) {
-                    var y = startPage(null, drawFolio = false)
-                    y = drawParagraphPaginated(if (isRtl) "فهرس الفصول" else "Table of Contents", chapterFont, darkInk, y + 10f * dpiScale, centered = true) { startPage(null, false) }
-                    y = drawParagraphPaginated(divider, subtitleFont, accentInk, y + 6f * dpiScale, centered = true) { startPage(null, false) } + 14f * dpiScale
-                    chapters.forEachIndexed { idx, ch ->
-                        val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
-                        y = drawParagraphPaginated(label, bodyFont, darkInk, y) { startPage(null, false) } + 4f * dpiScale
-                    }
-                    flushCurrentPage()
-                }
-
-                // 5. Chapters
-                chapters.forEachIndexed { idx, ch ->
-                    val chTitle = ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }
-                    var y = startPage(null, drawFolio = true)
-                    val nextChapterPage = {
-                        val hdr = if ((pageCount + 1) % 2 == 0) bookTitle else chTitle
-                        startPage(hdr, drawFolio = true)
-                    }
-                    y = drawParagraphPaginated(chTitle, chapterFont, darkInk, y + 18f * dpiScale, centered = true, nextPageProvider = nextChapterPage)
-                    y = drawParagraphPaginated(divider, subtitleFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextChapterPage) + 16f * dpiScale
-
-                    for (raw in ch.content.replace("\r\n", "\n").split("\n")) {
-                        val trimmed = raw.trim()
-                        if (trimmed.isEmpty()) {
-                            y += 5f * dpiScale
-                            continue
+                try {
+                    // 1. Title page
+                    if (cfg.includeTitlePage) {
+                        startPage(null, drawFolio = false)
+                        var y = pxH * 0.28f
+                        if (book.seriesName.isNotBlank()) {
+                            y = drawParagraphPaginated(book.seriesName.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 12f * dpiScale
                         }
-                        val isBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
-                        val display = if (isBreak) divider else trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
-                        val font = if (isBreak) subtitleFont else bodyFont
-                        val color = if (isBreak) accentInk else darkInk
-                        y = drawParagraphPaginated(display, font, color, y, centered = isBreak, nextPageProvider = nextChapterPage) + (if (isBreak) 8f else 4f) * dpiScale
+                        y = drawParagraphPaginated(bookTitle, titleFont, darkInk, y, centered = true) { startPage(null, false) } + 10f * dpiScale
+                        if (book.subtitle.isNotBlank()) {
+                            y = drawParagraphPaginated(book.subtitle.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 14f * dpiScale
+                        }
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 8f * dpiScale, centered = true) { startPage(null, false) } + 22f * dpiScale
+                        drawParagraphPaginated(bookAuthor, chapterFont, darkInk, y, centered = true) { startPage(null, false) }
+                        flushCurrentPage()
                     }
-                    flushCurrentPage()
-                }
 
-                // 6. Back Matter
-                if (cfg.aboutAuthorText.isNotBlank()) {
-                    var y = startPage(null, drawFolio = true)
-                    val nextBackPage = { startPage(null, drawFolio = true) }
-                    y = drawParagraphPaginated(if (isRtl) "عن المؤلف" else "About the Author", chapterFont, darkInk, y + 16f * dpiScale, centered = true, nextPageProvider = nextBackPage)
-                    y = drawParagraphPaginated(divider, subtitleFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextBackPage) + 16f * dpiScale
-                    drawParagraphPaginated(cfg.aboutAuthorText.trim(), bodyFont, darkInk, y, nextPageProvider = nextBackPage)
-                    flushCurrentPage()
-                }
+                    // 2. Copyright page
+                    if (cfg.includeCopyrightPage) {
+                        startPage(null, drawFolio = false)
+                        var y = pxH * 0.62f
+                        val year = cfg.copyrightYear.ifBlank { "2026" }
+                        val lines = if (isRtl) {
+                            listOf(bookTitle, "جميع الحقوق محفوظة © $year $bookAuthor", "تم التنسيق والإخراج للطباعة أوفلاين عبر VÆLITH.")
+                        } else {
+                            listOf(bookTitle, "Copyright © $year $bookAuthor. All rights reserved.", "Typeset offline with VÆLITH.")
+                        }
+                        lines.forEach { ln ->
+                            y = drawParagraphPaginated(ln, subtitleFont, mutedInk, y) { startPage(null, false) } + 6f * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
 
-                flushCurrentPage()
-                doc.save(tmpOut.toFile())
+                    // 3. Dedication (split multi-line paragraphs cleanly so LineBreakMeasurer never renders \n tofu boxes)
+                    if (cfg.dedicationText.isNotBlank()) {
+                        startPage(null, drawFolio = false)
+                        val dedText = cfg.dedicationText.trim()
+                        var dedY = if (dedText.length > 260) topMargin + 20f * dpiScale else pxH * 0.36f
+                        for (ln in dedText.replace("\r\n", "\n").split("\n")) {
+                            dedY = if (ln.isBlank()) {
+                                dedY + bodySizePx * 0.6f
+                            } else {
+                                drawParagraphPaginated(ln.trim(), subtitleFont, mutedInk, dedY, centered = true) { startPage(null, false) } + 4f * dpiScale
+                            }
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 4. Table of contents
+                    val chapters = chapterNotes.ifEmpty {
+                        listOf(com.moryjin.moriyumi.core.model.NoteItem(id = "empty", title = bookTitle, content = ""))
+                    }
+                    if (cfg.includeTableOfContents && chapters.size > 1) {
+                        var y = startPage(null, drawFolio = false)
+                        y = drawParagraphPaginated(if (isRtl) "فهرس الفصول" else "Table of Contents", chapterFont, darkInk, y + 10f * dpiScale, centered = true) { startPage(null, false) }
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true) { startPage(null, false) } + 14f * dpiScale
+                        chapters.forEachIndexed { idx, ch ->
+                            val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
+                            y = drawParagraphPaginated(label, bodyFont, darkInk, y) { startPage(null, false) } + 4f * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 5. Chapters
+                    chapters.forEachIndexed { idx, ch ->
+                        val chTitle = ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }
+                        var y = startPage(null, drawFolio = true)
+                        val nextChapterPage = {
+                            val hdr = if ((pageCount + 1) % 2 == 0) bookTitle else chTitle
+                            startPage(hdr, drawFolio = true)
+                        }
+                        y = drawParagraphPaginated(chTitle, chapterFont, darkInk, y + 18f * dpiScale, centered = true, nextPageProvider = nextChapterPage)
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextChapterPage) + 16f * dpiScale
+
+                        for (raw in ch.content.replace("\r\n", "\n").split("\n")) {
+                            val trimmed = raw.trim()
+                            if (trimmed.isEmpty()) {
+                                y += 5f * dpiScale
+                                continue
+                            }
+                            val isBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
+                            val display = if (isBreak) divider else trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
+                            val font = if (isBreak) ornamentFont else bodyFont
+                            val color = if (isBreak) accentInk else darkInk
+                            y = drawParagraphPaginated(display, font, color, y, centered = isBreak, nextPageProvider = nextChapterPage) + (if (isBreak) 8f else 4f) * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 6. Back Matter (split multi-line paragraphs cleanly)
+                    if (cfg.aboutAuthorText.isNotBlank()) {
+                        var y = startPage(null, drawFolio = true)
+                        val nextBackPage = { startPage(null, drawFolio = true) }
+                        y = drawParagraphPaginated(if (isRtl) "عن المؤلف" else "About the Author", chapterFont, darkInk, y + 16f * dpiScale, centered = true, nextPageProvider = nextBackPage)
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextBackPage) + 16f * dpiScale
+                        for (ln in cfg.aboutAuthorText.trim().replace("\r\n", "\n").split("\n")) {
+                            y = if (ln.isBlank()) {
+                                y + 5f * dpiScale
+                            } else {
+                                drawParagraphPaginated(ln.trim(), bodyFont, darkInk, y, nextPageProvider = nextBackPage) + 4f * dpiScale
+                            }
+                        }
+                        flushCurrentPage()
+                    }
+
+                    flushCurrentPage()
+                    doc.save(tmpOut.toFile())
+                } finally {
+                    runCatching { currentG?.dispose() }
+                    runCatching { currentImg?.flush() }
+                    currentG = null
+                    currentImg = null
+                }
             }
             Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } catch (t: Throwable) {

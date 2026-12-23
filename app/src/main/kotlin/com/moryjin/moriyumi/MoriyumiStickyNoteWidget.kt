@@ -50,11 +50,18 @@ class MoriyumiStickyNoteWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_sticky_body, body)
 
                 val openIntent = Intent(context, MainActivity::class.java).apply {
-                    if (!noteId.isNullOrBlank()) {
-                        action = MainActivity.ACTION_OPEN_NOTE
-                        putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, noteId)
-                    } else {
-                        action = MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE
+                    when {
+                        isLocked -> {
+                            // Locked vault: simply open the app to the lock screen without spawning a blank note on unlock
+                            action = Intent.ACTION_MAIN
+                        }
+                        !noteId.isNullOrBlank() -> {
+                            action = MainActivity.ACTION_OPEN_NOTE
+                            putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, noteId)
+                        }
+                        else -> {
+                            action = MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE
+                        }
                     }
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }

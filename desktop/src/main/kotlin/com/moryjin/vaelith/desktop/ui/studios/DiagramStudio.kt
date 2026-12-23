@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,20 +243,33 @@ fun DiagramStudio(
             // Interactive Diagram Skia Canvas
             VaelithGlassCard(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 val nodeById = remember(activeDoc.nodes) { activeDoc.nodes.associateBy { it.id } }
+                var localDragPos by remember(activeDoc.id) { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
+                val latestDoc by rememberUpdatedState(activeDoc)
+                val latestDragPos by rememberUpdatedState(localDragPos)
+                val effectiveNodes = remember(activeDoc.nodes, localDragPos) {
+                    if (localDragPos.isEmpty()) activeDoc.nodes
+                    else activeDoc.nodes.map { n ->
+                        localDragPos[n.id]?.let { (nx, ny) -> n.copy(x = nx, y = ny) } ?: n
+                    }
+                }
+                val effectiveNodeById = remember(effectiveNodes) { effectiveNodes.associateBy { it.id } }
+
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(activeDoc, connectSourceId) {
+                        .pointerInput(activeDoc.id, connectSourceId) {
                             detectTapGestures { tap ->
-                                val hit = activeDoc.nodes.firstOrNull { n ->
-                                    abs(n.x * size.width - tap.x) <= 78f && abs(n.y * size.height - tap.y) <= 28f
+                                val docNow = latestDoc
+                                val hit = docNow.nodes.firstOrNull { n ->
+                                    val pos = latestDragPos[n.id] ?: (n.x to n.y)
+                                    abs(pos.first * size.width - tap.x) <= 78f && abs(pos.second * size.height - tap.y) <= 28f
                                 }
                                 if (hit != null) {
                                     val src = connectSourceId
                                     if (src != null && src != hit.id) {
                                         connectSourceId = null
                                         uiScope.launch {
-                                            controller.repo.upsertDiagram(DiagramEditorLogic.connectNodes(activeDoc, src, hit.id))
+                                            controller.repo.upsertDiagram(DiagramEditorLogic.connectNodes(docNow, src, hit.id))
                                         }
                                     } else {
                                         selectedNodeId = hit.id
@@ -263,28 +277,42 @@ fun DiagramStudio(
                                 }
                             }
                         }
-                        .pointerInput(activeDoc) {
+                        .pointerInput(activeDoc.id) {
                             detectDragGestures(
                                 onDragStart = { start ->
-                                    draggingNodeId = activeDoc.nodes.firstOrNull { n ->
-                                        abs(n.x * size.width - start.x) <= 78f && abs(n.y * size.height - start.y) <= 28f
+                                    val docNow = latestDoc
+                                    draggingNodeId = docNow.nodes.firstOrNull { n ->
+                                        val pos = latestDragPos[n.id] ?: (n.x to n.y)
+                                        abs(pos.first * size.width - start.x) <= 78f && abs(pos.second * size.height - start.y) <= 28f
                                     }?.id
                                     if (draggingNodeId != null) selectedNodeId = draggingNodeId
                                 },
                                 onDrag = { change, drag ->
                                     val id = draggingNodeId ?: return@detectDragGestures
                                     change.consume()
-                                    val updatedNodes = activeDoc.nodes.map { n ->
-                                        if (n.id == id) {
-                                            n.copy(
-                                                x = (n.x + drag.x / size.width.coerceAtLeast(1)).coerceIn(0.08f, 0.92f),
-                                                y = (n.y + drag.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f),
-                                            )
-                                        } else n
-                                    }
-                                    uiScope.launch { controller.repo.upsertDiagram(activeDoc.copy(nodes = updatedNodes)) }
+                                    val docNow = latestDoc
+                                    val base = latestDragPos[id] ?: docNow.nodes.firstOrNull { it.id == id }?.let { it.x to it.y } ?: return@detectDragGestures
+                                    val nx = (base.first + drag.x / size.width.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                                    val ny = (base.second + drag.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                                    localDragPos = localDragPos + (id to (nx to ny))
                                 },
-                                onDragEnd = { draggingNodeId = null },
+                                onDragEnd = {
+                                    val id = draggingNodeId
+                                    val finalPos = id?.let { latestDragPos[it] }
+                                    draggingNodeId = null
+                                    if (id != null && finalPos != null) {
+                                        val docNow = latestDoc
+                                        val updatedNodes = docNow.nodes.map { n ->
+                                            if (n.id == id) n.copy(x = finalPos.first, y = finalPos.second) else n
+                                        }
+                                        localDragPos = localDragPos - id
+                                        uiScope.launch { controller.repo.upsertDiagram(docNow.copy(nodes = updatedNodes)) }
+                                    }
+                                },
+                                onDragCancel = {
+                                    draggingNodeId?.let { localDragPos = localDragPos - it }
+                                    draggingNodeId = null
+                                },
                             )
                         },
                 ) {
@@ -303,8 +331,8 @@ fun DiagramStudio(
 
                     // Edges
                     activeDoc.edges.forEach { edge ->
-                        val a = nodeById[edge.fromNodeId] ?: return@forEach
-                        val b = nodeById[edge.toNodeId] ?: return@forEach
+                        val a = effectiveNodeById[edge.fromNodeId] ?: return@forEach
+                        val b = effectiveNodeById[edge.toNodeId] ?: return@forEach
                         drawLine(
                             color = c.primary.copy(alpha = 0.78f),
                             start = Offset(a.x * size.width, a.y * size.height),
@@ -314,7 +342,7 @@ fun DiagramStudio(
                     }
 
                     // Nodes
-                    activeDoc.nodes.forEach { node ->
+                    effectiveNodes.forEach { node ->
                         val cx = node.x * size.width
                         val cy = node.y * size.height
                         val w = 152f

@@ -190,6 +190,7 @@ object MoriyumiPdfEngine {
         output: OutputStream,
     ) {
         val doc = PdfDocument()
+        var activePage: PdfDocument.Page? = null
         try {
             val pageWidth = 595
             val pageHeight = 842
@@ -228,6 +229,7 @@ object MoriyumiPdfEngine {
 
             var pageNum = 1
             var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+            activePage = page
             var canvas = page.canvas
 
             fun drawFooter() {
@@ -237,8 +239,10 @@ object MoriyumiPdfEngine {
             fun nextPage(): Float {
                 drawFooter()
                 doc.finishPage(page)
+                activePage = null
                 pageNum++
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                activePage = page
                 canvas = page.canvas
                 return 46f
             }
@@ -311,9 +315,11 @@ object MoriyumiPdfEngine {
 
             drawFooter()
             doc.finishPage(page)
+            activePage = null
             doc.writeTo(output)
         } finally {
-            doc.close()
+            activePage?.let { p -> runCatching { doc.finishPage(p) } }
+            runCatching { doc.close() }
         }
     }
 
@@ -431,9 +437,9 @@ object MoriyumiPdfEngine {
         }
 
         val doc = PdfDocument()
+        var page: PdfDocument.Page? = null
         try {
             var pageNum = 0
-            var page: PdfDocument.Page? = null
             var canvas: android.graphics.Canvas? = null
 
             fun leftMarginFor(pNum: Int): Float {
@@ -665,7 +671,8 @@ object MoriyumiPdfEngine {
 
             doc.writeTo(output)
         } finally {
-            doc.close()
+            page?.let { p -> runCatching { doc.finishPage(p) } }
+            runCatching { doc.close() }
         }
     }
 

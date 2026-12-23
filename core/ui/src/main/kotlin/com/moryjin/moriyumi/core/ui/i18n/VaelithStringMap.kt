@@ -2101,6 +2101,9 @@ object VaelithStringMap {
         m["تنوين فتح"] = R.string.vx_2054
         m["تنوين ضم"] = R.string.vx_2055
         m["تنوين كسر"] = R.string.vx_2056
+        m["كبسولة زمنية مغلقة"] = R.string.vx_2057
+        m["اضغط مرة أخرى لتأكيد حذف الكتاب."] = R.string.vx_2058
+        m["تأكيد"] = R.string.vx_2059
     }
 
 }

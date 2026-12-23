@@ -368,14 +368,74 @@ object MoriyumiSecurityEngine {
         val chars = secret.toCharArray()
         val spec = PBEKeySpec(chars, salt, iterations, KEY_LENGTH_BITS)
         return try {
-            SecretKeyFactory.getInstance(PBKDF2_ALGO).generateSecret(spec).encoded
+            try {
+                SecretKeyFactory.getInstance(PBKDF2_ALGO).generateSecret(spec).encoded
+            } catch (_: java.security.NoSuchAlgorithmException) {
+                // Android API 24-25 lacks PBKDF2WithHmacSHA256 in JCA; fall back to RFC 2898 using HmacSHA256 (API 1+)
+                derivePbkdf2HmacSha256Fallback(secret, salt, iterations, KEY_LENGTH_BITS / 8)
+            }
         } finally {
             spec.clearPassword()
             chars.fill('\u0000')
+            wipe(salt)
         }
     }
 
-    fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    internal fun derivePbkdf2HmacSha256Fallback(
+        secret: String,
+        salt: ByteArray,
+        iterations: Int,
+        dkLenBytes: Int,
+    ): ByteArray {
+        require(iterations > 0) { "Iterations must be positive" }
+        require(dkLenBytes > 0) { "Derived key length must be positive" }
+        val passwordBytes = secret.toByteArray(Charsets.UTF_8)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        val hLen = mac.macLength
+        val blocks = (dkLenBytes + hLen - 1) / hLen
+        val out = ByteArray(dkLenBytes)
+        val blockIndex = ByteArray(4)
+        var u = ByteArray(0)
+        var t = ByteArray(hLen)
+        try {
+            mac.init(SecretKeySpec(passwordBytes, "HmacSHA256"))
+            var offset = 0
+            for (block in 1..blocks) {
+                blockIndex[0] = (block ushr 24).toByte()
+                blockIndex[1] = (block ushr 16).toByte()
+                blockIndex[2] = (block ushr 8).toByte()
+                blockIndex[3] = block.toByte()
+
+                mac.reset()
+                mac.update(salt)
+                mac.update(blockIndex)
+                u = mac.doFinal()
+                System.arraycopy(u, 0, t, 0, hLen)
+
+                for (iter in 2..iterations) {
+                    mac.reset()
+                    val nextU = mac.doFinal(u)
+                    wipe(u)
+                    u = nextU
+                    for (j in 0 until hLen) {
+                        t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+                    }
+                }
+                val copyLen = min(hLen, dkLenBytes - offset)
+                System.arraycopy(t, 0, out, offset, copyLen)
+                offset += copyLen
+                wipe(u)
+                wipe(t)
+            }
+            return out
+        } finally {
+            wipe(passwordBytes)
+            wipe(u)
+            wipe(t)
+        }
+    }
+
+    fun ByteArray.toHex(): String = joinToString("") { java.lang.String.format(java.util.Locale.US, "%02x", it) }
 
     fun String.hexToBytes(): ByteArray {
         val clean = trim()

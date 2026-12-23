@@ -785,13 +785,16 @@ fun QuickSwitcherDialog(
     }
 
     val matchingNotes = remember(notes, trimmed) {
+        val nowMs = System.currentTimeMillis()
         if (trimmed.startsWith("/")) {
             emptyList()
         } else if (trimmed.isBlank()) {
             notes.take(8)
         } else {
             notes.filter {
-                !it.isSecretLocked && (it.title.contains(trimmed, true) || it.excerpt.contains(trimmed, true))
+                !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    (it.title.contains(trimmed, true) || it.excerpt.contains(trimmed, true))
             }.take(12)
         }
     }
@@ -936,15 +939,20 @@ fun QuickSwitcherDialog(
                                             onOpenNote(note.id)
                                         },
                                 ) {
+                                    val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
                                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                         Text(
-                                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(note.title, note.excerpt),
+                                            text = when {
+                                                note.isSecretLocked -> tr("ملاحظة سرّية")
+                                                isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مغلقة") }
+                                                else -> deriveDisplayTitle(note.title, note.excerpt)
+                                            },
                                             style = MaterialTheme.typography.titleSmall,
                                             color = c.foreground,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (!note.isSecretLocked && note.excerpt.isNotBlank()) {
+                                        if (!note.isSecretLocked && !isSealedCapsule && note.excerpt.isNotBlank()) {
                                             Text(
                                                 text = note.excerpt.replace("\n", " ").take(90),
                                                 style = MaterialTheme.typography.bodySmall,

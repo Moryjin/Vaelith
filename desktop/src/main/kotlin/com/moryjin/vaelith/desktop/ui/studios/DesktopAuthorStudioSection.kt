@@ -40,12 +40,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -411,6 +413,7 @@ internal fun DesktopAuthorStudioSection(
                                                         if (removedEntityIds.isEmpty()) ev
                                                         else ev.copy(linkedCharacterIds = ev.linkedCharacterIds.filterNot { it in removedEntityIds })
                                                     },
+                                                    mapPins = ws.mapPins.filterNot { it.bookId == activeBookId },
                                                     reviewCommentsByBookId = ws.reviewCommentsByBookId - activeBookId,
                                                 )
                                             }
@@ -437,9 +440,14 @@ internal fun DesktopAuthorStudioSection(
 
                         val existingIds = remember(activeBook.chapters) { activeBook.chapters.map { it.noteId }.toSet() }
                         val availableNotes = remember(summaries, existingIds, chapterQuery) {
+                            val nowMs = System.currentTimeMillis()
                             val q = chapterQuery.trim()
                             summaries.asSequence()
-                                .filter { !it.isSecretLocked && it.id !in existingIds }
+                                .filter {
+                                    !it.isSecretLocked &&
+                                        (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                                        it.id !in existingIds
+                                }
                                 .filter { q.isEmpty() || it.displayTitle.contains(q, ignoreCase = true) || it.excerpt.contains(q, ignoreCase = true) }
                                 .take(30)
                                 .toList()
@@ -853,12 +861,31 @@ internal fun DesktopAuthorStudioSection(
                         val cfg = activeBook.typesetting
                         var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
                         var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
+                        val latestDed by rememberUpdatedState(dedicationDraft)
+                        val latestAbout by rememberUpdatedState(aboutDraft)
 
                         LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
                             if (dedicationDraft == activeBook.typesetting.dedicationText && aboutDraft == activeBook.typesetting.aboutAuthorText) return@LaunchedEffect
                             delay(400L)
                             updateActiveBook { bk ->
                                 bk.copy(typesetting = bk.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
+                            }
+                        }
+                        DisposableEffect(activeBookId) {
+                            onDispose {
+                                if (latestDed != cfg.dedicationText || latestAbout != cfg.aboutAuthorText) {
+                                    controller.scope.launch {
+                                        controller.repo.updateAuthorStudio { ws ->
+                                            ws.copy(
+                                                books = ws.books.map { bk ->
+                                                    if (bk.id == activeBookId) {
+                                                        bk.copy(typesetting = bk.typesetting.copy(dedicationText = latestDed, aboutAuthorText = latestAbout))
+                                                    } else bk
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1006,7 +1033,7 @@ internal fun DesktopAuthorStudioSection(
                                                 controller.scope.launch {
                                                     controller.repo.updateAuthorStudio { ws ->
                                                         val next = ws.reviewCommentsByBookId[activeBookId].orEmpty().map {
-                                                            if (it.id == cm.id && it.commentText == cm.commentText) it.copy(resolved = done) else it
+                                                            if (it.id == cm.id && it.author == cm.author && it.quotedSnippet == cm.quotedSnippet && it.commentText == cm.commentText) it.copy(resolved = done) else it
                                                         }
                                                         ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBookId to next))
                                                     }
@@ -1025,7 +1052,7 @@ internal fun DesktopAuthorStudioSection(
                                                 controller.scope.launch {
                                                     controller.repo.updateAuthorStudio { ws ->
                                                         val next = ws.reviewCommentsByBookId[activeBookId].orEmpty().filterNot {
-                                                            it.id == cm.id && it.commentText == cm.commentText
+                                                            it.id == cm.id && it.author == cm.author && it.quotedSnippet == cm.quotedSnippet && it.commentText == cm.commentText
                                                         }
                                                         ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBookId to next))
                                                     }

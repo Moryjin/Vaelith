@@ -4,8 +4,10 @@
 ; =============================================================================
 
 #define MyAppName "Vaelith"
-#define MyAppDisplayName "VÆLITH 1.2.0 «نيون» — فاليث"
-#define MyAppVersion "1.2.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.2.0"
+#endif
+#define MyAppDisplayName "VÆLITH " + MyAppVersion + " «نيون» — فاليث"
 #define MyAppPublisher "Moryjin"
 #define MyAppURL "https://moryjin.github.io/Vaelith/"
 #define MyAppExeName "Vaelith.exe"
@@ -79,19 +81,19 @@ Name: "{autoprograms}\{#MyAppName}\Uninstall Vaelith"; Filename: "{uninstallexe}
 Name: "{autodesktop}\Vaelith"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-; Encrypted .mori backup & .vaelith note package associations (HKCU — zero admin required, UTF-16 Unicode path safe)
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyAssocProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Encrypted Vault Backup (.mori)"; Flags: uninsdeletekey; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
+; Encrypted .mori backup & .vaelith note package associations (HKA respects both per-user HKCU and All Users HKLM installs)
+Root: HKA; Subkey: "Software\Classes\{#MyAssocExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyAssocProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Encrypted Vault Backup (.mori)"; Flags: uninsdeletekey; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
 
-Root: HKCU; Subkey: "Software\Classes\{#MyVaelithPkgExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyVaelithPkgProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyVaelithPkgProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Portable Note Package (.vaelith)"; Flags: uninsdeletekey; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyVaelithPkgProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Portable Note Package (.vaelith)"; Flags: uninsdeletekey; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
 
 ; Optional Start with Windows (minimized to System Tray)
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Vaelith"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Vaelith"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent

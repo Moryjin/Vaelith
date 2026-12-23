@@ -85,8 +85,11 @@ object ProjectFindReplaceEngine {
         val affectedIds = mutableListOf<String>()
         val updated = mutableListOf<NoteItem>()
         var totalHits = 0
+        val nowMs = System.currentTimeMillis()
         val regex = Regex(Regex.escape(query), if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
         for (note in notes) {
+            if (note.isTrashed || note.isSecretLocked || note.isLockedContentUnavailable) continue
+            if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) continue
             val hits = regex.findAll(note.content).count()
             if (hits > 0) {
                 totalHits += hits

@@ -2056,4 +2056,7 @@
     <string name="vx_2054">تنوين فتح</string>
     <string name="vx_2055">تنوين ضم</string>
     <string name="vx_2056">تنوين كسر</string>
+    <string name="vx_2057">كبسولة زمنية مغلقة</string>
+    <string name="vx_2058">اضغط مرة أخرى لتأكيد حذف الكتاب.</string>
+    <string name="vx_2059">تأكيد</string>
 </resources>

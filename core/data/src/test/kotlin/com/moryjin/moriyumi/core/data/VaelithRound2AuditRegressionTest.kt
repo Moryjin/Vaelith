@@ -3,6 +3,7 @@ package com.moryjin.moriyumi.core.data
 import com.moryjin.moriyumi.core.model.AuthorStudioWorkspace
 import com.moryjin.moriyumi.core.model.BookProjectRecord
 import com.moryjin.moriyumi.core.model.BookTypesettingConfig
+import com.moryjin.moriyumi.core.model.NormalizedPoint
 import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.NoteSummary
 import com.moryjin.moriyumi.core.model.StoryTimelineEvent
@@ -264,5 +265,83 @@ class VaelithRound2AuditRegressionTest {
         }
         assertTrue(names.any { it.contains("ملاحظة") })
         assertFalse("Sealed time capsule must not be exported to Obsidian ZIP", names.any { it.contains("كبسولة") })
+    }
+
+    @Test
+    fun `arabic locale heatmap and audio marker formatting remain ASCII and parseable`() {
+        val prevLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("ar", "EG"))
+            val tag = AudioMarkerParser.formatTag(105 * 60 + 9)
+            assertEquals("[⏱ 105:09]", tag)
+            val parsed = AudioMarkerParser.extractMarkers("ملاحظة $tag مهمة")
+            assertEquals(1, parsed.size)
+            assertEquals(105 * 60 + 9, parsed.first().seconds)
+
+            val fixedCal = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.DECEMBER, 24, 12, 0, 0) }
+            val cells = JournalAnalyticsEngine.buildHeatmapCells(
+                dailyWordsHistory = mapOf("2026-12-24" to 600),
+                dailyWordGoal = 500,
+                todayMs = fixedCal.timeInMillis,
+                daysCount = 14,
+            )
+            assertEquals("2026-12-24", cells.last().dateKey)
+            assertEquals(600, cells.last().words)
+            assertEquals(4, cells.last().level)
+        } finally {
+            java.util.Locale.setDefault(prevLocale)
+        }
+    }
+
+    @Test
+    fun `arabic letter smart list continues past item 5 and markdown imports multiline yaml tags safely`() {
+        assertEquals("و. ", SmartListEngine.nextLinePrefixOnEnter("هـ. البند الخامس"))
+        assertEquals("ك. ", SmartListEngine.nextLinePrefixOnEnter("ي. البند العاشر"))
+        assertEquals("عنصر نهائي", SmartListEngine.stripListPrefix("ي. عنصر نهائي"))
+
+        val md = """
+            ---
+            title: ملاحظة YAML
+            tags:
+              - رواية
+              - فاليث
+            ---
+            النص هنا.
+        """.trimIndent()
+        val imported = MoriyumiMarkdownVaultEngine.importMarkdown(md, "yaml.md")
+        assertTrue(imported.extractedTags.contains("رواية"))
+        assertTrue(imported.extractedTags.contains("فاليث"))
+
+        // Zip-Slip defense: folder named ".." must NEVER emit "../" inside Obsidian ZIP
+        val evilFolder = com.moryjin.moriyumi.core.model.FolderItem(id = "f_evil", name = "..")
+        val note = NoteItem(id = "n_safe", title = "ملاحظة", content = "نص", folderId = "f_evil")
+        val baos = ByteArrayOutputStream()
+        MoriyumiMarkdownVaultEngine.exportVaultAsObsidianZip(listOf(note), listOf(evilFolder), baos)
+        ZipInputStream(ByteArrayInputStream(baos.toByteArray())).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                assertFalse("Zip-Slip path emitted: ${entry.name}", entry.name.contains(".."))
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+    }
+
+    @Test
+    fun `iterative RDP simplifies 15000-point stroke without StackOverflow and find-replace skips locked notes`() {
+        val pts = (0 until 15_000).map { i ->
+            val t = i / 15_000f
+            NormalizedPoint(x = t, y = t * t * 0.5f, pressure = 0.5f)
+        }
+        val simplified = InkStudio2Engine.simplifyStrokeRdp(pts, epsilon = 0.002f)
+        assertTrue(simplified.size in 2..pts.size)
+
+        val futureMs = System.currentTimeMillis() + 3_600_000L
+        val secret = NoteItem(id = "s1", title = "سري", content = "foo", isSecretLocked = true)
+        val sealed = NoteItem(id = "c1", title = "كبسولة", content = "foo", timeCapsuleUnlockAtMs = futureMs)
+        val trashed = NoteItem(id = "t1", title = "محذوف", content = "foo", isTrashed = true)
+        val normal = NoteItem(id = "n1", title = "عادي", content = "foo")
+        val res = ProjectFindReplaceEngine.replaceAcrossNotes(listOf(secret, sealed, trashed, normal), "foo", "bar")
+        assertEquals(listOf("n1"), res.affectedNoteIds)
     }
 }

@@ -190,11 +190,12 @@ class DesktopVaultRepository(
         withContext(Dispatchers.IO) {
             ensureOpen()
             db.withTransaction {
-                val record = prepareNoteRecordForWrite(note)
+                val record = prepareNoteRecordForWrite(note) ?: return@withTransaction
                 db.upsertNote(record)
                 if (note.isSecretLocked) {
-                    // SEC-03: Never retain plaintext version history for secret-locked notes
+                    // SEC-03: Never retain plaintext version history or flashcards for secret-locked notes
                     db.deleteSnapshotsForNote(note.id)
+                    db.deleteFlashcardsForNote(note.id)
                 }
             }
             refreshNotesSync()
@@ -652,7 +653,7 @@ class DesktopVaultRepository(
     // SEC-03 Encryption / Decryption (AES-256-GCM, AAD = "VAELITH-SEC03-V1:<noteId>")
     // -------------------------------------------------------------------------
 
-    private fun prepareNoteRecordForWrite(note: NoteItem): NoteRecord {
+    private fun prepareNoteRecordForWrite(note: NoteItem): NoteRecord? {
         if (note.isLockedContentUnavailable && !note.isSecretLocked) {
             throw IllegalStateException(
                 "Cannot clear secret lock on note '${note.id}' while content is locked/unavailable; unlock secret note first",
@@ -679,14 +680,8 @@ class DesktopVaultRepository(
                     encryptionVersion = existing.encryptionVersion,
                 )
             }
-            return encryptNoteToRecord(
-                note.copy(
-                    title = "",
-                    content = "",
-                    checklistItems = emptyList(),
-                    attachments = emptyList(),
-                ),
-            )
+            // Concurrently deleted while locked — do NOT resurrect as an empty secret note
+            return null
         }
         return encryptNoteToRecord(note)
     }

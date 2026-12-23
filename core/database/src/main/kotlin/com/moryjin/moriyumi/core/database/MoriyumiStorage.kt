@@ -378,7 +378,8 @@ class MoriyumiStorage(context: Context) {
                         encryptionVersion = existing.encryptionVersion,
                     )
                 } else {
-                    encryptNoteToEntity(note)
+                    // Deleted concurrently while locked — do NOT resurrect an empty secret note!
+                    return
                 }
             } else {
                 encryptNoteToEntity(note)
@@ -389,8 +390,9 @@ class MoriyumiStorage(context: Context) {
         db.withTransaction {
             db.noteDao().upsert(entity)
             if (note.isSecretLocked) {
-                // SEC-03: Never retain plaintext version history for secret-locked notes
+                // SEC-03: Never retain plaintext version history or flashcards for secret-locked notes
                 db.noteSnapshotDao().deleteForNote(note.id)
+                db.flashcardDao().deleteForNote(note.id)
             }
         }
     }
@@ -683,6 +685,11 @@ class MoriyumiStorage(context: Context) {
             }
             if (entities.isNotEmpty()) {
                 db.noteDao().upsertAll(entities)
+                // SEC-03: Purge any pre-existing plaintext snapshots/flashcards for restored secret-locked notes
+                entities.filter { it.isSecretLocked }.forEach { sec ->
+                    db.noteSnapshotDao().deleteForNote(sec.id)
+                    db.flashcardDao().deleteForNote(sec.id)
+                }
             }
             if (diagrams.isNotEmpty()) {
                 db.diagramDao().upsertAll(diagrams.map { it.toEntity() })
@@ -691,7 +698,11 @@ class MoriyumiStorage(context: Context) {
                 db.inkNotebookDao().upsertAll(inkNotebooks.map { it.toEntity() })
             }
             if (flashcards.isNotEmpty()) {
-                db.flashcardDao().upsertAll(flashcards.map { it.toEntity() })
+                val secretNoteIds = entities.filter { it.isSecretLocked }.map { it.id }.toSet()
+                val safeCards = flashcards.filterNot { it.noteId in secretNoteIds }
+                if (safeCards.isNotEmpty()) {
+                    db.flashcardDao().upsertAll(safeCards.map { it.toEntity() })
+                }
             }
             if (customPlanets.isNotEmpty()) {
                 db.customPlanetDao().upsertAll(customPlanets.map { it.toEntity() })
@@ -722,11 +733,20 @@ class MoriyumiStorage(context: Context) {
 
                 val mergedComments = LinkedHashMap(current.reviewCommentsByBookId)
                 authorStudio.reviewCommentsByBookId.forEach { (bookId, incoming) ->
-                    val existing = mergedComments[bookId].orEmpty()
-                    val combined = existing + incoming.filterNot { nc ->
-                        existing.any { it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText }
+                    val existing = mergedComments[bookId].orEmpty().toMutableList()
+                    incoming.forEach { nc ->
+                        val matchIdx = existing.indexOfFirst {
+                            it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText
+                        }
+                        if (matchIdx >= 0) {
+                            if (nc.resolved && !existing[matchIdx].resolved) {
+                                existing[matchIdx] = existing[matchIdx].copy(resolved = true)
+                            }
+                        } else {
+                            existing += nc
+                        }
                     }
-                    mergedComments[bookId] = combined
+                    mergedComments[bookId] = existing
                 }
 
                 AuthorStudioWorkspace(

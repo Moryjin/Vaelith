@@ -78,21 +78,28 @@ object MoriyumiMarkdownVaultEngine {
             if (endIdx > 0) {
                 val fmBlock = normalized.substring(4, endIdx)
                 body = normalized.substring(endIdx + 4).trimStart('\n')
+                var inTagsList = false
                 fmBlock.lines().forEach { line ->
                     val trimmed = line.trim()
                     when {
                         trimmed.startsWith("title:", ignoreCase = true) -> {
+                            inTagsList = false
                             frontmatterTitle = trimmed.substringAfter(":").trim().trim('"', '\'')
                         }
                         trimmed.startsWith("tags:", ignoreCase = true) -> {
-                            val inline = trimmed.substringAfter(":").trim().trim('[', ']')
+                            val rawAfter = trimmed.substringAfter(":").trim()
+                            inTagsList = rawAfter.isEmpty()
+                            val inline = rawAfter.trim('[', ']')
                             inline.split(',', ' ').map { it.trim().trimStart('#', '"', '\'') }
                                 .filter { it.isNotBlank() }
                                 .forEach { frontmatterTags.add(it) }
                         }
-                        trimmed.startsWith("- ") && frontmatterTags.isNotEmpty() -> {
+                        inTagsList && trimmed.startsWith("- ") -> {
                             val tag = trimmed.drop(2).trim().trimStart('#', '"', '\'')
                             if (tag.isNotBlank()) frontmatterTags.add(tag)
+                        }
+                        trimmed.isNotEmpty() && !trimmed.startsWith("#") -> {
+                            inTagsList = false
                         }
                     }
                 }
@@ -212,9 +219,19 @@ object MoriyumiMarkdownVaultEngine {
     fun joinSections(sections: List<DocumentSection>): String =
         sections.joinToString("\n") { it.content }
 
-    private fun sanitizePathSegment(raw: String): String =
-        raw.trim()
-            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+    private val WINDOWS_RESERVED_NAMES = setOf(
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    )
+
+    private fun sanitizePathSegment(raw: String): String {
+        val cleaned = raw.trim()
+            .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
             .replace(Regex("""\s+"""), " ")
+            .trim('.', ' ')
             .take(64)
+        if (cleaned.isBlank() || cleaned == "." || cleaned == "..") return "note"
+        return if (cleaned.uppercase(java.util.Locale.US) in WINDOWS_RESERVED_NAMES) "_$cleaned" else cleaned
+    }
 }

@@ -125,8 +125,8 @@ object SmartListEngine {
             }
         }
 
-        // 4. Arabic letter list: "ب. عنصر"
-        Regex("""^([أ-غ]ـ?)\.\s+(.*)$""").matchEntire(body)?.let { m ->
+        // 4. Arabic letter list: "ب. عنصر" (covers full Arabic alphabet including ف ق ك ل م ن ه و ي)
+        Regex("""^([أ-ي]ـ?)\.\s+(.*)$""").matchEntire(body)?.let { m ->
             val letter = m.groupValues[1]
             val idx = ARABIC_LETTERS.indexOf(letter)
             if (idx >= 0) {
@@ -178,7 +178,7 @@ object SmartListEngine {
             Regex("""^\d+\.\s+"""),
             Regex("""^[٠-٩]+\.\s+"""),
             Regex("""^([IVXLCDM]+|[ivxlcdm]+)\.\s+"""),
-            Regex("""^[أ-غ]ـ?\.\s+"""),
+            Regex("""^[أ-ي]ـ?\.\s+"""),
             Regex("""^[a-zA-Z]\.\s+"""),
             Regex("""^([•◆▪▸◦\-*]|\p{So}\uFE0F?)\s+"""),
         )

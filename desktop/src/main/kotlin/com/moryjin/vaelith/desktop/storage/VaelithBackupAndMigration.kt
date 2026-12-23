@@ -43,62 +43,84 @@ data class BackupImportReport(
 )
 
 /**
- * Checks whether a media/attachment URI resolves to an accessible local file on this machine.
- *
- * Returns `false` cleanly for Android `content://` URIs, Android internal `/data/user/0/...` or
- * `/storage/emulated/0/...` paths, remote `http(s)://` URLs, or missing local files so the UI
- * can present a graceful missing/relink badge without crashing.
+ * Confined, offline-safe attachment path resolver:
+ * - Strictly rejects UNC paths (`\\server\share`, `//server/share`) and `file://` URIs with a host/authority
+ *   to guarantee zero outbound Windows SMB / NTLMv2 connections during backup import.
+ * - Strictly confines resolution to `<vaultDir>/attachments/` so crafted URIs can never point to
+ *   internal vault files (`vaelith.db`, `vault.key.pin`, `vault.key.dpapi`) or arbitrary host files.
  */
-fun isLocalAttachmentAvailable(vaultDir: Path, uri: String): Boolean {
+fun resolveConfinedAttachmentPath(vaultDir: Path, uri: String): Path? {
     val trimmed = uri.trim()
-    if (trimmed.isEmpty()) return false
+    if (trimmed.isEmpty()) return null
+    // Block Windows/POSIX UNC network paths BEFORE any Path/Files syscall
+    if (trimmed.startsWith("\\\\") || trimmed.startsWith("//")) return null
 
     val lower = trimmed.lowercase(Locale.ROOT)
     if (lower.startsWith("content://") ||
         lower.startsWith("android.resource://") ||
         lower.startsWith("http://") ||
-        lower.startsWith("https://")
-    ) {
-        return false
-    }
-
-    if (lower.startsWith("file://")) {
-        val filePath = runCatching { Path.of(URI(trimmed)) }.getOrNull() ?: return false
-        if (runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)) return true
-        // Portable fallback for legacy desktop absolute file:// URIs copied to another PC or USB drive letter
-        val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() } ?: return false
-        val attachmentsDir = vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
-        val fallback = attachmentsDir.resolve(fileName).normalize()
-        return fallback.startsWith(attachmentsDir) &&
-            runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)
-    }
-
-    if (lower.startsWith("/data/user/") ||
+        lower.startsWith("https://") ||
+        lower.startsWith("/data/user/") ||
         lower.startsWith("/data/data/") ||
         lower.startsWith("/storage/emulated/") ||
         lower.startsWith("/sdcard/")
     ) {
-        return false
+        return null
     }
 
-    val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return false
+    val attachmentsDir = vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
+
+    if (lower.startsWith("file://")) {
+        val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        if (!parsed.host.isNullOrBlank() || !parsed.authority.isNullOrBlank()) return null
+        val filePath = runCatching { Path.of(parsed).toAbsolutePath().normalize() }.getOrNull() ?: return null
+        if (filePath.startsWith(attachmentsDir) && filePath != attachmentsDir &&
+            runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)
+        ) {
+            return filePath
+        }
+        // Portable fallback for legacy desktop file:// URIs moved to another PC or USB drive letter
+        val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: return null
+        val fallback = attachmentsDir.resolve(fileName).normalize()
+        return if (fallback.startsWith(attachmentsDir) && fallback != attachmentsDir &&
+            runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)
+        ) {
+            fallback
+        } else {
+            null
+        }
+    }
+
+    val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return null
     if (candidate.isAbsolute) {
-        return runCatching { Files.isRegularFile(candidate) }.getOrDefault(false)
+        val normalized = candidate.toAbsolutePath().normalize()
+        return if (normalized.startsWith(attachmentsDir) && normalized != attachmentsDir &&
+            runCatching { Files.isRegularFile(normalized) }.getOrDefault(false)
+        ) {
+            normalized
+        } else {
+            null
+        }
     }
 
-    val normalizedVault = vaultDir.toAbsolutePath().normalize()
-    val direct = normalizedVault.resolve(candidate).normalize()
-    if (direct.startsWith(normalizedVault) &&
-        runCatching { Files.isRegularFile(direct) }.getOrDefault(false)
-    ) {
-        return true
+    val relativeToAttachments = when {
+        trimmed.startsWith("attachments/", ignoreCase = true) -> trimmed.substring("attachments/".length)
+        trimmed.startsWith("attachments\\", ignoreCase = true) -> trimmed.substring("attachments\\".length)
+        else -> trimmed
     }
-
-    val attachmentsDir = normalizedVault.resolve("attachments").normalize()
-    val inAttachments = attachmentsDir.resolve(candidate).normalize()
-    return inAttachments.startsWith(attachmentsDir) &&
+    if (relativeToAttachments.isBlank()) return null
+    val inAttachments = runCatching { attachmentsDir.resolve(relativeToAttachments).normalize() }.getOrNull() ?: return null
+    return if (inAttachments.startsWith(attachmentsDir) && inAttachments != attachmentsDir &&
         runCatching { Files.isRegularFile(inAttachments) }.getOrDefault(false)
+    ) {
+        inAttachments
+    } else {
+        null
+    }
 }
+
+fun isLocalAttachmentAvailable(vaultDir: Path, uri: String): Boolean =
+    resolveConfinedAttachmentPath(vaultDir, uri) != null
 
 /**
  * Offline backup, Android v7 `MYV3` / legacy `MYV2` `.mori` compatibility,
@@ -118,8 +140,15 @@ class VaelithBackupService(
 
     suspend fun exportPlainJson(targetFile: Path) = withContext(Dispatchers.IO) {
         val bundle = repo.exportBackupBundle()
-        // SEC-06: never write secret-locked notes into plaintext JSON backups
-        val safeBundle = bundle.copy(notes = bundle.notes.filterNot { it.isSecretLocked })
+        val nowMs = System.currentTimeMillis()
+        // SEC-06: never write secret-locked notes, sealed Time Capsules, or their flashcards into plaintext JSON backups
+        val excludedNoteIds = bundle.notes.filter {
+            it.isSecretLocked || (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
+        }.map { it.id }.toSet()
+        val safeBundle = bundle.copy(
+            notes = bundle.notes.filterNot { it.id in excludedNoteIds },
+            flashcards = bundle.flashcards.filterNot { it.noteId in excludedNoteIds },
+        )
         val rawJson = EXPORT_BACKUP_JSON.encodeToString(safeBundle)
         atomicWriteBytes(targetFile, rawJson.toByteArray(Charsets.UTF_8))
     }

@@ -49,11 +49,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -378,8 +380,9 @@ internal fun VaelithAuthorStudioSection(
                                 restWeekdays = activeBook.restWeekdays,
                             )
                         }
-                        var bookTitleInput by remember(activeBook.id) { mutableStateOf(activeBook.title) }
-                        var bookAuthorInput by remember(activeBook.id) { mutableStateOf(activeBook.author) }
+                        var bookTitleInput by remember(activeBook.id, activeBook.title) { mutableStateOf(activeBook.title) }
+                        var bookAuthorInput by remember(activeBook.id, activeBook.author) { mutableStateOf(activeBook.author) }
+                        var confirmDeleteBook by remember(activeBook.id) { mutableStateOf(false) }
                         var deadlineInput by remember(activeBook.id, activeBook.deadlineEpochDay) {
                             mutableStateOf(activeBook.deadlineEpochDay?.let { VaelithAuthorSuiteEngine.formatEpochDayIso(it) }.orEmpty())
                         }
@@ -543,6 +546,12 @@ internal fun VaelithAuthorStudioSection(
                             OutlinedButton(
                                 onClick = {
                                     if (isDecoySession) return@OutlinedButton
+                                    if (!confirmDeleteBook) {
+                                        confirmDeleteBook = true
+                                        VaelithHaptics.tick(view, hapticsPreset)
+                                        onStatusMessage(tr("اضغط مرة أخرى لتأكيد حذف الكتاب."))
+                                        return@OutlinedButton
+                                    }
                                     val deleteId = activeBook.id
                                     vm.updateAuthorStudio { ws ->
                                         val removedEntityIds = ws.entities.filter { it.bookId == deleteId }.map { it.id }.toSet()
@@ -559,10 +568,15 @@ internal fun VaelithAuthorStudioSection(
                                             reviewCommentsByBookId = ws.reviewCommentsByBookId - deleteId,
                                         )
                                     }
+                                    confirmDeleteBook = false
                                     selectedBookId = null
                                 },
                             ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.error, modifier = Modifier.size(16.dp))
+                                if (confirmDeleteBook) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(tr("تأكيد"), style = MaterialTheme.typography.labelSmall, color = c.error)
+                                }
                             }
                         }
                     }
@@ -802,7 +816,12 @@ internal fun VaelithAuthorStudioSection(
                                                 IconButton(
                                                     onClick = {
                                                         updateActiveBook { bk ->
-                                                            bk.copy(chapters = bk.chapters.filterNot { it.noteId == ch.noteId }.mapIndexed { i, item -> item.copy(orderIndex = i) })
+                                                            bk.copy(
+                                                                chapters = bk.chapters
+                                                                    .filterNot { it.noteId == ch.noteId }
+                                                                    .sortedBy { it.orderIndex }
+                                                                    .mapIndexed { i, item -> item.copy(orderIndex = i) },
+                                                            )
                                                         }
                                                     },
                                                     modifier = Modifier.size(30.dp),
@@ -1182,6 +1201,9 @@ internal fun VaelithAuthorStudioSection(
                         val cfg = activeBook.typesetting
                         var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
                         var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
+                        val latestDedication by rememberUpdatedState(dedicationDraft)
+                        val latestAbout by rememberUpdatedState(aboutDraft)
+                        val flushBookId = activeBook.id
                         LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
                             if (dedicationDraft == cfg.dedicationText && aboutDraft == cfg.aboutAuthorText) return@LaunchedEffect
                             kotlinx.coroutines.delay(400L)
@@ -1192,6 +1214,28 @@ internal fun VaelithAuthorStudioSection(
                                         aboutAuthorText = aboutDraft,
                                     ),
                                 )
+                            }
+                        }
+                        DisposableEffect(flushBookId) {
+                            onDispose {
+                                if (!isDecoySession && (latestDedication != cfg.dedicationText || latestAbout != cfg.aboutAuthorText)) {
+                                    vm.updateAuthorStudio { ws ->
+                                        ws.copy(
+                                            books = ws.books.map { bk ->
+                                                if (bk.id == flushBookId) {
+                                                    bk.copy(
+                                                        typesetting = bk.typesetting.copy(
+                                                            dedicationText = latestDedication,
+                                                            aboutAuthorText = latestAbout,
+                                                        ),
+                                                    )
+                                                } else {
+                                                    bk
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1407,7 +1451,7 @@ internal fun VaelithAuthorStudioSection(
                                             onCheckedChange = { done ->
                                                 vm.updateAuthorStudio { ws ->
                                                     val next = ws.reviewCommentsByBookId[activeBook.id].orEmpty().map {
-                                                        if (it.id == cm.id && it.commentText == cm.commentText) it.copy(resolved = done) else it
+                                                        if (it.id == cm.id && it.author == cm.author && it.quotedSnippet == cm.quotedSnippet && it.commentText == cm.commentText) it.copy(resolved = done) else it
                                                     }
                                                     ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBook.id to next))
                                                 }
@@ -1439,7 +1483,7 @@ internal fun VaelithAuthorStudioSection(
                                             onClick = {
                                                 vm.updateAuthorStudio { ws ->
                                                     val next = ws.reviewCommentsByBookId[activeBook.id].orEmpty().filterNot {
-                                                        it.id == cm.id && it.author == cm.author && it.commentText == cm.commentText
+                                                        it.id == cm.id && it.author == cm.author && it.quotedSnippet == cm.quotedSnippet && it.commentText == cm.commentText
                                                     }
                                                     ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (activeBook.id to next))
                                                 }

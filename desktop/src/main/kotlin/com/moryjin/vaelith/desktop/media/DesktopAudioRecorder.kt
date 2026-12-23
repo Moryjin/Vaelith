@@ -59,6 +59,11 @@ class DesktopAudioRecorder : AutoCloseable {
                                 capturedBytes += read
                             }
                         }
+                        if (capturedBytes >= MAX_PCM_BYTES) {
+                            _isRecording.value = false
+                            runCatching { line.stop() }
+                            runCatching { line.close() }
+                        }
                     } catch (_: Throwable) {
                         // Line closed during stopRecording()
                     }

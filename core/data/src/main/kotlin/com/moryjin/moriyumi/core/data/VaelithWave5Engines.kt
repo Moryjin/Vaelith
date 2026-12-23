@@ -93,14 +93,16 @@ object PowerSearchQueryParser {
         summaries: List<NoteSummary>,
         rawQuery: String,
         folders: List<FolderItem> = emptyList(),
+        nowMs: Long = System.currentTimeMillis(),
     ): List<NoteSummary> {
-        if (rawQuery.isBlank()) return summaries.filterNot { it.isSecretLocked }
+        val visible = summaries.filter {
+            !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        if (rawQuery.isBlank()) return visible
         val q = parse(rawQuery)
         val folderNameById = folders.associate { it.id to it.name.lowercase() }
 
-        return summaries.filter { note ->
-            // SEC-03: Never leak secret-locked note metadata (checklists, links, tags, folders) via Power Search
-            if (note.isSecretLocked) return@filter false
+        return visible.filter { note ->
             if (q.onlyPinned && !note.isPinned) return@filter false
             if (q.onlyFavorites && !note.isFavorite) return@filter false
             if (q.onlyChecklists && note.cachedChecklistTotal <= 0) return@filter false
@@ -132,9 +134,11 @@ object PowerSearchQueryParser {
     fun evaluateSmartFolder(
         rule: SmartFolderRule,
         summaries: List<NoteSummary>,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<NoteSummary> {
         return summaries.filter { note ->
             if (note.isSecretLocked) return@filter false
+            if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) return@filter false
             if (rule.onlyPinned && !note.isPinned) return@filter false
             if (rule.onlyFavorites && !note.isFavorite) return@filter false
             if (rule.onlyWithChecklists && note.cachedChecklistTotal <= 0) return@filter false

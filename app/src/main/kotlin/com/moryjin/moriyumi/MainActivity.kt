@@ -409,6 +409,8 @@ class MainActivity : FragmentActivity() {
                 .build()
             runCatching {
                 prompt.authenticate(info, BiometricPrompt.CryptoObject(decryptCipher))
+            }.onFailure {
+                Toast.makeText(this@MainActivity, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_SHORT).show()
             }
         }
     }

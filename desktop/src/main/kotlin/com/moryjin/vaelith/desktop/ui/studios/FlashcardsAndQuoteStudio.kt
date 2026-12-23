@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -150,13 +151,18 @@ fun FlashcardsAndQuoteStudio(
     var backInput by remember { mutableStateOf("") }
     var quoteInput by remember { mutableStateOf("الأفكار العظيمة تحتاج خزنة هادئة تنمو فيها بلا ضجيج.") }
     var quoteAuthor by remember { mutableStateOf("${MoriyumiReleaseInfo.BRAND_NAME} · ${MoriyumiReleaseInfo.BRAND_AR}") }
+    var frontFocused by remember { mutableStateOf(false) }
+    var backFocused by remember { mutableStateOf(false) }
+    var quoteFocused by remember { mutableStateOf(false) }
+    var authorFocused by remember { mutableStateOf(false) }
+    val anyTextFieldFocused = frontFocused || backFocused || quoteFocused || authorFocused
 
     Row(
         modifier = Modifier
             .fillMaxSize()
             .padding(20.dp)
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown || currentCard == null) return@onPreviewKeyEvent false
+                if (ev.type != KeyEventType.KeyDown || currentCard == null || anyTextFieldFocused) return@onPreviewKeyEvent false
                 when (ev.key) {
                     Key.Spacebar -> { revealed = !revealed; true }
                     Key.One -> if (revealed) { uiScope.launch { controller.repo.upsertFlashcard(FlashcardSm2Engine.review(currentCard, FlashcardGrade.AGAIN)) }; true } else false
@@ -183,7 +189,9 @@ fun FlashcardsAndQuoteStudio(
                     icon = Icons.Rounded.AutoAwesome,
                     onClick = {
                         uiScope.launch {
+                            val nowMs = System.currentTimeMillis()
                             val notes = controller.repo.getAllActiveNotesOnce(unlockSecrets = false)
+                                .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
                             var added = 0
                             notes.forEach { note ->
                                 val existingForNote = cards.filter { it.noteId == note.id }
@@ -262,9 +270,9 @@ fun FlashcardsAndQuoteStudio(
             Spacer(modifier = Modifier.height(20.dp))
             Text("إضافة بطاقة جديدة يدوياً", style = MaterialTheme.typography.titleSmall, color = c.foreground)
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = frontInput, onValueChange = { frontInput = it }, label = { Text("الوجه الأمامي (السؤال)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = frontInput, onValueChange = { frontInput = it }, label = { Text("الوجه الأمامي (السؤال)") }, singleLine = true, modifier = Modifier.fillMaxWidth().onFocusChanged { frontFocused = it.isFocused })
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = backInput, onValueChange = { backInput = it }, label = { Text("الوجه الخلفي (الإجابة)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = backInput, onValueChange = { backInput = it }, label = { Text("الوجه الخلفي (الإجابة)") }, singleLine = true, modifier = Modifier.fillMaxWidth().onFocusChanged { backFocused = it.isFocused })
             Spacer(modifier = Modifier.height(10.dp))
             VaelithPrimaryButton(
                 text = "حفظ البطاقة",
@@ -301,7 +309,7 @@ fun FlashcardsAndQuoteStudio(
                 onValueChange = { quoteInput = it },
                 label = { Text("نص الاقتباس") },
                 minLines = 4,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { quoteFocused = it.isFocused },
             )
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
@@ -309,7 +317,7 @@ fun FlashcardsAndQuoteStudio(
                 onValueChange = { quoteAuthor = it },
                 label = { Text("التوقيع / المصدر") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { authorFocused = it.isFocused },
             )
             Spacer(modifier = Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

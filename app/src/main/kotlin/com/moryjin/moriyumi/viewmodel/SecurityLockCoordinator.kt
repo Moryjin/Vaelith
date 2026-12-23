@@ -67,8 +67,9 @@ internal class SecurityLockCoordinator(
         if (s.securityEnabled) {
             if (s.autoLockMinutes <= 0) {
                 lockNow()
-            } else {
-                lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+            } else if (MoriyumiSecurityEngine.shouldAutoLock(true, lastInteractionElapsedMs, SystemClock.elapsedRealtime(), s.autoLockMinutes)) {
+                // Already idle past timeout before backgrounding — lock immediately instead of resetting timer
+                lockNow()
             }
         }
     }
@@ -404,6 +405,9 @@ internal class SecurityLockCoordinator(
 
     suspend fun recoverVaultWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> =
         withContext(Dispatchers.Default) {
+            val currentSettings = settingsFlow.value
+            val decoyCollides = currentSettings.decoyPinHashHex.isNotBlank() &&
+                MoriyumiSecurityEngine.verifyPin(newPin, currentSettings.decoyPinSaltHex, currentSettings.decoyPinHashHex)
             storage.secretKeyManager.recoverWithRecoveryKey(recoveryKey, newPin).onSuccess {
                 val salt = MoriyumiSecurityEngine.generateSaltHex(16)
                 val hash = MoriyumiSecurityEngine.hashPin(newPin, salt)
@@ -412,6 +416,8 @@ internal class SecurityLockCoordinator(
                         securityEnabled = true,
                         pinSaltHex = salt,
                         pinHashHex = hash,
+                        decoyPinSaltHex = if (decoyCollides) "" else s.decoyPinSaltHex,
+                        decoyPinHashHex = if (decoyCollides) "" else s.decoyPinHashHex,
                         failedPinAttempts = 0,
                         pinLockoutUntilMs = 0L,
                         pinLockoutUntilElapsedMs = 0L,

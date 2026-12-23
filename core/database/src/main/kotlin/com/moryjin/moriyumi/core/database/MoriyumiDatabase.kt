@@ -205,17 +205,40 @@ interface NoteDao {
         """
         SELECT id,
                CASE WHEN isSecretLocked = 1 THEN '' ELSE title END AS title,
-               CASE WHEN isSecretLocked = 1 THEN '' WHEN cachedExcerpt != '' THEN cachedExcerpt ELSE SUBSTR(content, 1, 240) END AS excerpt,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWordCount END AS cachedWordCount,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE LENGTH(content) END AS charCount,
+               CASE
+                   WHEN isSecretLocked = 1 THEN ''
+                   WHEN timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000) THEN ''
+                   WHEN cachedExcerpt != '' THEN cachedExcerpt
+                   ELSE SUBSTR(content, 1, 240)
+               END AS excerpt,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedWordCount
+               END AS cachedWordCount,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE LENGTH(content)
+               END AS charCount,
                folderId, isFavorite, isPinned,
                timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId, treeNodeImageUri,
                colorHex, noteKind, moodEmoji, kanbanStatus, reminderAtMs, isStatusBarPinned,
                calendarDateKey, planetId, moonId, countryCode, isSecretLocked, timeCapsuleUnlockAtMs,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWikiLinksCount END AS cachedWikiLinksCount,
-               CASE WHEN isSecretLocked = 1 THEN '[]' ELSE cachedInlineTagsJson END AS cachedInlineTagsJson,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistDone END AS cachedChecklistDone,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistTotal END AS cachedChecklistTotal
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedWikiLinksCount
+               END AS cachedWikiLinksCount,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN '[]'
+                   ELSE cachedInlineTagsJson
+               END AS cachedInlineTagsJson,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedChecklistDone
+               END AS cachedChecklistDone,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedChecklistTotal
+               END AS cachedChecklistTotal
         FROM notes
         WHERE isTrashed = 0
         ORDER BY isPinned DESC, updatedAtMs DESC
@@ -226,12 +249,15 @@ interface NoteDao {
     @Query(
         """
         SELECT id FROM notes
-        WHERE isTrashed = 0 AND isSecretLocked = 0 AND (title LIKE '%' || :query || '%' ESCAPE '\' OR content LIKE '%' || :query || '%' ESCAPE '\')
+        WHERE isTrashed = 0
+          AND isSecretLocked = 0
+          AND (timeCapsuleUnlockAtMs IS NULL OR timeCapsuleUnlockAtMs <= :nowMs)
+          AND (title LIKE '%' || :query || '%' ESCAPE '\' OR content LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY isPinned DESC, updatedAtMs DESC
         LIMIT 200
         """,
     )
-    suspend fun searchActiveNoteIds(query: String): List<String>
+    suspend fun searchActiveNoteIds(query: String, nowMs: Long = System.currentTimeMillis()): List<String>
 
     @Query("SELECT * FROM notes WHERE isTrashed = 1 ORDER BY trashedAtMs DESC")
     fun observeTrashedNotes(): Flow<List<NoteEntity>>
@@ -386,7 +412,19 @@ interface InkNotebookDao {
 
 @Dao
 interface FlashcardDao {
-    @Query("SELECT * FROM flashcards ORDER BY nextReviewAtMs ASC")
+    @Query(
+        """
+        SELECT f.* FROM flashcards f
+        LEFT JOIN notes n ON f.noteId = n.id
+        WHERE n.id IS NULL
+           OR (
+               n.isTrashed = 0
+               AND n.isSecretLocked = 0
+               AND (n.timeCapsuleUnlockAtMs IS NULL OR n.timeCapsuleUnlockAtMs <= (CAST(strftime('%s','now') AS INTEGER) * 1000))
+           )
+        ORDER BY f.nextReviewAtMs ASC
+        """,
+    )
     fun observeAll(): Flow<List<FlashcardEntity>>
 
     @Query("SELECT * FROM flashcards ORDER BY nextReviewAtMs ASC")

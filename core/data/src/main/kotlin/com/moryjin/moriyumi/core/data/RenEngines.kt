@@ -271,13 +271,13 @@ object FlashcardSm2Engine {
  * Synced Audio Timestamp Marker Engine (`[⏱ MM:SS]`).
  */
 object AudioMarkerParser {
-    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,2}):(\d{2})\]""")
+    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,3}):(\d{2})\]""")
 
     fun formatTag(seconds: Int): String {
         val safe = seconds.coerceAtLeast(0)
         val mm = safe / 60
         val ss = safe % 60
-        return "[⏱ %02d:%02d]".format(mm, ss)
+        return String.format(java.util.Locale.US, "[⏱ %02d:%02d]", mm, ss)
     }
 
     fun extractMarkers(content: String): List<AudioTimestampMarker> =
@@ -497,8 +497,14 @@ object SolarWorldKeplerEngine {
     /**
      * Finds coordinate-based orbital arcs between [[WikiLink]]-connected notes placed on Earth.
      */
-    fun computeEarthNoteArcs(notes: List<NoteItem>): List<Pair<GeoPoint, GeoPoint>> {
-        val active = notes.filter { !it.isTrashed && !it.isSecretLocked && it.planetId == DefaultSolarSystem.EARTH_ID && it.moonId == null }
+    fun computeEarthNoteArcs(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): List<Pair<GeoPoint, GeoPoint>> {
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.planetId == DefaultSolarSystem.EARTH_ID &&
+                it.moonId == null
+        }
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<GeoPoint, GeoPoint>>()
         val seen = mutableSetOf<String>()
@@ -524,8 +530,12 @@ object SolarWorldKeplerEngine {
     /**
      * Finds pairs of distinct countries connected via [[WikiLinks]] between notes.
      */
-    fun computeCrossCountryArcs(notes: List<NoteItem>): List<Pair<WorldCountry, WorldCountry>> {
-        val active = notes.filterNot { it.isTrashed }
+    fun computeCrossCountryArcs(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): List<Pair<WorldCountry, WorldCountry>> {
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<WorldCountry, WorldCountry>>()
         val seen = mutableSetOf<String>()
@@ -628,7 +638,7 @@ object JournalAnalyticsEngine {
         val curDay = today.get(Calendar.DAY_OF_MONTH)
 
         return notes.filter { note ->
-            if (note.isTrashed || note.isSecretLocked) return@filter false
+            if (note.isTrashed || note.isSecretLocked || (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) return@filter false
             val cal = Calendar.getInstance().apply { timeInMillis = note.createdAtMs }
             cal.get(Calendar.DAY_OF_MONTH) == curDay &&
                 (cal.get(Calendar.YEAR) < curYear || cal.get(Calendar.MONTH) != curMonth)
@@ -646,7 +656,9 @@ object JournalAnalyticsEngine {
         cal.add(Calendar.DAY_OF_YEAR, -(daysCount - 1))
         val cells = mutableListOf<JournalHeatmapCell>()
         repeat(daysCount) {
-            val key = "%04d-%02d-%02d".format(
+            val key = String.format(
+                java.util.Locale.US,
+                "%04d-%02d-%02d",
                 cal.get(Calendar.YEAR),
                 cal.get(Calendar.MONTH) + 1,
                 cal.get(Calendar.DAY_OF_MONTH),

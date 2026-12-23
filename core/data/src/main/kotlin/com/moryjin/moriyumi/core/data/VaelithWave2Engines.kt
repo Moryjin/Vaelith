@@ -148,37 +148,38 @@ data class VaelithWrappedReport(
 object VaelithWrappedEngine {
 
     /** Computes rich personal writing insights purely from [NoteSummary] (zero full content read — H1 safe). */
-    fun buildReport(summaries: List<NoteSummary>): VaelithWrappedReport {
-        val active = summaries
-        val totalWords = active.sumOf { it.cachedWordCount.coerceAtLeast(0) }
+    fun buildReport(summaries: List<NoteSummary>, nowMs: Long = System.currentTimeMillis()): VaelithWrappedReport {
+        val publicNotes = summaries.filter {
+            !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        val totalWords = publicNotes.sumOf { it.cachedWordCount.coerceAtLeast(0) }
         val totalReadingMin = ((totalWords + 179) / 180).coerceAtLeast(if (totalWords > 0) 1 else 0)
         val tagFreq = HashMap<String, Int>()
-        for (n in active) {
+        for (n in publicNotes) {
             for (tag in n.cachedInlineTags) {
                 val clean = tag.trim().lowercase()
                 if (clean.isNotEmpty()) tagFreq[clean] = (tagFreq[clean] ?: 0) + 1
             }
         }
         val topTags = tagFreq.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value }
-        val linkedCount = active.count { it.cachedLinkCount > 0 }
-        val longestPublicTitle = active
-            .filterNot { it.isSecretLocked }
+        val linkedCount = publicNotes.count { it.cachedLinkCount > 0 }
+        val longestPublicTitle = publicNotes
             .maxByOrNull { it.cachedWordCount }
             ?.title
             ?.takeIf { it.isNotBlank() }
         val (archAr, archEn) = when {
             totalWords >= 25_000 -> "روائيّ العوالم العميقة" to "Grand Novelist"
             linkedCount >= 12 -> "مهندس المعرفة المترابطة" to "Knowledge Architect"
-            active.size >= 40 -> "حافظ الأفكار السريع" to "Prolific Thinker"
+            summaries.size >= 40 -> "حافظ الأفكار السريع" to "Prolific Thinker"
             totalWords >= 3_000 -> "كاتب الأتيليه الهادئ" to "Atelier Writer"
             else -> "بداية رحلة نيون" to "Neon Explorer"
         }
         return VaelithWrappedReport(
-            totalNotes = active.size,
+            totalNotes = summaries.size,
             totalWords = totalWords,
             totalReadingMinutes = totalReadingMin,
-            pinnedCount = active.count { it.isPinned },
-            favoriteCount = active.count { it.isFavorite },
+            pinnedCount = publicNotes.count { it.isPinned },
+            favoriteCount = publicNotes.count { it.isFavorite },
             linkedNotesCount = linkedCount,
             topTags = topTags,
             writerArchetypeAr = archAr,
