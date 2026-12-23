@@ -378,6 +378,8 @@ object SelectivePdfExportEngine {
 object OfflinePdfToolkitAndroid {
     private const val MAX_MERGE_FILES = 25
     private const val MAX_SINGLE_PDF_BYTES = 40 * 1024 * 1024
+    private const val MAX_TOTAL_MERGE_BYTES = 120L * 1024L * 1024L
+    private const val MAX_SPLIT_PDF_PAGES = 1_000
 
     fun mergePdfUris(context: Context, uris: List<Uri>): Result<File> = runCatching {
         require(uris.size in 2..MAX_MERGE_FILES) { trf("اختر ملفَّي PDF أو أكثر للدمج (الحد الأقصى %1\$d).", MAX_MERGE_FILES) }
@@ -388,6 +390,7 @@ object OfflinePdfToolkitAndroid {
         val merger = PDFMergerUtility()
         merger.destinationFileName = outFile.absolutePath
         val tempFiles = mutableListOf<File>()
+        var cumulativeBytes = 0L
         try {
             uris.forEachIndexed { idx, uri ->
                 val tmp = File(scratchDir, "tmp_merge_${idx}_${System.nanoTime()}.pdf")
@@ -395,6 +398,10 @@ object OfflinePdfToolkitAndroid {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
                     VaelithCustomFontManager.readStreamBounded(input, MAX_SINGLE_PDF_BYTES)
                 } ?: error(tr("تعذّر فتح أحد ملفات PDF المحددة."))
+                cumulativeBytes += bytes.size
+                require(cumulativeBytes <= MAX_TOTAL_MERGE_BYTES) {
+                    trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", (MAX_TOTAL_MERGE_BYTES / (1024 * 1024)).toInt())
+                }
                 require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
                     tr("أحد الملفات المختارة ليس ملف PDF صالحاً.")
                 }
@@ -423,10 +430,11 @@ object OfflinePdfToolkitAndroid {
         }
         try {
             java.io.ByteArrayInputStream(bytes).use { stream ->
-                PDDocument.load(stream).use { sourceDoc ->
+                PDDocument.load(stream, com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()).use { sourceDoc ->
                     require(!sourceDoc.isEncrypted) { tr("ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه.") }
                     val total = sourceDoc.numberOfPages
                     require(total > 0) { tr("ملف PDF فارغ.") }
+                    require(total <= MAX_SPLIT_PDF_PAGES) { trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", MAX_SINGLE_PDF_BYTES / (1024 * 1024)) }
                     val start = fromPage.coerceIn(1, total)
                     val end = toPage.coerceIn(start, total)
                     val splitter = Splitter().apply {

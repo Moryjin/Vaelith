@@ -392,6 +392,10 @@ fun SettingsScreen(
         }
         val recKey = generatedRecoveryKey
         if (recKey != null) {
+            androidx.compose.runtime.DisposableEffect(recKey) {
+                vm.acquireSensitiveScreenFlag()
+                onDispose { vm.releaseSensitiveScreenFlag() }
+            }
             AlertDialog(
                 onDismissRequest = { generatedRecoveryKey = null },
                 containerColor = c.surface,

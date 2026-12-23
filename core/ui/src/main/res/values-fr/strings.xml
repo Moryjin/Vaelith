@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Capsule temporelle scellée</string>
     <string name="vx_2058">Appuyez à nouveau pour confirmer la suppression du livre.</string>
     <string name="vx_2059">Confirmer</string>
+    <string name="vx_2060">Impossible d\'enregistrer l\'état du verrouillage secret — réessayez</string>
+    <string name="vx_2061">La session d\'écriture est active dans VÆLITH.</string>
 </resources>

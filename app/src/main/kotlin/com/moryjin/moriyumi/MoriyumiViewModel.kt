@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -264,16 +265,33 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     val isLocked: StateFlow<Boolean> get() = securityCoordinator.isLocked
     val isDecoySessionActive: StateFlow<Boolean> get() = securityCoordinator.isDecoySessionActive
+    val secretSessionEpoch: StateFlow<Long> get() = securityCoordinator.secretSessionEpoch
+    val isSecurityEnabledRaw: StateFlow<Boolean> = rawSettings
+        .map { it.securityEnabled }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _sensitiveScreenHoldCount = MutableStateFlow(0)
+    val isSensitiveScreenActive: StateFlow<Boolean> = _sensitiveScreenHoldCount
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun acquireSensitiveScreenFlag() {
+        _sensitiveScreenHoldCount.value = (_sensitiveScreenHoldCount.value + 1).coerceAtLeast(1)
+    }
+
+    fun releaseSensitiveScreenFlag() {
+        _sensitiveScreenHoldCount.value = (_sensitiveScreenHoldCount.value - 1).coerceAtLeast(0)
+    }
+
     val focusSession: StateFlow<FocusSessionUiState> get() = focusCoordinator.focusSession
     val dailyGoalBannerMessage: StateFlow<String?> get() = focusCoordinator.dailyGoalBannerMessage
 
     init {
         viewModelScope.launch {
             val initialSettings = storage.settings.first()
+            // Fail-closed ordering: set lock state BEFORE marking settings loaded
+            securityCoordinator.setInitialLocked(initialSettings.securityEnabled)
             _isSettingsLoaded.value = true
-            if (initialSettings.securityEnabled) {
-                securityCoordinator.setInitialLocked(true)
-            }
             // EXTRA-02: Never scan all notes on cold start; run one-shot indexed PK cleanup once.
             withContext(Dispatchers.IO) {
                 val bootstrapPrefs = appContext.getSharedPreferences("vaelith_bootstrap", android.content.Context.MODE_PRIVATE)
@@ -751,6 +769,11 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun recoverVaultWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> =
         securityCoordinator.recoverVaultWithRecoveryKey(recoveryKey, newPin)
+
+    suspend fun toggleNoteSecretLockVerified(noteId: String): Result<Boolean> {
+        if (_decoySessionActive.value) return Result.failure(IllegalStateException("Decoy mode active"))
+        return securityCoordinator.toggleNoteSecretLockVerified(noteId)
+    }
 
     fun toggleNoteSecretLock(noteId: String) {
         if (_decoySessionActive.value) return

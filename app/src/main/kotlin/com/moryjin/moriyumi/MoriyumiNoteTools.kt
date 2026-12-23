@@ -104,14 +104,24 @@ object MoriyumiNoteTools {
         maxAgeMs: Long = 10L * 60L * 1000L,
         nowMs: Long = System.currentTimeMillis(),
     ): Int {
-        val exportsDir = File(cacheDir, "exports")
-        if (!exportsDir.exists() || !exportsDir.isDirectory) return 0
         var removed = 0
-        exportsDir.listFiles()?.forEach { child ->
-            val age = nowMs - child.lastModified()
-            if (maxAgeMs <= 0L || age >= maxAgeMs) {
-                if (runCatching { child.deleteRecursively() }.getOrDefault(false)) {
-                    removed++
+        listOf(File(cacheDir, "exports"), File(cacheDir, "pdf_tmp")).forEach { dir ->
+            if (dir.exists() && dir.isDirectory) {
+                dir.listFiles()?.forEach { child ->
+                    val age = nowMs - child.lastModified()
+                    if (maxAgeMs <= 0L || age >= maxAgeMs) {
+                        if (runCatching { child.deleteRecursively() }.getOrDefault(false)) {
+                            removed++
+                        }
+                    }
+                }
+            }
+        }
+        cacheDir.listFiles()?.forEach { child ->
+            if (child.isFile && child.name.startsWith("PDFBox") && child.name.endsWith(".tmp")) {
+                val age = nowMs - child.lastModified()
+                if (maxAgeMs <= 0L || age >= maxAgeMs) {
+                    if (runCatching { child.delete() }.getOrDefault(false)) removed++
                 }
             }
         }

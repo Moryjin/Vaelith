@@ -2059,4 +2059,6 @@
     <string name="vx_2057">كبسولة زمنية مغلقة</string>
     <string name="vx_2058">اضغط مرة أخرى لتأكيد حذف الكتاب.</string>
     <string name="vx_2059">تأكيد</string>
+    <string name="vx_2060">تعذّر حفظ حالة القفل السري — حاول مجدداً</string>
+    <string name="vx_2061">جلسة الكتابة نشطة داخل فاليث.</string>
 </resources>

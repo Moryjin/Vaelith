@@ -753,7 +753,16 @@ fun VaelithNeonStudiosHubSheet(
                                         OfflineQrNoteCodec.encode(note.title, note.content).onSuccess { code ->
                                             qrGeneratedCode = code
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("VaelithNoteCode", code))
+                                            val clip = ClipData.newPlainText("VaelithNoteCode", code).apply {
+                                                description.extras = android.os.PersistableBundle().apply {
+                                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                                    } else {
+                                                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                                    }
+                                                }
+                                            }
+                                            cm?.setPrimaryClip(clip)
                                             Toast.makeText(context, tr("تم نسخ رمز المشاركة ✨"), Toast.LENGTH_SHORT).show()
                                         }.onFailure { err -> statusMessage = err.message }
                                     }
@@ -778,8 +787,12 @@ fun VaelithNeonStudiosHubSheet(
                             )
                             Button(
                                 onClick = {
-                                    OfflineQrNoteCodec.decode(qrInputCode).onSuccess { payload ->
-                                        scope.launch {
+                                    val rawCode = qrInputCode
+                                    scope.launch {
+                                        val decoded = withContext(Dispatchers.Default) {
+                                            OfflineQrNoteCodec.decode(rawCode)
+                                        }
+                                        decoded.onSuccess { payload ->
                                             val note = NoteItem(
                                                 id = UUID.randomUUID().toString(),
                                                 title = payload.title.ifBlank { tr("ملاحظة مستوردة") },
@@ -788,9 +801,9 @@ fun VaelithNeonStudiosHubSheet(
                                             vm.importUniversalNotes(listOf(note))
                                             qrInputCode = ""
                                             statusMessage = tr("تم استيراد الملاحظة بنجاح ✨")
+                                        }.onFailure { err ->
+                                            statusMessage = err.message ?: tr("الرمز غير صالح.")
                                         }
-                                    }.onFailure { err ->
-                                        statusMessage = err.message ?: tr("الرمز غير صالح.")
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),

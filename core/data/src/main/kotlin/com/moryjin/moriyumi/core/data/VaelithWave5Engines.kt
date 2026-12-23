@@ -206,6 +206,9 @@ object OfflineQrNoteCodec {
 
     fun decode(qrText: String): Result<QrNotePayload> {
         val trimmed = qrText.trim()
+        if (trimmed.length > MAX_QR_CHARS * 2) {
+            return Result.failure(IllegalArgumentException("حجم رمز QR يتجاوز الحد الآمن."))
+        }
         if (!trimmed.startsWith(PREFIX)) {
             return Result.failure(IllegalArgumentException("هذا الرمز ليس رمز VÆLITH QR صالحاً."))
         }

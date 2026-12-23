@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Cápsula del tiempo sellada</string>
     <string name="vx_2058">Toca de nuevo para confirmar la eliminación del libro.</string>
     <string name="vx_2059">Confirmar</string>
+    <string name="vx_2060">No se pudo guardar el estado del bloqueo secreto — inténtalo de nuevo</string>
+    <string name="vx_2061">La sesión de escritura está activa en VÆLITH.</string>
 </resources>

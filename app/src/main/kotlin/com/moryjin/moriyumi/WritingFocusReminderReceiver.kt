@@ -17,6 +17,8 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Pure-offline Strict Focus Writing Timer leave-app reminder receiver.
@@ -51,13 +53,27 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
                 val dailyGoal = prefs.getInt(KEY_DAILY_GOAL, 500).coerceAtLeast(50)
                 val repeatMin = prefs.getInt(KEY_REPEAT_MIN, 2).coerceIn(1, 30)
 
-                postLeaveWarningNotification(
-                    context = context,
-                    warningCount = warningCount,
-                    customMessage = customMsg,
-                    todayWords = todayWords,
-                    dailyGoal = dailyGoal,
-                )
+                val pending = goAsync()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    try {
+                        val appLockEnabled = runCatching {
+                            com.moryjin.moriyumi.core.database.MoriyumiStorage(context.applicationContext)
+                                .settings.first().securityEnabled
+                        }.getOrDefault(true) // Fail closed on lock screen
+                        postLeaveWarningNotification(
+                            context = context,
+                            warningCount = warningCount,
+                            customMessage = if (appLockEnabled) "" else customMsg,
+                            todayWords = todayWords,
+                            dailyGoal = dailyGoal,
+                            redacted = appLockEnabled,
+                        )
+                    } catch (_: Throwable) {
+                        // Never crash background receiver
+                    } finally {
+                        pending.finish()
+                    }
+                }
 
                 // Keep reminding relentlessly until the user comes back (capped at 20 consecutive alerts)
                 if (warningCount < MAX_CONSECUTIVE_WARNINGS) {
@@ -73,6 +89,7 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
         customMessage: String,
         todayWords: Int,
         dailyGoal: Int,
+        redacted: Boolean = false,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -110,7 +127,9 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
         } else {
             trf("تذكير #%1\$s — صفحتك بانتظارك في فاليث!", warningCount)
         }
-        val bodyMessage = if (customMessage.isNotBlank()) {
+        val bodyMessage = if (redacted) {
+            tr("جلسة الكتابة نشطة داخل فاليث.")
+        } else if (customMessage.isNotBlank()) {
             trf("%1\$s\nتقدمك اليوم: %2\$s / %3\$s كلمة", customMessage, todayWords, dailyGoal)
         } else {
             val picked = defaultMessages[(warningCount - 1) % defaultMessages.size]
@@ -120,7 +139,13 @@ class WritingFocusReminderReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(headline)
-            .setContentText(if (customMessage.isNotBlank()) customMessage else defaultMessages[(warningCount - 1) % defaultMessages.size])
+            .setContentText(
+                when {
+                    redacted -> tr("جلسة الكتابة نشطة داخل فاليث.")
+                    customMessage.isNotBlank() -> customMessage
+                    else -> defaultMessages[(warningCount - 1) % defaultMessages.size]
+                },
+            )
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyMessage))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

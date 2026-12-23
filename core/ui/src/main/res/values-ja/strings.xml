@@ -2059,4 +2059,6 @@
     <string name="vx_2057">封印されたタイムカプセル</string>
     <string name="vx_2058">もう一度タップして本の削除を確定してください。</string>
     <string name="vx_2059">確認</string>
+    <string name="vx_2060">シークレットロック状態を保存できませんでした。もう一度お試しください</string>
+    <string name="vx_2061">VÆLITH で執筆セッションが進行中です。</string>
 </resources>

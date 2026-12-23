@@ -219,10 +219,17 @@ interface NoteDao {
                    WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
                    ELSE LENGTH(content)
                END AS charCount,
-               folderId, isFavorite, isPinned,
-               timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId, treeNodeImageUri,
-               colorHex, noteKind, moodEmoji, kanbanStatus, reminderAtMs, isStatusBarPinned,
-               calendarDateKey, planetId, moonId, countryCode, isSecretLocked, timeCapsuleUnlockAtMs,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE folderId END AS folderId,
+               isFavorite, isPinned,
+               timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE treeNodeImageUri END AS treeNodeImageUri,
+               colorHex, noteKind,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE moodEmoji END AS moodEmoji,
+               kanbanStatus, reminderAtMs, isStatusBarPinned,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE calendarDateKey END AS calendarDateKey,
+               planetId, moonId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE countryCode END AS countryCode,
+               isSecretLocked, timeCapsuleUnlockAtMs,
                CASE
                    WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
                    ELSE cachedWikiLinksCount
@@ -666,6 +673,15 @@ abstract class MoriyumiDatabase : RoomDatabase() {
                     MoriyumiDatabase::class.java,
                     "moriyumi_studio_v2.db",
                 )
+                    .addCallback(
+                        object : RoomDatabase.Callback() {
+                            override fun onOpen(db: SupportSQLiteDatabase) {
+                                super.onOpen(db)
+                                // SEC-03: Zero freed/overwritten SQLite pages so locked/deleted plaintext cannot linger on disk
+                                runCatching { db.execSQL("PRAGMA secure_delete = ON") }
+                            }
+                        },
+                    )
                     .addMigrations(
                         MIGRATION_1_2,
                         MIGRATION_2_3,

@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Sealed time capsule</string>
     <string name="vx_2058">Tap again to confirm deleting the book.</string>
     <string name="vx_2059">Confirm</string>
+    <string name="vx_2060">Could not save secret lock state — please try again</string>
+    <string name="vx_2061">Writing session is active in VÆLITH.</string>
 </resources>

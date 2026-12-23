@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Mühürlü zaman kapsülü</string>
     <string name="vx_2058">Kitabı silmeyi onaylamak için tekrar dokunun.</string>
     <string name="vx_2059">Onayla</string>
+    <string name="vx_2060">Gizli kilit durumu kaydedilemedi — lütfen tekrar deneyin</string>
+    <string name="vx_2061">VÆLITH içinde yazma oturumu etkin.</string>
 </resources>

@@ -83,7 +83,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
         if (_isRecording.value && startedAtMs > 0L) ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(0) else 0
 
     internal fun isSafeAudioSource(pathOrUri: String): Boolean =
-        isSafeAudioSourcePath(pathOrUri, appContext.filesDir, appContext.packageName)
+        isSafeAudioSourcePath(pathOrUri, File(appContext.filesDir, "moriyumi_voice"), appContext.packageName)
 
     fun playOrSeekTo(pathOrUri: String, targetSeconds: Int) {
         if (!isSafeAudioSource(pathOrUri)) return
@@ -268,16 +268,24 @@ class VoiceNoteRecorderPlayer(context: Context) {
             appPackageName: String? = null,
         ): Boolean {
             val trimmed = pathOrUri.trim()
-            if (trimmed.isEmpty()) return false
-            if (trimmed.startsWith("content://")) {
+            if (trimmed.isEmpty() || trimmed.indexOf('\u0000') >= 0) return false
+            val lower = trimmed.lowercase(Locale.ROOT)
+            if (lower.startsWith("content://")) {
+                val rawAuthority = trimmed.substring("content://".length)
+                    .substringBefore('/')
+                    .substringBefore('?')
+                    .substringBefore('#')
+                    .substringAfterLast('@')
+                    .substringBefore(':')
+                    .lowercase(Locale.ROOT)
+                if (rawAuthority.isBlank()) return false
                 if (!appPackageName.isNullOrBlank()) {
-                    val lower = trimmed.lowercase(Locale.ROOT)
-                    val selfPrefix = "content://${appPackageName.lowercase(Locale.ROOT)}.fileprovider"
-                    if (lower.startsWith("$selfPrefix/") || lower == selfPrefix) return false
+                    val pkg = appPackageName.lowercase(Locale.ROOT)
+                    if (rawAuthority == pkg || rawAuthority.startsWith("$pkg.")) return false
                 }
                 return true
             }
-            if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("file://")) return false
+            if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file://")) return false
             val file = runCatching { File(trimmed).canonicalFile }.getOrNull() ?: return false
             val allowedRoot = runCatching { allowedRootDir.canonicalFile }.getOrNull() ?: return false
             return file.path.startsWith(allowedRoot.path + File.separator) || file.path == allowedRoot.path

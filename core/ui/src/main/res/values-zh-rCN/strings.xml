@@ -2059,4 +2059,6 @@
     <string name="vx_2057">已封存的时间胶囊</string>
     <string name="vx_2058">再次点击以确认删除此书。</string>
     <string name="vx_2059">确认</string>
+    <string name="vx_2060">无法保存私密锁定状态，请重试</string>
+    <string name="vx_2061">VÆLITH 写作会话正在进行中。</string>
 </resources>

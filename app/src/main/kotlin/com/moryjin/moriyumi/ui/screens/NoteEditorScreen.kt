@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -340,6 +341,19 @@ fun NoteEditorScreen(
     var showAutoToc by remember(noteId) { mutableStateOf(false) }
     var bionicReadingEnabled by remember(noteId) { mutableStateOf(false) }
     var isSecretUnlockedInSession by remember(noteId) { mutableStateOf(false) }
+    val secretSessionEpoch by vm.secretSessionEpoch.collectAsState()
+    LaunchedEffect(secretSessionEpoch) {
+        if (secretSessionEpoch > 0L) {
+            isSecretUnlockedInSession = false
+        }
+    }
+    val viewingUnlockedSecret = loadedNote?.isSecretLocked == true && isSecretUnlockedInSession
+    DisposableEffect(viewingUnlockedSecret) {
+        if (viewingUnlockedSecret) vm.acquireSensitiveScreenFlag()
+        onDispose {
+            if (viewingUnlockedSecret) vm.releaseSensitiveScreenFlag()
+        }
+    }
     var secretUnlockPin by remember(noteId) { mutableStateOf("") }
     var secretUnlockError by remember(noteId) { mutableStateOf<String?>(null) }
     var secretUnlockBusy by remember(noteId) { mutableStateOf(false) }
@@ -2556,11 +2570,19 @@ fun NoteEditorScreen(
                 Toast.makeText(context, if (nextPinned) tr("تم تثبيت الملاحظة في شريط الإشعارات 📌") else tr("تم فك التثبيت من الشريط"), Toast.LENGTH_SHORT).show()
             },
             onToggleSecretLock = {
-                val nextLocked = !currentLoadedForProps.isSecretLocked
-                vm.toggleNoteSecretLock(currentLoadedForProps.id)
-                loadedNote = currentLoadedForProps.copy(isSecretLocked = nextLocked)
-                if (nextLocked) isSecretUnlockedInSession = true
-                Toast.makeText(context, if (nextLocked) tr("تم تفعيل القفل السري لهذه الملاحظة 🔒") else tr("تم إلغاء القفل السري"), Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    vm.toggleNoteSecretLockVerified(currentLoadedForProps.id).onSuccess { nextLocked ->
+                        loadedNote = currentLoadedForProps.copy(isSecretLocked = nextLocked)
+                        if (nextLocked) isSecretUnlockedInSession = true
+                        Toast.makeText(
+                            context,
+                            if (nextLocked) tr("تم تفعيل القفل السري لهذه الملاحظة 🔒") else tr("تم إلغاء القفل السري"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }.onFailure {
+                        Toast.makeText(context, tr("تعذّر حفظ حالة القفل السري — حاول مجدداً"), Toast.LENGTH_SHORT).show()
+                    }
+                }
             },
             onSetTimeCapsule = { unlockMs ->
                 vm.setNoteTimeCapsule(currentLoadedForProps.id, unlockMs)

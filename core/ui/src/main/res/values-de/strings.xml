@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Versiegelte Zeitkapsel</string>
     <string name="vx_2058">Erneut tippen, um das Löschen des Buchs zu bestätigen.</string>
     <string name="vx_2059">Bestätigen</string>
+    <string name="vx_2060">Geheimsperrstatus konnte nicht gespeichert werden — bitte erneut versuchen</string>
+    <string name="vx_2061">Schreibsitzung ist in VÆLITH aktiv.</string>
 </resources>

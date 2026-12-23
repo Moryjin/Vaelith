@@ -395,6 +395,31 @@ class MoriyumiStorage(context: Context) {
                 db.flashcardDao().deleteForNote(note.id)
             }
         }
+        if (note.isSecretLocked) {
+            checkpointWalTruncate()
+        }
+    }
+
+    private fun checkpointWalTruncate() {
+        runCatching {
+            db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        }
+    }
+
+    private fun purgeOrphanedLocalFiles(candidatePaths: Collection<String>, stillReferencedPaths: Set<String>) {
+        if (candidatePaths.isEmpty()) return
+        val allowedRoots = listOf(
+            File(appContext.filesDir, "moriyumi_media"),
+            File(appContext.filesDir, "moriyumi_voice"),
+        ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        candidatePaths.forEach { raw ->
+            if (raw.isBlank() || raw in stillReferencedPaths) return@forEach
+            val file = runCatching { File(raw).canonicalFile }.getOrNull() ?: return@forEach
+            val insideAllowed = allowedRoots.any { root -> file.path.startsWith(root.path + File.separator) }
+            if (insideAllowed && file.isFile) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private suspend fun encryptNoteToEntity(note: NoteItem): NoteEntity {
@@ -510,9 +535,13 @@ class MoriyumiStorage(context: Context) {
                 check(encryptedEntities.size == legacy.size) { "Migration count mismatch" }
                 db.withTransaction {
                     db.noteDao().upsertAll(encryptedEntities)
-                    // Also delete any plaintext historical snapshots of secret notes
-                    legacy.forEach { db.noteSnapshotDao().deleteForNote(it.id) }
+                    // Also delete any plaintext historical snapshots & flashcards of secret notes
+                    legacy.forEach {
+                        db.noteSnapshotDao().deleteForNote(it.id)
+                        db.flashcardDao().deleteForNote(it.id)
+                    }
                 }
+                checkpointWalTruncate()
                 encryptedEntities.size
             } finally {
                 // Always clean up encrypted migration safety file once finished or aborted
@@ -524,6 +553,13 @@ class MoriyumiStorage(context: Context) {
     }
 
     suspend fun deleteNoteForever(id: String) {
+        val candidateFiles = mutableSetOf<String>()
+        val target = db.noteDao().getById(id)
+        if (target != null) {
+            val model = target.toModel()
+            model.attachments.forEach { candidateFiles += it.uri }
+            model.treeNodeImageUri?.let { candidateFiles += it }
+        }
         db.withTransaction {
             db.noteSnapshotDao().deleteForNote(id)
             db.flashcardDao().deleteForNote(id)
@@ -531,20 +567,43 @@ class MoriyumiStorage(context: Context) {
             db.inkNotebookDao().clearLinkedNote(id)
             db.noteDao().deleteForever(id)
         }
+        if (candidateFiles.isNotEmpty()) {
+            val remainingRefs = db.noteDao().getAllNotesOnce().flatMap { e ->
+                val m = e.toModel()
+                m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
+            }.toSet()
+            purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+        }
+        checkpointWalTruncate()
         pruneDeletedNoteIdsFromAuthorStudio(setOf(id))
     }
 
     suspend fun emptyTrash(): List<String> {
         var deletedIds: List<String> = emptyList()
+        val candidateFiles = mutableSetOf<String>()
         db.withTransaction {
             deletedIds = db.noteDao().getTrashedNoteIds()
+            deletedIds.forEach { id ->
+                db.noteDao().getById(id)?.toModel()?.let { m ->
+                    m.attachments.forEach { candidateFiles += it.uri }
+                    m.treeNodeImageUri?.let { candidateFiles += it }
+                }
+            }
             db.noteSnapshotDao().deleteForTrashedNotes()
             db.flashcardDao().deleteForTrashedNotes()
             db.noteDao().detachChildrenOfTrashedNotes()
             db.inkNotebookDao().clearLinkedNotesForTrashedNotes()
             db.noteDao().emptyTrash()
         }
+        if (candidateFiles.isNotEmpty()) {
+            val remainingRefs = db.noteDao().getAllNotesOnce().flatMap { e ->
+                val m = e.toModel()
+                m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
+            }.toSet()
+            purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+        }
         if (deletedIds.isNotEmpty()) {
+            checkpointWalTruncate()
             pruneDeletedNoteIdsFromAuthorStudio(deletedIds.toSet())
         }
         return deletedIds
@@ -698,8 +757,11 @@ class MoriyumiStorage(context: Context) {
                 db.inkNotebookDao().upsertAll(inkNotebooks.map { it.toEntity() })
             }
             if (flashcards.isNotEmpty()) {
-                val secretNoteIds = entities.filter { it.isSecretLocked }.map { it.id }.toSet()
-                val safeCards = flashcards.filterNot { it.noteId in secretNoteIds }
+                val allSecretNoteIds = (
+                    entities.filter { it.isSecretLocked }.map { it.id } +
+                        db.noteDao().getAllNotesOnce().filter { it.isSecretLocked }.map { it.id }
+                    ).toSet()
+                val safeCards = flashcards.filterNot { it.noteId in allSecretNoteIds }
                 if (safeCards.isNotEmpty()) {
                     db.flashcardDao().upsertAll(safeCards.map { it.toEntity() })
                 }

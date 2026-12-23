@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import com.moryjin.moriyumi.IntentInputValidator
 import com.moryjin.moriyumi.MoriyumiPdfEngine
 import com.moryjin.moriyumi.MoriyumiStickyNoteWidget
 import com.moryjin.moriyumi.core.data.ImageSafetyValidator
@@ -121,6 +122,7 @@ internal class BackupAndImportCoordinator(
     suspend fun exportBackupJson(passphrase: String? = null): String = withContext(Dispatchers.Default) {
         val includeSecrets = !passphrase.isNullOrBlank()
         val (notes, flds, tgs) = storage.snapshotAllForBackup(includeDecryptedSecrets = includeSecrets)
+        val nowMs = System.currentTimeMillis()
         val safeNotes = if (includeSecrets) {
             val lockedUnavailable = notes.count { it.isSecretLocked && it.isLockedContentUnavailable }
             require(lockedUnavailable == 0) {
@@ -128,13 +130,20 @@ internal class BackupAndImportCoordinator(
             }
             notes
         } else {
-            notes.filterNot { it.isSecretLocked }
+            notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+        }
+        val excludedNoteIds = if (!passphrase.isNullOrBlank()) {
+            emptySet()
+        } else {
+            notes.filter { it.isSecretLocked || (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs }
+                .map { it.id }
+                .toSet()
         }
         val gam = storage.currentGamificationOnce()
         val authorStudio = storage.currentAuthorStudioOnce()
         val allDiagrams = storage.getAllDiagramsOnce()
         val allNotebooks = storage.getAllInkNotebooksOnce()
-        val allCards = storage.getAllFlashcardsOnce()
+        val allCards = storage.getAllFlashcardsOnce().filterNot { it.noteId in excludedNoteIds }
         val allPlanets = storage.getAllCustomPlanetsOnce()
         val raw = MoriyumiBackupEngine.encode(
             MoriyumiBackupBundle(
@@ -182,6 +191,14 @@ internal class BackupAndImportCoordinator(
     suspend fun copyImageUriToLocalFile(sourceUri: Uri): Pair<String, Long>? = withContext(Dispatchers.IO) {
         var outFile: File? = null
         runCatching {
+            val resolvedMime = runCatching { appContext.contentResolver.getType(sourceUri) }.getOrNull()
+            IntentInputValidator.validateSharedImageUri(
+                declaredMime = resolvedMime ?: "image/*",
+                scheme = sourceUri.scheme,
+                authority = sourceUri.authority,
+                appPackageName = appContext.packageName,
+                resolvedMime = resolvedMime,
+            ).getOrThrow()
             val reportedSize = queryUriSizeBytes(sourceUri)
             require(reportedSize <= MAX_IMPORT_IMAGE_BYTES) { tr("حجم الصورة يتجاوز الحد المسموح (25 ميجابايت)") }
             val mediaDir = File(appContext.filesDir, "moriyumi_media").apply { mkdirs() }

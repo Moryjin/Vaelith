@@ -2059,4 +2059,6 @@
     <string name="vx_2057">Capsula del tempo sigillata</string>
     <string name="vx_2058">Tocca di nuovo per confermare l\'eliminazione del libro.</string>
     <string name="vx_2059">Conferma</string>
+    <string name="vx_2060">Impossibile salvare lo stato del blocco segreto — riprova</string>
+    <string name="vx_2061">La sessione di scrittura è attiva in VÆLITH.</string>
 </resources>

@@ -161,17 +161,23 @@ class MainActivity : FragmentActivity() {
             )
             screenOffReceiverRegistered = true
         }
-        handleWidgetIntent(intent)
+        if (savedInstanceState == null) {
+            handleWidgetIntent(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val settings by vm.settings.collectAsState()
             val isLocked by vm.isLocked.collectAsState()
             val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
+            val isSecurityEnabledRaw by vm.isSecurityEnabledRaw.collectAsState()
+            val isSensitiveScreenActive by vm.isSensitiveScreenActive.collectAsState()
 
-            // Stage 3P (P3-01): Never block screenshots; hide Recents preview on API 33+ only when locked/protected.
-            LaunchedEffect(settings.securityEnabled, isLocked) {
+            // Recents snapshot privacy (API 33+) without blocking user screenshots (Stage 3P contract):
+            // Hide Recents preview whenever App Lock is enabled, the vault is locked,
+            // or a sensitive view (24-char Recovery Key dialog / unlocked Secret Note) is active.
+            LaunchedEffect(isSecurityEnabledRaw, isLocked, isSensitiveScreenActive) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    setRecentsScreenshotEnabled(!(settings.securityEnabled || isLocked))
+                    setRecentsScreenshotEnabled(!(isSecurityEnabledRaw || isLocked || isSensitiveScreenActive))
                 }
             }
 
@@ -285,7 +291,18 @@ class MainActivity : FragmentActivity() {
 
     private fun handleWidgetIntent(incoming: Intent?) {
         if (incoming == null) return
-        when (incoming.action) {
+        val action = incoming.action ?: return
+        // Cross-lock security: drop external/mutating intents when vault is actively locked so they cannot queue for auto-execution on unlock
+        val vaultCurrentlyLocked = ::vm.isInitialized && vm.isSettingsLoaded.value && vm.isLocked.value
+        val isMutatingOrDirectAction = action == Intent.ACTION_SEND ||
+            action == MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE ||
+            action == ACTION_NEW_CHECKLIST ||
+            action == ACTION_OPEN_NOTE
+        if (vaultCurrentlyLocked && isMutatingOrDirectAction) {
+            incoming.action = null
+            return
+        }
+        when (action) {
             MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE -> openNewNoteTrigger += 1
             ACTION_NEW_CHECKLIST -> openNewChecklistTrigger += 1
             ACTION_OPEN_FOREST -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to MoriyumiTab.FOREST.route
@@ -330,6 +347,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        // Clear consumed action so configuration changes / activity recreation never replay mutating intents
+        incoming.action = null
     }
 
     companion object {
@@ -354,7 +373,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::vm.isInitialized) vm.checkAutoLockOnResume()
+        if (::vm.isInitialized) {
+            vm.checkAutoLockOnResume()
+        }
     }
 
     override fun onDestroy() {

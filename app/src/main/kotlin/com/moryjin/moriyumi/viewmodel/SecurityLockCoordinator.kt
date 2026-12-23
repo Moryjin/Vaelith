@@ -5,9 +5,11 @@ import com.moryjin.moriyumi.core.model.trf
 
 import android.content.Context
 import android.os.SystemClock
+import com.moryjin.moriyumi.MoriyumiNoteTools
 import com.moryjin.moriyumi.MoriyumiViewModel
 import com.moryjin.moriyumi.MoriyumiVisualWidgets
 import com.moryjin.moriyumi.NoteReminderScheduler
+import com.moryjin.moriyumi.WritingFocusReminderReceiver
 import com.moryjin.moriyumi.core.database.MoriyumiStorage
 import com.moryjin.moriyumi.core.model.MoriyumiSettings
 import com.moryjin.moriyumi.core.model.NoteItem
@@ -33,11 +35,16 @@ internal class SecurityLockCoordinator(
     private val onRefreshStickyWidget: () -> Unit,
     private val onDecoySessionChanged: (Boolean) -> Unit = {},
 ) {
-    private val _isLocked = MutableStateFlow(false)
+    // Fail closed until initial settings are loaded
+    private val _isLocked = MutableStateFlow(true)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
     private val _isDecoySessionActive = MutableStateFlow(false)
     val isDecoySessionActive: StateFlow<Boolean> = _isDecoySessionActive.asStateFlow()
+
+    // Monotonic epoch incremented whenever activeDek is wiped so open per-note secret editors re-lock immediately
+    private val _secretSessionEpoch = MutableStateFlow(0L)
+    val secretSessionEpoch: StateFlow<Long> = _secretSessionEpoch.asStateFlow()
 
     private fun setDecoySession(active: Boolean) {
         _isDecoySessionActive.value = active
@@ -63,6 +70,9 @@ internal class SecurityLockCoordinator(
     }
 
     fun onAppMovedToBackground() {
+        // Always wipe in-memory DEK & re-lock per-note secret views on background, even when App Lock is OFF
+        storage.secretKeyManager.wipeActiveDek()
+        _secretSessionEpoch.value += 1L
         val s = settingsFlow.value
         if (s.securityEnabled) {
             if (s.autoLockMinutes <= 0) {
@@ -75,17 +85,19 @@ internal class SecurityLockCoordinator(
     }
 
     fun lockNow() {
+        // Always wipe DEK and purge temp export/PDF caches on screen-off or explicit lock
+        storage.secretKeyManager.wipeActiveDek()
+        _secretSessionEpoch.value += 1L
+        runCatching { MoriyumiNoteTools.cleanupStaleExportCache(appContext.cacheDir, maxAgeMs = 0L) }
         if (settingsFlow.value.securityEnabled) {
             setDecoySession(false)
             _isLocked.value = true
-            storage.secretKeyManager.wipeActiveDek()
-            // Purge plaintext temporary export files on lock so sensitive PDFs/JSON backups don't linger
-            runCatching {
-                val exportsDir = java.io.File(appContext.cacheDir, "exports")
-                exportsDir.listFiles()?.forEach { runCatching { it.delete() } }
-            }
-            // Scrub any pinned status-bar note notifications so plaintext snippets never linger when locked
+            // Scrub any pinned status-bar note notifications and focus timer alerts when locked
             NoteReminderScheduler.unpinAllStatusBarNotes(appContext)
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(appContext)
+                    .cancel(WritingFocusReminderReceiver.NOTIFICATION_ID)
+            }
             MoriyumiVisualWidgets.refreshAll(
                 context = appContext,
                 activeNotes = emptyList(),
@@ -433,13 +445,13 @@ internal class SecurityLockCoordinator(
             }
         }
 
-    fun toggleNoteSecretLock(noteId: String) {
-        scope.launch {
+    suspend fun toggleNoteSecretLockVerified(noteId: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
             val cur = storage.getUnlockedNoteById(noteId).getOrNull()
                 ?: storage.getNoteById(noteId)
-                ?: return@launch
+                ?: error("Note not found")
             if (cur.isSecretLocked && cur.isLockedContentUnavailable) {
-                return@launch
+                error("Cannot toggle secret lock while note is locked")
             }
             val nextLocked = !cur.isSecretLocked
             val updated = cur.copy(
@@ -447,17 +459,20 @@ internal class SecurityLockCoordinator(
                 isLockedContentUnavailable = false,
                 updatedAtMs = System.currentTimeMillis(),
             )
-            runCatching { storage.saveNote(updated) }.onSuccess {
-                if (nextLocked) {
-                    // Purge historical plaintext snapshots & flashcards for the newly locked note
-                    runCatching { storage.deleteSnapshotsForNote(noteId) }
-                    runCatching { storage.deleteFlashcardsForNote(noteId) }
-                }
-                if (updated.isStatusBarPinned) {
-                    NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
-                }
-                onRefreshStickyWidget()
+            storage.saveNote(updated)
+            if (nextLocked) {
+                runCatching { storage.deleteSnapshotsForNote(noteId) }
+                runCatching { storage.deleteFlashcardsForNote(noteId) }
             }
+            if (updated.isStatusBarPinned) {
+                NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
+            }
+            onRefreshStickyWidget()
+            nextLocked
         }
+    }
+
+    fun toggleNoteSecretLock(noteId: String) {
+        scope.launch { toggleNoteSecretLockVerified(noteId) }
     }
 }
