@@ -130,18 +130,31 @@ object MoriyumiMarkdownVaultEngine {
         )
     }
 
-    fun exportMarkdownWithFrontmatter(title: String, content: String): String {
+    fun exportMarkdownWithFrontmatter(
+        title: String,
+        content: String,
+        checklistItems: List<com.moryjin.moriyumi.core.model.ChecklistItem> = emptyList(),
+    ): String {
         val cleanTitle = deriveDisplayTitle(title, content)
         val tags = MoriyumiKnowledgeEngine.extractInlineTags(content)
-        val sb = StringBuilder(content.length + 128)
+        val sb = StringBuilder(content.length + 128 + checklistItems.size * 32)
         sb.append("---\n")
         sb.append("title: \"").append(cleanTitle.replace("\"", "'")).append("\"\n")
         if (tags.isNotEmpty()) {
             sb.append("tags: [").append(tags.joinToString(", ")).append("]\n")
         }
         sb.append("---\n\n")
-        sb.append(content.trim())
-        sb.append("\n")
+        val trimmedContent = content.trim()
+        if (trimmedContent.isNotEmpty()) {
+            sb.append(trimmedContent)
+            sb.append("\n")
+        }
+        if (checklistItems.isNotEmpty()) {
+            if (trimmedContent.isNotEmpty()) sb.append("\n")
+            checklistItems.forEach { item ->
+                sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+            }
+        }
         return sb.toString()
     }
 
@@ -172,7 +185,7 @@ object MoriyumiMarkdownVaultEngine {
                     suffix++
                 }
                 zos.putNextEntry(ZipEntry(path))
-                zos.write(exportMarkdownWithFrontmatter(note.title, note.content).toByteArray(Charsets.UTF_8))
+                zos.write(exportMarkdownWithFrontmatter(note.title, note.content, note.checklistItems).toByteArray(Charsets.UTF_8))
                 zos.closeEntry()
             }
         }

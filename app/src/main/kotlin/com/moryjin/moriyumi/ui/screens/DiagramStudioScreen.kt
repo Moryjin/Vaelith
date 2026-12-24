@@ -107,6 +107,7 @@ fun DiagramStudioScreen(
     val scope = rememberCoroutineScope()
 
     val diagrams by vm.diagrams.collectAsState()
+    val vaultNotes by vm.activeSummaries.collectAsState()
     var activeDiagramId by remember { mutableStateOf<String?>(null) }
     var workingDoc by remember { mutableStateOf<DiagramDocument?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
@@ -120,6 +121,7 @@ fun DiagramStudioScreen(
     var nodeLabelInput by remember { mutableStateOf("") }
     var nodeShapeInput by remember { mutableStateOf(DiagramNodeShape.PROCESS) }
     var nodeColorInput by remember { mutableStateOf(DIAGRAM_COLORS.first()) }
+    var nodeLinkedNoteIdInput by remember { mutableStateOf<String?>(null) }
     var editingNodeId by remember { mutableStateOf<String?>(null) }
 
     var panX by remember { mutableFloatStateOf(0f) }
@@ -644,6 +646,37 @@ fun DiagramStudioScreen(
                             ) {}
                         }
                     }
+                    if (nodeShapeInput == DiagramNodeShape.VAULT_LINK) {
+                        val linkableNotes = remember(vaultNotes) {
+                            val nowMs = System.currentTimeMillis()
+                            vaultNotes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }.take(20)
+                        }
+                        if (linkableNotes.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(linkableNotes, key = { it.id }) { summary ->
+                                    val chosen = nodeLinkedNoteIdInput == summary.id
+                                    val label = summary.title.ifBlank { summary.excerpt.take(24).ifBlank { summary.id.take(6) } }
+                                    Surface(
+                                        onClick = {
+                                            nodeLinkedNoteIdInput = if (chosen) null else summary.id
+                                            if (!chosen && nodeLabelInput.isBlank()) nodeLabelInput = label
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (chosen) c.primary.copy(alpha = 0.22f) else c.surfaceElevated,
+                                        border = BorderStroke(1.dp, if (chosen) c.primary else c.border),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (chosen) c.primary else c.foreground,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -651,10 +684,16 @@ fun DiagramStudioScreen(
                     onClick = {
                         val doc = workingDoc ?: return@Button
                         val eId = editingNodeId
+                        val resolvedLinkedId = if (nodeShapeInput == DiagramNodeShape.VAULT_LINK) nodeLinkedNoteIdInput else null
                         val next = if (eId != null) {
                             doc.copy(
                                 nodes = doc.nodes.map {
-                                    if (it.id == eId) it.copy(label = nodeLabelInput.trim().ifBlank { it.label }, shape = nodeShapeInput, colorHex = nodeColorInput) else it
+                                    if (it.id == eId) it.copy(
+                                        label = nodeLabelInput.trim().ifBlank { it.label },
+                                        shape = nodeShapeInput,
+                                        colorHex = nodeColorInput,
+                                        linkedNoteId = resolvedLinkedId,
+                                    ) else it
                                 },
                             )
                         } else {
@@ -665,9 +704,11 @@ fun DiagramStudioScreen(
                                 x = (-panX / zoom),
                                 y = (-panY / zoom),
                                 colorHex = nodeColorInput,
+                                linkedNoteId = resolvedLinkedId,
                             )
                         }
                         commitDoc(next)
+                        nodeLinkedNoteIdInput = null
                         showAddNodeDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),

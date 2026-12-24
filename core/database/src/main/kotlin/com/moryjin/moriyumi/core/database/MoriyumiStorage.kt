@@ -575,6 +575,7 @@ class MoriyumiStorage(context: Context) {
             purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
         }
         checkpointWalTruncate()
+        pruneDeletedNoteIdsFromDiagrams(setOf(id))
         pruneDeletedNoteIdsFromAuthorStudio(setOf(id))
     }
 
@@ -604,9 +605,25 @@ class MoriyumiStorage(context: Context) {
         }
         if (deletedIds.isNotEmpty()) {
             checkpointWalTruncate()
+            pruneDeletedNoteIdsFromDiagrams(deletedIds.toSet())
             pruneDeletedNoteIdsFromAuthorStudio(deletedIds.toSet())
         }
         return deletedIds
+    }
+
+    private suspend fun pruneDeletedNoteIdsFromDiagrams(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        val all = db.diagramDao().getAllOnce().map { it.toModel() }
+        all.forEach { doc ->
+            if (doc.nodes.any { it.linkedNoteId in deletedIds }) {
+                val cleaned = doc.copy(
+                    nodes = doc.nodes.map { n ->
+                        if (n.linkedNoteId in deletedIds) n.copy(linkedNoteId = null) else n
+                    },
+                )
+                db.diagramDao().upsert(cleaned.toEntity())
+            }
+        }
     }
 
     private suspend fun pruneDeletedNoteIdsFromAuthorStudio(deletedIds: Set<String>) {
@@ -661,6 +678,12 @@ class MoriyumiStorage(context: Context) {
     suspend fun updateNoteReminderAt(noteId: String, reminderAtMs: Long?) =
         db.noteDao().updateReminderAt(noteId, reminderAtMs)
 
+    suspend fun clearNoteStatusBarPin(noteId: String) =
+        db.noteDao().clearStatusBarPin(noteId)
+
+    suspend fun getAllSnapshotsOnce(): List<NoteSnapshot> =
+        db.noteSnapshotDao().getAllOnce().map { NoteSnapshot(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
+
     suspend fun saveDiagram(diagram: DiagramDocument) = db.diagramDao().upsert(diagram.toEntity())
     suspend fun getDiagramById(id: String): DiagramDocument? = db.diagramDao().getById(id)?.toModel()
     suspend fun deleteDiagram(id: String) = db.diagramDao().deleteById(id)
@@ -689,7 +712,12 @@ class MoriyumiStorage(context: Context) {
     suspend fun getAllFlashcardsOnce(): List<FlashcardItem> = db.flashcardDao().getAllOnce().map { it.toModel() }
 
     suspend fun saveCustomPlanet(planet: CustomPlanetRecord) = db.customPlanetDao().upsert(planet.toEntity())
-    suspend fun deleteCustomPlanet(id: String) = db.customPlanetDao().deleteById(id)
+    suspend fun deleteCustomPlanet(id: String) {
+        db.withTransaction {
+            db.noteDao().resetPlanetForDeletedCustomPlanet(id)
+            db.customPlanetDao().deleteById(id)
+        }
+    }
     suspend fun getAllCustomPlanetsOnce(): List<CustomPlanetRecord> = db.customPlanetDao().getAllOnce().map { it.toModel() }
 
     suspend fun snapshotAllForBackup(
@@ -719,6 +747,7 @@ class MoriyumiStorage(context: Context) {
         flashcards: List<FlashcardItem> = emptyList(),
         customPlanets: List<CustomPlanetRecord> = emptyList(),
         authorStudio: AuthorStudioWorkspace? = null,
+        snapshots: List<NoteSnapshot> = emptyList(),
     ) {
         db.withTransaction {
             db.folderDao().upsertAll(folders.map { FolderEntity(it.id, it.name, it.colorHex, it.createdAtMs) })
@@ -769,8 +798,45 @@ class MoriyumiStorage(context: Context) {
             if (customPlanets.isNotEmpty()) {
                 db.customPlanetDao().upsertAll(customPlanets.map { it.toEntity() })
             }
+            if (snapshots.isNotEmpty()) {
+                val allSecretNoteIds = db.noteDao().getAllNotesOnce().filter { it.isSecretLocked }.map { it.id }.toSet()
+                val safeSnaps = snapshots.filterNot { it.noteId in allSecretNoteIds }
+                if (safeSnaps.isNotEmpty()) {
+                    db.noteSnapshotDao().upsertAll(
+                        safeSnaps.map { NoteSnapshotEntity(it.id, it.noteId, it.title, it.content, it.savedAtMs) },
+                    )
+                }
+            }
         }
-        updateGamification { gam }
+        // Merge gamification non-destructively so legacy/partial backups never wipe local XP, streaks, stickers, or history
+        updateGamification { cur ->
+            val mergedHistory = LinkedHashMap<String, Int>(cur.dailyWordsHistory)
+            gam.dailyWordsHistory.forEach { (k, v) ->
+                mergedHistory[k] = maxOf(mergedHistory[k] ?: 0, v)
+            }
+            val prunedHistory = if (mergedHistory.size > 120) {
+                mergedHistory.entries.sortedBy { it.key }.takeLast(120).associate { it.key to it.value }
+            } else {
+                mergedHistory
+            }
+            val incomingHasActivity = gam.totalXp > 0 || gam.totalWords > 0 || gam.unlockedStickerIds.isNotEmpty() || gam.dailyWordsHistory.isNotEmpty()
+            cur.copy(
+                totalXp = maxOf(cur.totalXp, gam.totalXp),
+                totalWords = maxOf(cur.totalWords, gam.totalWords),
+                currentStreak = maxOf(cur.currentStreak, gam.currentStreak),
+                longestStreak = maxOf(cur.longestStreak, gam.longestStreak),
+                lastActiveDate = maxOf(cur.lastActiveDate, gam.lastActiveDate),
+                unlockedStickerIds = (cur.unlockedStickerIds + gam.unlockedStickerIds).distinct(),
+                completedTreeIds = (cur.completedTreeIds + gam.completedTreeIds).distinct(),
+                unlockedMilestones = (cur.unlockedMilestones + gam.unlockedMilestones).distinct(),
+                dailyWordsHistory = prunedHistory,
+                dailyWordGoal = if (incomingHasActivity && gam.dailyWordGoal > 0) gam.dailyWordGoal else cur.dailyWordGoal,
+                dailyGoalStreak = maxOf(cur.dailyGoalStreak, gam.dailyGoalStreak),
+                longestDailyGoalStreak = maxOf(cur.longestDailyGoalStreak, gam.longestDailyGoalStreak),
+                dailyGoalLastMetDate = maxOf(cur.dailyGoalLastMetDate, gam.dailyGoalLastMetDate),
+                totalGoalDaysCompleted = maxOf(cur.totalGoalDaysCompleted, gam.totalGoalDaysCompleted),
+            )
+        }
         if (authorStudio != null && authorStudio != AuthorStudioWorkspace()) {
             updateAuthorStudio { current ->
                 val booksById = LinkedHashMap<String, com.moryjin.moriyumi.core.model.BookProjectRecord>()

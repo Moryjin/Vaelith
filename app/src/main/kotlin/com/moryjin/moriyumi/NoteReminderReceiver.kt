@@ -86,6 +86,15 @@ class NoteReminderReceiver : BroadcastReceiver() {
             ACTION_UNPIN_STATUS_BAR -> {
                 val noteId = intent.getStringExtra(EXTRA_NOTE_ID) ?: return
                 NoteReminderScheduler.unpinFromStatusBar(context, noteId)
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        MoriyumiStorage(context.applicationContext).clearNoteStatusBarPin(noteId)
+                    } catch (_: Throwable) {
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

@@ -1221,6 +1221,10 @@ fun NotesStudioScreen(
                         onOpenNote(id)
                     }
                 },
+                onOpenAllTemplates = {
+                    showTitleFirstDialog = false
+                    onOpenTemplates()
+                },
                 onDismiss = { showTitleFirstDialog = false },
             )
         }

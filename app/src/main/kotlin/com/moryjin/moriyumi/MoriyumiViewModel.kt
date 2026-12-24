@@ -408,9 +408,16 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             storage.updateSettings { s ->
                 s.copy(
                     motionPreset = preset.name,
-                    reduceMotion = preset != com.moryjin.moriyumi.core.model.VaelithMotionPreset.FULL,
+                    reduceMotion = preset == com.moryjin.moriyumi.core.model.VaelithMotionPreset.OFF,
                 )
             }
+        }
+    }
+
+    fun setSolarSpeedMultiplier(multiplier: Float) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch {
+            storage.updateSettings { s -> s.copy(solarSpeedMultiplier = multiplier.coerceIn(0.05f, 5f)) }
         }
     }
 
@@ -569,18 +576,18 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setBiometricEnabledDirect(enabled: Boolean) {
-        if (_decoySessionActive.value) return
-        viewModelScope.launch(Dispatchers.Default) {
-            if (!settings.value.securityEnabled) return@launch
-            if (enabled) {
-                val synced = storage.secretKeyManager.syncBiometricWrappedDek()
-                if (!synced) return@launch
-                storage.updateSettings { it.copy(biometricEnabled = true) }
-            } else {
-                storage.secretKeyManager.clearBiometricWrappedDek()
-                storage.updateSettings { it.copy(biometricEnabled = false) }
-            }
+    suspend fun setBiometricEnabledDirect(enabled: Boolean): Boolean = withContext(Dispatchers.Default) {
+        if (_decoySessionActive.value) return@withContext false
+        if (!settings.value.securityEnabled) return@withContext false
+        if (enabled) {
+            val synced = storage.secretKeyManager.syncBiometricWrappedDek()
+            if (!synced) return@withContext false
+            storage.updateSettings { it.copy(biometricEnabled = true) }
+            true
+        } else {
+            storage.secretKeyManager.clearBiometricWrappedDek()
+            storage.updateSettings { it.copy(biometricEnabled = false) }
+            true
         }
     }
 
@@ -914,6 +921,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         folderId: String? = null,
         initialTitle: String = "",
         initialContent: String = "",
+        calendarDateKey: String? = null,
     ): String {
         if (_decoySessionActive.value) return "decoy-note"
         val id = "note-${UUID.randomUUID()}"
@@ -924,6 +932,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 title = initialTitle,
                 content = initialContent,
                 folderId = folderId,
+                calendarDateKey = calendarDateKey,
                 createdAtMs = now,
                 updatedAtMs = now,
             ),
@@ -972,7 +981,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         } else {
             ""
         }
-        return createNewNote(folderId = journalFolder, initialTitle = title, initialContent = body)
+        return createNewNote(
+            folderId = journalFolder,
+            initialTitle = title,
+            initialContent = body,
+            calendarDateKey = dateKey,
+        )
     }
 
     suspend fun openOrCreateNoteByTitle(targetTitle: String, fallbackFolderId: String? = null): String {
@@ -1112,6 +1126,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             NoteReminderScheduler.cancelReminder(appContext, note.id)
             NoteReminderScheduler.unpinFromStatusBar(appContext, note.id)
             closeTab(note.id)
+            refreshStickyWidgetAsync()
         }
     }
 
@@ -1123,6 +1138,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             NoteReminderScheduler.cancelReminder(appContext, noteId)
             NoteReminderScheduler.unpinFromStatusBar(appContext, noteId)
             closeTab(noteId)
+            refreshStickyWidgetAsync()
         }
     }
 
@@ -1149,7 +1165,15 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     fun restoreFromTrash(note: NoteItem) {
         if (_decoySessionActive.value) return
-        viewModelScope.launch { storage.saveNote(note.copy(isTrashed = false, trashedAtMs = null, updatedAtMs = System.currentTimeMillis())) }
+        viewModelScope.launch {
+            val restored = note.copy(isTrashed = false, trashedAtMs = null, updatedAtMs = System.currentTimeMillis())
+            storage.saveNote(restored)
+            val at = restored.reminderAtMs
+            if (at != null && at > System.currentTimeMillis() + 3_000L) {
+                NoteReminderScheduler.scheduleReminder(appContext, restored.id, at, restored.reminderRepeat)
+            }
+            refreshStickyWidgetAsync()
+        }
     }
 
     fun deleteForever(noteId: String) {
@@ -1159,6 +1183,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             NoteReminderScheduler.cancelReminder(appContext, noteId)
             NoteReminderScheduler.unpinFromStatusBar(appContext, noteId)
             closeTab(noteId)
+            refreshStickyWidgetAsync()
         }
     }
 
@@ -1175,6 +1200,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 storage.updateSettings { s ->
                     s.copy(openTabIds = s.openTabIds.filterNot { it in idSet })
                 }
+                refreshStickyWidgetAsync()
             }
         }
     }

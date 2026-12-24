@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Conferma</string>
     <string name="vx_2060">Impossibile salvare lo stato del blocco segreto — riprova</string>
     <string name="vx_2061">La sessione di scrittura è attiva in VÆLITH.</string>
+    <string name="vx_2062">/libro</string>
+    <string name="vx_2063">Nota non trovata o eliminata</string>
+    <string name="vx_2064">Conferma il PIN per ripristinare le note segrete</string>
 </resources>

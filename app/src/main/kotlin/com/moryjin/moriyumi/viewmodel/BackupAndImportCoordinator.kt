@@ -10,6 +10,7 @@ import android.provider.OpenableColumns
 import com.moryjin.moriyumi.IntentInputValidator
 import com.moryjin.moriyumi.MoriyumiPdfEngine
 import com.moryjin.moriyumi.MoriyumiStickyNoteWidget
+import com.moryjin.moriyumi.NoteReminderScheduler
 import com.moryjin.moriyumi.core.data.ImageSafetyValidator
 import com.moryjin.moriyumi.core.data.MoriyumiBackupEngine
 import com.moryjin.moriyumi.core.data.MoriyumiDocxEngine
@@ -145,6 +146,7 @@ internal class BackupAndImportCoordinator(
         val allNotebooks = storage.getAllInkNotebooksOnce()
         val allCards = storage.getAllFlashcardsOnce().filterNot { it.noteId in excludedNoteIds }
         val allPlanets = storage.getAllCustomPlanetsOnce()
+        val allSnapshots = storage.getAllSnapshotsOnce().filterNot { it.noteId in excludedNoteIds }
         val raw = MoriyumiBackupEngine.encode(
             MoriyumiBackupBundle(
                 version = 7,
@@ -157,6 +159,7 @@ internal class BackupAndImportCoordinator(
                 customPlanets = allPlanets,
                 gamification = gam,
                 authorStudio = authorStudio,
+                snapshots = allSnapshots,
             ),
         )
         if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptAesGcmHex(raw, passphrase) else raw
@@ -182,7 +185,14 @@ internal class BackupAndImportCoordinator(
                 flashcards = bundle.flashcards,
                 customPlanets = bundle.customPlanets,
                 authorStudio = bundle.authorStudio,
+                snapshots = bundle.snapshots,
             )
+            // Reschedule active future reminders on restored notes immediately (don't wait for device reboot)
+            val nowMs = System.currentTimeMillis()
+            bundle.notes.filter { !it.isTrashed && (it.reminderAtMs ?: 0L) > nowMs + 3_000L }.forEach { restoredNote ->
+                val at = restoredNote.reminderAtMs ?: return@forEach
+                NoteReminderScheduler.scheduleReminder(appContext, restoredNote.id, at, restoredNote.reminderRepeat)
+            }
             onRefreshStickyWidget()
             bundle.notes.size
         }
@@ -324,8 +334,19 @@ internal class BackupAndImportCoordinator(
                 )
                 if (targetUri != null) {
                     appContext.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
-                        val front = "# ${deriveDisplayTitle(note.title, note.content)}\n\n${note.content}"
-                        out.write(front.toByteArray(Charsets.UTF_8))
+                        val bodyBuilder = StringBuilder()
+                        bodyBuilder.append("# ").append(deriveDisplayTitle(note.title, note.content)).append("\n\n")
+                        val trimmed = note.content.trim()
+                        if (trimmed.isNotEmpty()) {
+                            bodyBuilder.append(trimmed).append("\n")
+                        }
+                        if (note.checklistItems.isNotEmpty()) {
+                            if (trimmed.isNotEmpty()) bodyBuilder.append("\n")
+                            note.checklistItems.forEach { item ->
+                                bodyBuilder.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+                            }
+                        }
+                        out.write(bodyBuilder.toString().toByteArray(Charsets.UTF_8))
                     }
                     existingChildren[fileName] = targetUri
                     count++

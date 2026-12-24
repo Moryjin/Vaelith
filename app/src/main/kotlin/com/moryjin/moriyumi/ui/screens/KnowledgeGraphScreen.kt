@@ -169,8 +169,11 @@ fun KnowledgeGraphScreen(
         return
     }
 
-    // PERF-05 RC1 guard: exclude secret notes, cap visible nodes with "Show more", and build graph off the Main thread
-    val eligibleNotes = remember(notes) { notes.filterNot { it.isSecretLocked } }
+    // PERF-05 RC1 guard: exclude secret notes and sealed Time Capsules, cap visible nodes, and build graph off the Main thread
+    val eligibleNotes = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+    }
     val cappedNotes = remember(eligibleNotes, nodeCap) { eligibleNotes.take(nodeCap) }
     var graphData by remember { mutableStateOf(KnowledgeGraphData(emptyList(), emptyList())) }
     LaunchedEffect(cappedNotes, filter) {

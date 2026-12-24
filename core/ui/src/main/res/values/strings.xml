@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Confirm</string>
     <string name="vx_2060">Could not save secret lock state — please try again</string>
     <string name="vx_2061">Writing session is active in VÆLITH.</string>
+    <string name="vx_2062">/book</string>
+    <string name="vx_2063">Note not found or deleted</string>
+    <string name="vx_2064">Confirm PIN to restore secret notes</string>
 </resources>

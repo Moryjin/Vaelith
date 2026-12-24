@@ -491,6 +491,7 @@ private fun MoriyumiShell(
     val shellContext = LocalContext.current
 
     fun openNoteRoute(id: String) {
+        if (id.isBlank() || id == "decoy-note") return
         tabletSelectedNoteId = id
         navController.navigate("editor/$id") {
             launchSingleTop = true
@@ -528,9 +529,9 @@ private fun MoriyumiShell(
 
     fun navigateTopTab(tab: MoriyumiTab) {
         navController.navigate(tab.route) {
-            popUpTo(MoriyumiTab.NOTES.route) { saveState = true }
+            popUpTo(MoriyumiTab.NOTES.route) { saveState = false }
             launchSingleTop = true
-            restoreState = true
+            restoreState = false
         }
     }
 
@@ -614,6 +615,7 @@ private fun MoriyumiShell(
                 ObsidianVaultDrawerContent(
                     vm = vm,
                     onCloseDrawer = { scope.launch { drawerState.close() } },
+                    onSelectWorkspaceFilter = { navigateTopTab(MoriyumiTab.NOTES) },
                     onOpenNote = { id -> openNoteRoute(id) },
                     onOpenDailyNote = {
                         scope.launch {
@@ -947,6 +949,7 @@ private fun MoriyumiShell(
             },
             onOpenGraph = { navigateTopTab(MoriyumiTab.GRAPH) },
             onOpenTemplates = { showTemplatesDialog = true },
+            onOpenBookCompiler = { showBookCompilerDialog = true },
             onImportDocument = { launchDocumentImporter() },
         )
     }

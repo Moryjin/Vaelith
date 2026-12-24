@@ -132,26 +132,39 @@ fun SolarSystemAndEarthScreen(
     val scope = rememberCoroutineScope()
 
     val notes by vm.activeNotes.collectAsState()
+    val settings by vm.settings.collectAsState()
     val customPlanets by vm.customPlanets.collectAsState()
     val planets = remember(customPlanets) { DefaultSolarSystem.mergeWithCustom(customPlanets) }
 
     val noteCountsByPlanet = remember(notes) { SolarWorldKeplerEngine.groupNoteCountsByPlanet(notes) }
     val earthNotePins = remember(notes) {
+        val nowMs = System.currentTimeMillis()
         notes.asSequence()
-            .filter { !it.isTrashed && it.planetId == DefaultSolarSystem.EARTH_ID && it.moonId == null }
+            .filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    it.planetId == DefaultSolarSystem.EARTH_ID &&
+                    it.moonId == null
+            }
             .mapNotNull { n -> SolarWorldKeplerEngine.resolveEarthCoordinates(n)?.let { n to it } }
             .toList()
     }
-    val earthNoteArcs = remember(notes) { SolarWorldKeplerEngine.computeEarthNoteArcs(notes) }
+    val earthNoteArcs = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        SolarWorldKeplerEngine.computeEarthNoteArcs(
+            notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs },
+        )
+    }
 
     var stage by remember { mutableStateOf(CelestialStage.ORRERY) }
     var activePlanetId by remember { mutableStateOf(DefaultSolarSystem.EARTH_ID) }
     var activeMoonId by remember { mutableStateOf<String?>(null) }
     var focusedEarthNoteId by remember { mutableStateOf<String?>(null) }
 
-    // Orbital Time Controls (Kepler simulation)
+    // Orbital Time Controls (Kepler simulation) — persisted in settings.solarSpeedMultiplier
     var orbitsRunning by remember { mutableStateOf(true) }
-    var timeSpeed by remember { mutableFloatStateOf(1f) }
+    var timeSpeed by remember(settings.solarSpeedMultiplier) { mutableFloatStateOf(settings.solarSpeedMultiplier) }
     var simElapsedSec by remember { mutableFloatStateOf(0f) }
     var orreryTilt by remember { mutableFloatStateOf(0.48f) }
     var orreryZoom by remember { mutableFloatStateOf(1f) }
@@ -600,7 +613,10 @@ fun SolarSystemAndEarthScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (active) VaelithPrimitives.Violet400.copy(alpha = 0.24f) else VaelithPrimitives.Midnight800,
                                     border = BorderStroke(1.dp, if (active) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { timeSpeed = preset.multiplier },
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                        timeSpeed = preset.multiplier
+                                        vm.setSolarSpeedMultiplier(preset.multiplier)
+                                    },
                                 ) {
                                     Text(preset.label, fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
@@ -692,8 +708,13 @@ fun SolarSystemAndEarthScreen(
                                         modifier = Modifier.padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
                                         Text(
-                                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(note.title, note.content),
+                                            text = when {
+                                                note.isSecretLocked -> tr("ملاحظة سرّية")
+                                                isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مختومة") }
+                                                else -> deriveDisplayTitle(note.title, note.content)
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = VaelithPrimitives.Platinum50,
                                             maxLines = 1,

@@ -119,7 +119,9 @@ fun IdeaForestScreen(
     val settings by vm.settings.collectAsState()
     val gam by vm.gamification.collectAsState()
     val trees = remember(notes, gam.completedTreeIds) {
-        IdeaTreeGrowthEngine.evaluateAllTrees(notes.filterNot { it.isSecretLocked }, gam.completedTreeIds.toSet())
+        val nowMs = System.currentTimeMillis()
+        val eligible = notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+        IdeaTreeGrowthEngine.evaluateAllTrees(eligible, gam.completedTreeIds.toSet())
     }
     var selectedTreeId by remember { mutableStateOf<String?>(null) }
     val activeTree = trees.firstOrNull { it.treeId == selectedTreeId } ?: trees.firstOrNull()
@@ -145,14 +147,21 @@ fun IdeaForestScreen(
         val targetId = pendingImageNodeId
         pendingImageNodeId = null
         if (uri == null || targetId == null) return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        scope.launch {
+            val copied = vm.copyImageUriToLocalFile(uri)
+            if (copied != null) {
+                vm.updateTreeNodeImage(targetId, copied.first)
+                Toast.makeText(context, tr("تم تثبيت الصورة على العقدة بنجاح"), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, tr("تعذر حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
+            }
         }
-        vm.updateTreeNodeImage(targetId, uri.toString())
-        Toast.makeText(context, tr("تم تثبيت الصورة على العقدة بنجاح"), Toast.LENGTH_SHORT).show()
     }
 
-    val freeNotesForTree = remember(notes) { notes.filter { !it.isSecretLocked && it.treeId.isNullOrBlank() } }
+    val freeNotesForTree = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs && it.treeId.isNullOrBlank() }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(c.background)) {
         MoriGlassBackdrop()

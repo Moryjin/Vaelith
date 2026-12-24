@@ -115,6 +115,7 @@ import com.moryjin.moriyumi.core.ui.theme.parseHexColor
 fun ObsidianVaultDrawerContent(
     vm: MoriyumiViewModel,
     onCloseDrawer: () -> Unit,
+    onSelectWorkspaceFilter: () -> Unit = {},
     onOpenNote: (String) -> Unit,
     onOpenDailyNote: () -> Unit,
     onOpenGraph: () -> Unit,
@@ -454,6 +455,7 @@ fun ObsidianVaultDrawerContent(
                         onClick = {
                             vm.clearWorkspaceFilters()
                             onCloseDrawer()
+                            onSelectWorkspaceFilter()
                         },
                     )
                 }
@@ -513,6 +515,7 @@ fun ObsidianVaultDrawerContent(
                                 .clickable {
                                     expandedFolders[folder.id] = !isExpanded
                                     vm.selectFolderFilter(if (isSelected) null else folder.id)
+                                    onSelectWorkspaceFilter()
                                 },
                         ) {
                             Row(
@@ -599,6 +602,7 @@ fun ObsidianVaultDrawerContent(
                             onClick = {
                                 vm.selectInlineTagFilter(if (selectedTag == tag) null else tag)
                                 onCloseDrawer()
+                                onSelectWorkspaceFilter()
                             },
                         )
                     }
@@ -772,6 +776,7 @@ fun QuickSwitcherDialog(
             Triple(tr("/كوكب"), tr("فتح كوكب الخريطة الذهنية 3D"), "graph"),
             Triple(tr("/استيراد"), tr("استيراد ملف MD أو PDF أو Word"), "import"),
             Triple(tr("/قالب"), tr("إنشاء ملاحظة من قالب جاهز"), "template"),
+            Triple(tr("/كتاب"), tr("تجميع الرواية والكتاب"), "book"),
             Triple(tr("/مظهر"), tr("تبديل مظهر الاستوديو فوراً"), "theme"),
         )
     }
@@ -906,6 +911,7 @@ fun QuickSwitcherDialog(
                                                 "graph" -> onOpenGraph()
                                                 "import" -> onImportDocument()
                                                 "template" -> onOpenTemplates()
+                                                "book" -> onOpenBookCompiler()
                                                 "theme" -> vm.cycleThemeMode()
                                             }
                                         },

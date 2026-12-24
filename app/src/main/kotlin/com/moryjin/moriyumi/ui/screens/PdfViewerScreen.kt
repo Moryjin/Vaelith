@@ -174,8 +174,13 @@ fun PdfViewerDialogScreen(
 
     var readingMode by remember { mutableStateOf(PdfReadingMode.NORMAL) }
     var annotateMode by remember { mutableStateOf(false) }
-    var activePreset by remember { mutableStateOf(DefaultPenCase.PRESETS.first()) }
-    var activeTool by remember { mutableStateOf(InkToolType.HIGHLIGHTER) }
+    var activePreset by remember {
+        mutableStateOf(
+            DefaultPenCase.PRESETS.firstOrNull { it.tool == InkToolType.HIGHLIGHTER }
+                ?: DefaultPenCase.PRESETS.first(),
+        )
+    }
+    var activeTool by remember { mutableStateOf(activePreset.tool) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
     var annotationNotebook by remember(uriString) { mutableStateOf<InkNotebook?>(null) }
     var showPdfSearch by remember { mutableStateOf(false) }

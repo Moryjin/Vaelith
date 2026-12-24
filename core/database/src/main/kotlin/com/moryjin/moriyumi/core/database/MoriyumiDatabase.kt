@@ -305,6 +305,12 @@ interface NoteDao {
     @Query("UPDATE notes SET reminderAtMs = :reminderAtMs WHERE id = :noteId")
     suspend fun updateReminderAt(noteId: String, reminderAtMs: Long?)
 
+    @Query("UPDATE notes SET isStatusBarPinned = 0 WHERE id = :noteId")
+    suspend fun clearStatusBarPin(noteId: String)
+
+    @Query("UPDATE notes SET planetId = 'earth', moonId = NULL WHERE planetId = :planetId")
+    suspend fun resetPlanetForDeletedCustomPlanet(planetId: String)
+
     @Query("SELECT * FROM notes WHERE isSecretLocked = 1 AND encryptionVersion = 0")
     suspend fun getLegacyPlaintextSecretNotes(): List<NoteEntity>
 }
@@ -353,8 +359,14 @@ interface NoteSnapshotDao {
     @Query("SELECT * FROM note_snapshots WHERE noteId = :noteId ORDER BY savedAtMs DESC")
     suspend fun getForNoteOnce(noteId: String): List<NoteSnapshotEntity>
 
+    @Query("SELECT * FROM note_snapshots ORDER BY savedAtMs DESC")
+    suspend fun getAllOnce(): List<NoteSnapshotEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(snapshot: NoteSnapshotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(snapshots: List<NoteSnapshotEntity>)
 
     @Query("DELETE FROM note_snapshots WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)

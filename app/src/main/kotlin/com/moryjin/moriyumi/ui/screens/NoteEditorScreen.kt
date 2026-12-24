@@ -339,7 +339,7 @@ fun NoteEditorScreen(
     var showPageStyleDialog by remember(noteId) { mutableStateOf(false) }
     var showDocStatsDialog by remember(noteId) { mutableStateOf(false) }
     var showAutoToc by remember(noteId) { mutableStateOf(false) }
-    var bionicReadingEnabled by remember(noteId) { mutableStateOf(false) }
+    val bionicReadingEnabled = settings.bionicReadingEnabled
     var isSecretUnlockedInSession by remember(noteId) { mutableStateOf(false) }
     val secretSessionEpoch by vm.secretSessionEpoch.collectAsState()
     LaunchedEffect(secretSessionEpoch) {
@@ -444,11 +444,13 @@ fun NoteEditorScreen(
     var massiveScrollPing by remember { mutableStateOf(0) }
 
     var isTrashedOut by remember(noteId) { mutableStateOf(false) }
+    var noteLoadFinished by remember(noteId) { mutableStateOf(false) }
 
     LaunchedEffect(noteId) {
-        vm.openTab(noteId)
+        noteLoadFinished = false
         val n = vm.loadNoteById(noteId)
         if (n != null) {
+            vm.openTab(noteId)
             loadedNote = n
             title = n.title
             bodyField = TextFieldValue(n.content, selection = TextRange(0))
@@ -463,7 +465,10 @@ fun NoteEditorScreen(
             initialWordCount = n.wordCount
             elapsedSecHolder[0] = n.timeSpentSec
             useSectionedMode = n.content.length >= MASSIVE_TEXT_THRESHOLD_CHARS
+        } else {
+            loadedNote = null
         }
+        noteLoadFinished = true
     }
 
     // Track focused writing seconds without triggering Compose recomposition every 1s
@@ -1064,6 +1069,31 @@ fun NoteEditorScreen(
         val isSecretGated = loadedNote?.isSecretLocked == true && !isSecretUnlockedInSession
         val isContentBlocked = isTimeCapsuleSealed || isSecretGated
 
+        if (noteLoadFinished && loadedNote == null) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = tr("الملاحظة غير موجودة أو تم حذفها"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.foreground,
+                    )
+                    Button(
+                        onClick = onBack,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                    ) {
+                        Text(tr("رجوع"))
+                    }
+                }
+            }
+            return@Column
+        }
+
         // 2. Slim Minimalist Top Header (zero clipped icons — all tools live in ONE collapsible top bar below)
         Row(
             modifier = Modifier
@@ -1275,11 +1305,18 @@ fun NoteEditorScreen(
                 val uri = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).uri else null
                 if (uri != null) {
                     scope.launch {
-                        val savedId = vm.createOrAttachSharedImage(uri, targetNoteId = noteId)
-                        val refreshed = if (savedId != null) vm.loadNoteById(savedId) else null
-                        if (refreshed != null) {
-                            attachments = refreshed.attachments
-                            loadedNote = refreshed
+                        val copied = vm.copyImageUriToLocalFile(uri)
+                        if (copied != null) {
+                            val (localPath, sizeBytes) = copied
+                            val newAttachment = NoteAttachment(
+                                id = "img-${UUID.randomUUID()}",
+                                type = AttachmentType.IMAGE,
+                                name = localPath.substringAfterLast('/').substringAfterLast('\\').ifBlank { "image.jpg" },
+                                uri = localPath,
+                                sizeBytes = sizeBytes,
+                            )
+                            attachments = attachments + newAttachment
+                            persistCurrent()
                             Toast.makeText(context, tr("تم حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, tr("تعذر حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
@@ -1961,7 +1998,7 @@ fun NoteEditorScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (bionicReadingEnabled) rc.primary.copy(alpha = 0.22f) else rc.surface,
                                 border = BorderStroke(1.dp, if (bionicReadingEnabled) rc.primary else rc.border),
-                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { bionicReadingEnabled = !bionicReadingEnabled },
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { vm.setBionicReading(!bionicReadingEnabled) },
                             ) {
                                 Text(
                                     text = if (bionicReadingEnabled) tr("قراءة بيونيك + طيّ: مفعّل") else tr("قراءة بيونيك + طيّ الأقسام"),
@@ -2538,15 +2575,15 @@ fun NoteEditorScreen(
             activeAmbientSound = activeAmbientSound,
             onColorChange = { hex ->
                 vm.updateNoteColor(currentLoadedForProps.id, hex)
-                loadedNote = currentLoadedForProps.copy(colorHex = hex)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(colorHex = hex)
             },
             onMoodChange = { mood ->
                 vm.updateNoteMood(currentLoadedForProps.id, mood)
-                loadedNote = currentLoadedForProps.copy(moodEmoji = mood)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(moodEmoji = mood)
             },
             onKanbanChange = { status ->
                 vm.updateNoteKanbanStatus(currentLoadedForProps.id, status)
-                loadedNote = currentLoadedForProps.copy(kanbanStatus = status)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(kanbanStatus = status)
             },
             onSetReminder = { atMs, rep ->
                 if (atMs != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -2555,24 +2592,28 @@ fun NoteEditorScreen(
                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 vm.setNoteReminder(currentLoadedForProps.id, atMs, rep)
-                loadedNote = currentLoadedForProps.copy(reminderAtMs = atMs, reminderRepeat = rep)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(reminderAtMs = atMs, reminderRepeat = rep)
                 Toast.makeText(context, if (atMs != null) tr("تم جدولة التذكير المحلي بنجاح 🔔") else tr("تم إلغاء التذكير"), Toast.LENGTH_SHORT).show()
             },
             onToggleStatusBarPin = {
-                val nextPinned = !currentLoadedForProps.isStatusBarPinned
+                val baseProps = loadedNote ?: currentLoadedForProps
+                val nextPinned = !baseProps.isStatusBarPinned
                 if (nextPinned && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                vm.toggleNoteStatusBarPin(currentLoadedForProps.id)
-                loadedNote = currentLoadedForProps.copy(isStatusBarPinned = nextPinned)
+                vm.toggleNoteStatusBarPin(baseProps.id)
+                loadedNote = baseProps.copy(isStatusBarPinned = nextPinned)
                 Toast.makeText(context, if (nextPinned) tr("تم تثبيت الملاحظة في شريط الإشعارات 📌") else tr("تم فك التثبيت من الشريط"), Toast.LENGTH_SHORT).show()
             },
             onToggleSecretLock = {
                 scope.launch {
-                    vm.toggleNoteSecretLockVerified(currentLoadedForProps.id).onSuccess { nextLocked ->
-                        loadedNote = currentLoadedForProps.copy(isSecretLocked = nextLocked)
+                    // Flush latest unsaved typing/edits before toggling encryption so Room encrypts fresh content
+                    persistCurrent()
+                    val baseProps = loadedNote ?: currentLoadedForProps
+                    vm.toggleNoteSecretLockVerified(baseProps.id).onSuccess { nextLocked ->
+                        loadedNote = (loadedNote ?: baseProps).copy(isSecretLocked = nextLocked)
                         if (nextLocked) isSecretUnlockedInSession = true
                         Toast.makeText(
                             context,
@@ -2586,13 +2627,13 @@ fun NoteEditorScreen(
             },
             onSetTimeCapsule = { unlockMs ->
                 vm.setNoteTimeCapsule(currentLoadedForProps.id, unlockMs)
-                loadedNote = currentLoadedForProps.copy(timeCapsuleUnlockAtMs = unlockMs)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(timeCapsuleUnlockAtMs = unlockMs)
                 Toast.makeText(context, if (unlockMs != null) tr("تم ختم الكبسولة الزمنية ⏳") else tr("تم فتح الكبسولة الزمنية"), Toast.LENGTH_SHORT).show()
             },
             onSelectAmbientSound = { preset -> vm.selectAmbientSound(preset) },
             onMoveToCelestial = { planetId, moonId, countryCode, lat, lon ->
                 vm.moveNoteToCelestialBody(currentLoadedForProps.id, planetId, moonId, countryCode, lat, lon)
-                loadedNote = currentLoadedForProps.copy(
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(
                     planetId = planetId,
                     moonId = moonId,
                     countryCode = countryCode,

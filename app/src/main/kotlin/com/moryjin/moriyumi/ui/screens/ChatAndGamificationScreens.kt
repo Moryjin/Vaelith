@@ -154,7 +154,11 @@ fun GamificationScreen(
     val totalWritingSec = remember(notes) { notes.sumOf { it.timeSpentSec } }
     val unlockedSet = remember(gam.unlockedStickerIds) { gam.unlockedStickerIds.toSet() }
     val dateKeys = remember { vm.lastDaysKeys(84) }
-    val heatmap = remember(notes, dateKeys) { MoriyumiKnowledgeEngine.buildHeatmap(notes, dateKeys) }
+    val heatmap = remember(notes, dateKeys) {
+        val nowMs = System.currentTimeMillis()
+        val eligible = notes.filter { !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+        MoriyumiKnowledgeEngine.buildHeatmap(eligible, dateKeys)
+    }
     var selectedCell by remember { mutableStateOf<HeatmapCell?>(null) }
     var selectedSectionTab by remember { mutableIntStateOf(0) }
     var albumFilter by remember { mutableStateOf(StickerAlbumFilter.ALL) }

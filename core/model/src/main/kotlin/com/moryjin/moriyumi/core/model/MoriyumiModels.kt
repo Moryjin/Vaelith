@@ -582,7 +582,11 @@ data class MoriyumiSettings(
     val resolvedWorkspaceProfile: WorkspaceProfile
         get() = WorkspaceProfile.fromStored(workspaceProfile)
     val resolvedMotionPreset: VaelithMotionPreset
-        get() = if (reduceMotion) VaelithMotionPreset.OFF else VaelithMotionPreset.fromStored(motionPreset)
+        get() = when {
+            motionPreset == VaelithMotionPreset.REDUCED.name -> VaelithMotionPreset.REDUCED
+            reduceMotion -> VaelithMotionPreset.OFF
+            else -> VaelithMotionPreset.fromStored(motionPreset)
+        }
     val resolvedHapticsPreset: VaelithHapticsPreset
         get() = VaelithHapticsPreset.fromStored(hapticsPreset)
 }
@@ -600,6 +604,7 @@ data class MoriyumiBackupBundle(
     val customPlanets: List<CustomPlanetRecord> = emptyList(),
     val gamification: GamificationState = GamificationState(),
     val authorStudio: AuthorStudioWorkspace = AuthorStudioWorkspace(),
+    val snapshots: List<NoteSnapshot> = emptyList(),
 )
 
 fun countWords(text: String): Int {

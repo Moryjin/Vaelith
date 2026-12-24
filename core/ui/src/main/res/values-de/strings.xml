@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Bestätigen</string>
     <string name="vx_2060">Geheimsperrstatus konnte nicht gespeichert werden — bitte erneut versuchen</string>
     <string name="vx_2061">Schreibsitzung ist in VÆLITH aktiv.</string>
+    <string name="vx_2062">/buch</string>
+    <string name="vx_2063">Notiz nicht gefunden oder gelöscht</string>
+    <string name="vx_2064">PIN bestätigen, um geheime Notizen wiederherzustellen</string>
 </resources>

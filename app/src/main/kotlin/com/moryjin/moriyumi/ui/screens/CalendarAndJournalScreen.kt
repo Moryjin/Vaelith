@@ -108,14 +108,19 @@ fun CalendarAndJournalScreen(
     val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
     val notesByDate = remember(notes) {
-        notes.filterNot { it.isTrashed }.groupBy { note ->
+        notes.filter { !it.isTrashed && !it.isSecretLocked }.groupBy { note ->
             note.calendarDateKey?.takeIf { it.isNotBlank() }
                 ?: dateFormatter.format(Date(note.createdAtMs))
         }
     }
 
     val selectedDayNotes = notesByDate[selectedDateKey].orEmpty()
-    val onThisDayMemories = remember(notes) { JournalAnalyticsEngine.findOnThisDayMemories(notes) }
+    val onThisDayMemories = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        JournalAnalyticsEngine.findOnThisDayMemories(
+            notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs },
+        )
+    }
     val heatmapCells = remember(gam.dailyWordsHistory, gam.dailyWordGoal) {
         JournalAnalyticsEngine.buildHeatmapCells(gam.dailyWordsHistory, gam.dailyWordGoal, daysCount = 84)
     }
@@ -442,10 +447,11 @@ fun CalendarAndJournalScreen(
 private fun CalendarDayNoteCard(note: NoteItem, onClick: () -> Unit) {
     val c = MoriyumiTheme.colors
     val tint = parseHexColor(note.colorHex ?: "", c.primary)
+    val effectiveColor = if (note.isSecretLocked) null else note.colorHex
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (!note.colorHex.isNullOrBlank()) tint.copy(alpha = 0.16f) else c.surface.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, if (!note.colorHex.isNullOrBlank()) tint.copy(alpha = 0.5f) else c.border),
+        color = if (!effectiveColor.isNullOrBlank()) tint.copy(alpha = 0.16f) else c.surface.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, if (!effectiveColor.isNullOrBlank()) tint.copy(alpha = 0.5f) else c.border),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
     ) {
         Row(
@@ -453,11 +459,11 @@ private fun CalendarDayNoteCard(note: NoteItem, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(tint))
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(if (note.isSecretLocked) c.muted else tint))
             val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = (note.moodEmoji?.let { "$it " } ?: "") +
+                    text = (if (note.isSecretLocked) "" else (note.moodEmoji?.let { "$it " } ?: "")) +
                         when {
                             note.isSecretLocked -> tr("🔒 ملاحظة سرّية")
                             isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مختومة") }

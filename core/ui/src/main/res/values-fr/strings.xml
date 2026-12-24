@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Confirmer</string>
     <string name="vx_2060">Impossible d\'enregistrer l\'état du verrouillage secret — réessayez</string>
     <string name="vx_2061">La session d\'écriture est active dans VÆLITH.</string>
+    <string name="vx_2062">/livre</string>
+    <string name="vx_2063">Note introuvable ou supprimée</string>
+    <string name="vx_2064">Confirmez le code PIN pour restaurer les notes secrètes</string>
 </resources>

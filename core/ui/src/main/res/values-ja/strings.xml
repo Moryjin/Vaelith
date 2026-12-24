@@ -2061,4 +2061,7 @@
     <string name="vx_2059">確認</string>
     <string name="vx_2060">シークレットロック状態を保存できませんでした。もう一度お試しください</string>
     <string name="vx_2061">VÆLITH で執筆セッションが進行中です。</string>
+    <string name="vx_2062">/book</string>
+    <string name="vx_2063">ノートが見つからないか削除されました</string>
+    <string name="vx_2064">シークレットノートを復元するにはPINを確認してください</string>
 </resources>

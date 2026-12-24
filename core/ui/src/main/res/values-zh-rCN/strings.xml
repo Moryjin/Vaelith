@@ -2061,4 +2061,7 @@
     <string name="vx_2059">确认</string>
     <string name="vx_2060">无法保存私密锁定状态，请重试</string>
     <string name="vx_2061">VÆLITH 写作会话正在进行中。</string>
+    <string name="vx_2062">/book</string>
+    <string name="vx_2063">未找到笔记或已被删除</string>
+    <string name="vx_2064">确认 PIN 码以恢复私密笔记</string>
 </resources>

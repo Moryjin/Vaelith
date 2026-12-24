@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Подтвердить</string>
     <string name="vx_2060">Не удалось сохранить состояние секретной блокировки — попробуйте снова</string>
     <string name="vx_2061">Сеанс письма активен в VÆLITH.</string>
+    <string name="vx_2062">/книга</string>
+    <string name="vx_2063">Заметка не найдена или удалена</string>
+    <string name="vx_2064">Подтвердите PIN для восстановления секретных заметок</string>
 </resources>

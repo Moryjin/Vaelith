@@ -150,6 +150,10 @@ fun SettingsScreen(
 
     var backupPass by remember { mutableStateOf("") }
     var backupFeedback by remember { mutableStateOf("") }
+    var pendingExportPayload by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreRaw by remember { mutableStateOf<String?>(null) }
+    var restoreUnlockPinInput by remember { mutableStateOf("") }
+    var restoreUnlockBusy by remember { mutableStateOf(false) }
     var settingsSearchQuery by remember { mutableStateOf("") }
     var settingsCategory by remember { mutableStateOf(SettingsHubCategory.ALL) }
     var decoyPinInput by remember { mutableStateOf("") }
@@ -200,10 +204,12 @@ fun SettingsScreen(
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
+        val prebuilt = pendingExportPayload
+        pendingExportPayload = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val payload = vm.exportBackupJson(backupPass.ifBlank { null })
+                val payload = prebuilt ?: vm.exportBackupJson(backupPass.ifBlank { null })
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         ?: error(tr("تعذر فتح الملف للحفظ"))
@@ -220,6 +226,7 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            var loadedRaw: String? = null
             runCatching {
                 val raw = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -228,12 +235,19 @@ fun SettingsScreen(
                             .getOrThrow()
                     } ?: error(tr("الملف فارغ"))
                 }
+                loadedRaw = raw
                 vm.importBackupJson(raw, backupPass.ifBlank { null }).getOrThrow()
             }.onSuccess { restoredCount ->
                 backupFeedback = trf("تمت استعادة النسخة الاحتياطية بنجاح (%1\$s ملاحظة).", restoredCount)
                 Toast.makeText(context, trf("تمت الاستعادة بنجاح (%1\$s ملاحظة)", restoredCount), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                backupFeedback = err.message ?: tr("تعذرت استعادة الملف — تأكد من كلمة المرور.")
+                val rawSnapshot = loadedRaw
+                if (rawSnapshot != null && settings.securityEnabled && !vm.storage.secretKeyManager.isUnlocked()) {
+                    pendingRestoreRaw = rawSnapshot
+                    restoreUnlockPinInput = ""
+                } else {
+                    backupFeedback = err.message ?: tr("تعذرت استعادة الملف — تأكد من كلمة المرور.")
+                }
             }
         }
     }
@@ -914,7 +928,13 @@ fun SettingsScreen(
                             onCheckedChange = { checked ->
                                 bioToggle = checked
                                 if (settings.securityEnabled) {
-                                    vm.setBiometricEnabledDirect(checked)
+                                    scope.launch {
+                                        val ok = vm.setBiometricEnabledDirect(checked)
+                                        if (!ok) {
+                                            bioToggle = settings.biometricEnabled
+                                            Toast.makeText(context, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_LONG).show()
+                                        }
+                                    }
                                 }
                             },
                         )
@@ -1130,8 +1150,18 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                                    exportFileLauncher.launch("vaelith-backup-$stamp.json")
+                                    scope.launch {
+                                        runCatching {
+                                            // Pre-build payload BEFORE SAF CreateDocument opens (DocumentsUI pauses MainActivity and wipes activeDek)
+                                            vm.exportBackupJson(backupPass.ifBlank { null })
+                                        }.onSuccess { payload ->
+                                            pendingExportPayload = payload
+                                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                            exportFileLauncher.launch("vaelith-backup-$stamp.json")
+                                        }.onFailure { err ->
+                                            backupFeedback = trf("تعذر حفظ النسخة: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                        }
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
                                 modifier = Modifier.weight(1f),
@@ -1374,6 +1404,75 @@ fun SettingsScreen(
 
             item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
         }
+    }
+
+    val rawToRestore = pendingRestoreRaw
+    if (rawToRestore != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!restoreUnlockBusy) {
+                    pendingRestoreRaw = null
+                    restoreUnlockPinInput = ""
+                }
+            },
+            containerColor = c.surface,
+            title = { Text(tr("تأكيد الرمز السري لاستعادة الملاحظات السرية"), color = c.foreground) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = tr("الرمز السري الحالي (مطلوب للتعديل أو الإيقاف)"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                    )
+                    OutlinedTextField(
+                        value = restoreUnlockPinInput,
+                        onValueChange = { restoreUnlockPinInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = restoreUnlockPinInput.length >= 4 && !restoreUnlockBusy,
+                    onClick = {
+                        restoreUnlockBusy = true
+                        scope.launch {
+                            val verifyRes = vm.verifySecretNoteAccess(restoreUnlockPinInput)
+                            if (verifyRes.success) {
+                                vm.importBackupJson(rawToRestore, backupPass.ifBlank { null })
+                                    .onSuccess { restoredCount ->
+                                        backupFeedback = trf("تمت استعادة النسخة الاحتياطية بنجاح (%1\$s ملاحظة).", restoredCount)
+                                        Toast.makeText(context, trf("تمت الاستعادة بنجاح (%1\$s ملاحظة)", restoredCount), Toast.LENGTH_SHORT).show()
+                                        pendingRestoreRaw = null
+                                        restoreUnlockPinInput = ""
+                                    }
+                                    .onFailure { err ->
+                                        backupFeedback = err.message ?: tr("تعذرت استعادة الملف — تأكد من كلمة المرور.")
+                                        pendingRestoreRaw = null
+                                        restoreUnlockPinInput = ""
+                                    }
+                            } else {
+                                Toast.makeText(context, verifyRes.errorMessage ?: tr("الرمز السري غير صحيح"), Toast.LENGTH_SHORT).show()
+                            }
+                            restoreUnlockBusy = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                ) { Text(tr("تأكيد")) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !restoreUnlockBusy,
+                    onClick = {
+                        pendingRestoreRaw = null
+                        restoreUnlockPinInput = ""
+                    },
+                ) { Text(tr("إلغاء"), color = c.muted) }
+            },
+        )
     }
 }
 

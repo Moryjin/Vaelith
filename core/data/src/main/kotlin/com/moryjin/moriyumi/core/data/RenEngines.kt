@@ -416,7 +416,16 @@ object BookCompilerEngine {
             sb.appendLine()
             sb.appendLine(trf("## الفصل %1\$s: %2\$s", idx + 1, chTitle))
             sb.appendLine()
-            sb.appendLine(note.content.trim())
+            val trimmedBody = note.content.trim()
+            if (trimmedBody.isNotEmpty()) {
+                sb.appendLine(trimmedBody)
+            }
+            if (note.checklistItems.isNotEmpty()) {
+                if (trimmedBody.isNotEmpty()) sb.appendLine()
+                note.checklistItems.forEach { item ->
+                    sb.appendLine("${if (item.isDone) "- [x]" else "- [ ]"} ${item.text.trim()}")
+                }
+            }
             sb.appendLine()
         }
         return sb.toString().trim()

@@ -2061,4 +2061,7 @@
     <string name="vx_2059">Onayla</string>
     <string name="vx_2060">Gizli kilit durumu kaydedilemedi — lütfen tekrar deneyin</string>
     <string name="vx_2061">VÆLITH içinde yazma oturumu etkin.</string>
+    <string name="vx_2062">/kitap</string>
+    <string name="vx_2063">Not bulunamadı veya silindi</string>
+    <string name="vx_2064">Gizli notları geri yüklemek için PIN kodunu doğrulayın</string>
 </resources>
