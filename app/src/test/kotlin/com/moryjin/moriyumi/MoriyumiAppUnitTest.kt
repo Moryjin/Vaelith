@@ -19,15 +19,29 @@ class MoriyumiAppUnitTest {
     }
 
     @Test
-    fun stickersPoolContainsAllFiveRaritiesWith100UniqueIds() {
-        assertEquals(105, MORIYUMI_STICKERS_POOL.size)
-        assertEquals(105, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
+    fun stickersPoolContainsAllFiveRaritiesWith200UniqueIds() {
+        assertEquals(200, MORIYUMI_STICKERS_POOL.size)
+        assertEquals(200, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
         assertEquals(5, StickerRarity.entries.size)
         StickerRarity.entries.forEach { rarity ->
             assertTrue(MORIYUMI_STICKERS_POOL.any { it.rarity == rarity })
         }
         val txt = MoriyumiNoteTools.exportPlainText("عنوان", "## مرحباً **موريومي** [[رابط]]")
         assertTrue(txt.contains("مرحباً موريومي رابط"))
+    }
+
+    @Test
+    fun achievementSoundSynthesizerProducesValidNonSilentPcmWithoutClipping() {
+        val pcm = com.moryjin.moriyumi.media.AchievementSoundPlayer.synthesizePcm16(
+            listOf(
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(523.25, 0.0, 0.3, 0.35),
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(783.99, 0.1, 0.35, 0.38),
+            ),
+        )
+        assertTrue(pcm.size > 15_000)
+        assertTrue(pcm.any { kotlin.math.abs(it.toInt()) > 2_000 })
+        // Tail fade-out reaches near zero so no audio click occurs
+        assertTrue(kotlin.math.abs(pcm.last().toInt()) < 200)
     }
 
     @Test

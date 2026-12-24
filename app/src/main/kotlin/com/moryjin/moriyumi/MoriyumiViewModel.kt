@@ -42,6 +42,7 @@ import com.moryjin.moriyumi.core.model.StickerDef
 import com.moryjin.moriyumi.core.model.StickerRarity
 import com.moryjin.moriyumi.core.model.TagItem
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
+import com.moryjin.moriyumi.media.AchievementSoundPlayer
 import com.moryjin.moriyumi.media.AmbientFocusSoundEngine
 import com.moryjin.moriyumi.media.AmbientSoundPreset
 import com.moryjin.moriyumi.media.MoriyumiTtsEngine
@@ -79,6 +80,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     val voiceRecorder = VoiceNoteRecorderPlayer(appContext)
     val ttsEngine = MoriyumiTtsEngine(appContext)
     val ambientSounds = AmbientFocusSoundEngine(appContext)
+    val achievementSounds = AchievementSoundPlayer(appContext)
 
     private val _decoySessionActive = MutableStateFlow(false)
 
@@ -250,7 +252,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         gamificationFlow = gamification,
         selectedFolderFilterFlow = selectedFolderFilter,
         onOpenTab = ::openTab,
-        onStickerUnlocked = { _recentUnlockedSticker.value = it },
+        onStickerUnlocked = { st ->
+            _recentUnlockedSticker.value = st
+            achievementSounds.playForRarity(st.rarity)
+        },
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
     )
 
@@ -259,7 +264,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         storage = storage,
         todayDateKeyProvider = ::todayDateKey,
         onOpenTab = ::openTab,
-        onStickerUnlocked = { _recentUnlockedSticker.value = it },
+        onStickerUnlocked = { st ->
+            _recentUnlockedSticker.value = st
+            achievementSounds.playForRarity(st.rarity)
+        },
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
     )
 
@@ -1080,11 +1088,17 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 }
                 focusCoordinator.addSessionWords(deltaWords)
                 val isQuiet = settings.value.quietAchievements
-                if (newlyUnlocked != null && !isQuiet) {
-                    _recentUnlockedSticker.value = newlyUnlocked
+                if (newlyUnlocked != null) {
+                    achievementSounds.playForRarity(newlyUnlocked!!.rarity)
+                    if (!isQuiet) {
+                        _recentUnlockedSticker.value = newlyUnlocked
+                    }
                 }
-                if (!isQuiet) {
-                    newlyMetGoal?.let { (streakDays, metGoal) ->
+                newlyMetGoal?.let { (streakDays, metGoal) ->
+                    if (newlyUnlocked == null) {
+                        achievementSounds.playDailyGoalFanfare()
+                    }
+                    if (!isQuiet) {
                         val escNote = escalatedGoalTo?.let { trf(" · تم ترقية هدفك القادم تلقائياً إلى %1\$s كلمة!", it) }.orEmpty()
                         focusCoordinator.setDailyGoalBanner(trf("أنجزت هدف اليوم (%1\$s كلمة)! السلسلة: %2\$s يوم (+120 XP)%3\$s", metGoal, streakDays, escNote))
                     }
@@ -1203,6 +1217,70 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 refreshStickyWidgetAsync()
             }
         }
+    }
+
+    fun toggleNoteTag(noteId: String, tagId: String) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch {
+            val cur = storage.getNoteById(noteId) ?: return@launch
+            if (cur.isSecretLocked && cur.isLockedContentUnavailable) return@launch
+            val nextTags = if (tagId in cur.tagIds) cur.tagIds - tagId else cur.tagIds + tagId
+            storage.saveNote(cur.copy(tagIds = nextTags, updatedAtMs = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun previewVaultFindReplace(query: String, ignoreCase: Boolean = true): Pair<Int, Int> =
+        withContext(Dispatchers.Default) {
+            if (_decoySessionActive.value || query.isEmpty()) return@withContext 0 to 0
+            val (notes, _, _) = storage.snapshotAllForBackup()
+            val res = com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine.replaceAcrossNotes(
+                notes = notes,
+                query = query,
+                replacement = query,
+                ignoreCase = ignoreCase,
+            )
+            res.affectedNoteIds.size to res.totalReplacements
+        }
+
+    suspend fun applyVaultFindReplace(
+        query: String,
+        replacement: String,
+        ignoreCase: Boolean = true,
+    ): Pair<Int, Int> = withContext(Dispatchers.Default) {
+        if (_decoySessionActive.value || query.isEmpty()) return@withContext 0 to 0
+        val (notes, _, _) = storage.snapshotAllForBackup()
+        val res = com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine.replaceAcrossNotes(
+            notes = notes,
+            query = query,
+            replacement = replacement,
+            ignoreCase = ignoreCase,
+        )
+        res.updatedNotes.forEach { updated ->
+            storage.saveNote(updated)
+        }
+        if (res.updatedNotes.isNotEmpty()) refreshStickyWidgetAsync()
+        res.affectedNoteIds.size to res.totalReplacements
+    }
+
+    suspend fun resolveTransclusionsForReading(sourceContent: String): String =
+        withContext(Dispatchers.Default) {
+            if (_decoySessionActive.value || !sourceContent.contains("![[")) return@withContext sourceContent
+            val nowMs = System.currentTimeMillis()
+            val (notes, _, _) = storage.snapshotAllForBackup()
+            val eligible = notes.filter {
+                !it.isTrashed && !it.isSecretLocked && !it.isLockedContentUnavailable &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
+            com.moryjin.moriyumi.core.data.TransclusionResolver.resolve(
+                sourceContent = sourceContent,
+                lookupByTitle = { titleQuery ->
+                    MoriyumiKnowledgeEngine.resolveTargetNote(titleQuery, eligible)?.content
+                },
+            )
+        }
+
+    fun playAchievementPreviewSound() {
+        achievementSounds.playForRarity(StickerRarity.EPIC)
     }
 
     fun createFolder(name: String, colorHex: String = "#7BE3FF") {
@@ -1703,6 +1781,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         storage.secretKeyManager.wipeActiveDek()
         ambientSounds.stop()
+        achievementSounds.release()
         voiceRecorder.release()
         ttsEngine.release()
     }

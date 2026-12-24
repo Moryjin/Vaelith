@@ -269,6 +269,7 @@ private data class EditorAsyncIndex(
     val readingBlocks: List<ReadingBlock> = emptyList(),
     val checklistItems: List<ChecklistLineItem> = emptyList(),
     val audioMarkers: List<AudioTimestampMarker> = emptyList(),
+    val resolvedReadingText: String = "",
 )
 
 private const val MASSIVE_TEXT_THRESHOLD_CHARS = 18_000
@@ -305,6 +306,7 @@ fun NoteEditorScreen(
     val focusSession by vm.focusSession.collectAsStateWithLifecycle()
     val allSummaries by vm.activeSummaries.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val vaultTags by vm.tags.collectAsStateWithLifecycle()
     val snapshots by vm.observeSnapshots(noteId).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var loadedNote by remember(noteId) { mutableStateOf<NoteItem?>(null) }
@@ -803,18 +805,23 @@ fun NoteEditorScreen(
         val textSnapshot = bodyField.text
         val readingModeNow = isReadingMode
         if (textSnapshot.length > 4_000) delay(280L)
+        val resolvedReading = if (readingModeNow && textSnapshot.contains("![[")) {
+            vm.resolveTransclusionsForReading(textSnapshot)
+        } else {
+            textSnapshot
+        }
         val computed = withContext(Dispatchers.Default) {
             val wc = countWords(textSnapshot)
             val mins = estimateReadingTimeMinutes(textSnapshot)
             val links = if (textSnapshot.contains("[[")) MoriyumiKnowledgeEngine.extractWikiLinks(textSnapshot) else emptyList()
             val tags = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractInlineTags(textSnapshot) else emptyList()
             val outlineList = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractOutline(textSnapshot) else emptyList()
-            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(textSnapshot) else emptyList()
+            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(resolvedReading) else emptyList()
             val checks = if (textSnapshot.contains("[ ]") || textSnapshot.contains("[x]", true)) {
                 MoriyumiNoteTools.parseChecklistItems(textSnapshot)
             } else emptyList()
             val markers = if (textSnapshot.contains("[⏱")) AudioMarkerParser.extractMarkers(textSnapshot) else emptyList()
-            EditorAsyncIndex(wc, mins, links, tags, outlineList, blocks, checks, markers)
+            EditorAsyncIndex(wc, mins, links, tags, outlineList, blocks, checks, markers, resolvedReading)
         }
         asyncIndex = computed
     }
@@ -2033,7 +2040,7 @@ fun NoteEditorScreen(
                     if (bionicReadingEnabled && bodyField.text.isNotBlank()) {
                         item {
                             CollapsibleBionicReadingPanel(
-                                content = bodyField.text,
+                                content = asyncIndex.resolvedReadingText.ifBlank { bodyField.text },
                                 bionicEnabled = true,
                             )
                         }
@@ -2573,6 +2580,13 @@ fun NoteEditorScreen(
             note = currentLoadedForProps,
             planets = solarPlanets,
             activeAmbientSound = activeAmbientSound,
+            availableTags = vaultTags,
+            onToggleTag = { tagId ->
+                val baseProps = loadedNote ?: currentLoadedForProps
+                val nextTags = if (tagId in baseProps.tagIds) baseProps.tagIds - tagId else baseProps.tagIds + tagId
+                vm.toggleNoteTag(baseProps.id, tagId)
+                loadedNote = baseProps.copy(tagIds = nextTags)
+            },
             onColorChange = { hex ->
                 vm.updateNoteColor(currentLoadedForProps.id, hex)
                 loadedNote = (loadedNote ?: currentLoadedForProps).copy(colorHex = hex)

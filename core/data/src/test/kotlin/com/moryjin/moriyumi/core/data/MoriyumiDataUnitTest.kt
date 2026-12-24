@@ -20,18 +20,24 @@ import java.util.zip.ZipInputStream
 class MoriyumiDataUnitTest {
 
     @Test
-    fun stickersPoolHasExactly100UniqueStickersAcrossFiveTiers() {
-        assertEquals(105, MORIYUMI_STICKERS_POOL.size)
-        assertEquals(105, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
-        assertEquals(35, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.COMMON })
-        assertEquals(29, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.RARE })
-        assertEquals(21, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.EPIC })
-        assertEquals(14, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.LEGENDARY })
-        assertEquals(6, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.MYTHIC })
+    fun stickersPoolHasExactly200UniqueStickersAcrossFiveTiers() {
+        assertEquals(200, MORIYUMI_STICKERS_POOL.size)
+        assertEquals(200, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
+        assertEquals(65, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.COMMON })
+        assertEquals(55, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.RARE })
+        assertEquals(40, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.EPIC })
+        assertEquals(26, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.LEGENDARY })
+        assertEquals(14, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.MYTHIC })
         // Preserve legacy st_01..st_25 compatibility
         for (i in 1..25) {
             val id = "st_" + i.toString().padStart(2, '0')
             assertTrue("Missing legacy sticker $id", MORIYUMI_STICKERS_POOL.any { it.id == id })
+        }
+        // Verify massively expanded 57 milestones across all 6 metrics
+        assertEquals(57, MoriyumiGamificationEngine.MILESTONES.size)
+        assertEquals(57, MoriyumiGamificationEngine.MILESTONES.map { it.id }.toSet().size)
+        MilestoneMetric.entries.forEach { metric ->
+            assertTrue("Missing metric $metric", MoriyumiGamificationEngine.MILESTONES.any { it.metric == metric })
         }
     }
 

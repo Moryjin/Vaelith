@@ -140,6 +140,7 @@ fun ObsidianVaultDrawerContent(
     val gam by vm.gamification.collectAsState()
     val notes by vm.activeSummaries.collectAsState()
     val folders by vm.folders.collectAsState()
+    val vaultTags by vm.tags.collectAsState()
     val selectedFolderId by vm.selectedFolderFilter.collectAsState()
     val selectedTag by vm.selectedInlineTagFilter.collectAsState()
 
@@ -147,14 +148,20 @@ fun ObsidianVaultDrawerContent(
         MORIYUMI_STICKERS_POOL.firstOrNull { it.id == settings.pinnedEmblemId }
     }
     val expandedFolders = remember { mutableStateMapOf<String, Boolean>() }
-    val inlineTags = remember(notes) {
+    val inlineTags = remember(notes, vaultTags) {
+        val tagNameById = vaultTags.associate { it.id to it.name }
         val counts = LinkedHashMap<String, Int>()
+        vaultTags.forEach { t -> counts.putIfAbsent(t.name, 0) }
         notes.forEach { n ->
             if (!n.isSecretLocked) {
-                n.cachedInlineTags.forEach { t -> counts[t] = (counts[t] ?: 0) + 1 }
+                val combinedForNote = LinkedHashSet<String>()
+                combinedForNote.addAll(n.cachedInlineTags)
+                n.tagIds.mapNotNull { tagNameById[it] }.forEach { combinedForNote.add(it) }
+                combinedForNote.forEach { t -> counts[t] = (counts[t] ?: 0) + 1 }
             }
         }
-        counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
+        counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key to it.value }
     }
     val totalLinks = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedLinkCount } }
     val totalWords = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedWordCount } }

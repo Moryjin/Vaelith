@@ -125,10 +125,21 @@ fun VaelithNeonStudiosHubSheet(
     var activeTab by remember { mutableIntStateOf(0) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    // Tab 0 state (Books, Wrapped & Spark)
+    // Tab 0 state (Books, Wrapped, Spark & Cross-Vault Find/Replace)
     val wrapped = remember(summaries) { VaelithWrappedEngine.buildReport(summaries) }
     var bookTitle by remember { mutableStateOf(tr("مخطوطة فاليث")) }
     var bookAuthor by remember { mutableStateOf("") }
+    var vaultFindQuery by remember { mutableStateOf("") }
+    var vaultReplaceQuery by remember { mutableStateOf("") }
+    var vaultIgnoreCase by remember { mutableStateOf(true) }
+    var vaultFindPreview by remember { mutableStateOf(0 to 0) }
+    LaunchedEffect(vaultFindQuery, vaultIgnoreCase) {
+        vaultFindPreview = if (vaultFindQuery.isBlank()) {
+            0 to 0
+        } else {
+            vm.previewVaultFindReplace(vaultFindQuery, vaultIgnoreCase)
+        }
+    }
 
     // Tab 1 state (Selective PDF, Watermark, PDF Toolkit & Custom Fonts)
     var includeTitle by remember { mutableStateOf(true) }
@@ -392,6 +403,73 @@ fun VaelithNeonStudiosHubSheet(
                         onDismissSheet = onDismiss,
                         onStatusMessage = { statusMessage = it },
                     )
+
+                    // Cross-Vault Find & Replace (ProjectFindReplaceEngine)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = c.background.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                tr("البحث والاستبدال في كامل الخزنة"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = c.foreground,
+                            )
+                            OutlinedTextField(
+                                value = vaultFindQuery,
+                                onValueChange = { vaultFindQuery = it },
+                                label = { Text(tr("النص المراد البحث عنه")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = vaultReplaceQuery,
+                                onValueChange = { vaultReplaceQuery = it },
+                                label = { Text(tr("النص البديل")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NeonCheckPill(
+                                    label = tr("تجاهل حالة الأحرف"),
+                                    checked = vaultIgnoreCase,
+                                    onCheckedChange = { vaultIgnoreCase = it },
+                                )
+                                if (vaultFindQuery.isNotBlank()) {
+                                    Text(
+                                        text = trf("%1\$s تطابق في %2\$s ملاحظة", vaultFindPreview.second, vaultFindPreview.first),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (vaultFindPreview.second > 0) c.primary else c.muted,
+                                    )
+                                }
+                            }
+                            Button(
+                                enabled = vaultFindQuery.isNotBlank() && vaultFindPreview.second > 0 && !isDecoySession,
+                                onClick = {
+                                    VaelithHaptics.confirm(view, hapticsPreset)
+                                    scope.launch {
+                                        val (affectedNotes, totalReplaced) = vm.applyVaultFindReplace(
+                                            query = vaultFindQuery,
+                                            replacement = vaultReplaceQuery,
+                                            ignoreCase = vaultIgnoreCase,
+                                        )
+                                        vaultFindPreview = 0 to 0
+                                        statusMessage = trf("تم استبدال %1\$s موضع في %2\$s ملاحظة بنجاح ✨", totalReplaced, affectedNotes)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = c.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(tr("استبدال في كامل الخزنة"))
+                            }
+                        }
+                    }
 
                     // Quick EPUB 3 Book Compiler
                     Surface(

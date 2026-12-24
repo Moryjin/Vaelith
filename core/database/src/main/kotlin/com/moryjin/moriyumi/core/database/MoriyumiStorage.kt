@@ -210,6 +210,7 @@ class MoriyumiStorage(context: Context) {
                 cachedInlineTags = runCatching { json.decodeFromString<List<String>>(it.cachedInlineTagsJson) }.getOrDefault(emptyList()),
                 cachedChecklistDone = it.cachedChecklistDone,
                 cachedChecklistTotal = it.cachedChecklistTotal,
+                tagIds = runCatching { json.decodeFromString<List<String>>(it.tagIdsJson) }.getOrDefault(emptyList()),
             )
         }
     }.flowOn(Dispatchers.Default)

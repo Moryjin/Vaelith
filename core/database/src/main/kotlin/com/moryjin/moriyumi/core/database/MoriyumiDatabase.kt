@@ -107,6 +107,7 @@ data class NoteSummaryRow(
     val cachedInlineTagsJson: String = "[]",
     val cachedChecklistDone: Int = 0,
     val cachedChecklistTotal: Int = 0,
+    val tagIdsJson: String = "[]",
 )
 
 @Entity(tableName = "folders")
@@ -245,7 +246,11 @@ interface NoteDao {
                CASE
                    WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
                    ELSE cachedChecklistTotal
-               END AS cachedChecklistTotal
+               END AS cachedChecklistTotal,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN '[]'
+                   ELSE tagIdsJson
+               END AS tagIdsJson
         FROM notes
         WHERE isTrashed = 0
         ORDER BY isPinned DESC, updatedAtMs DESC

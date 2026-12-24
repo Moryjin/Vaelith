@@ -200,9 +200,15 @@ fun FoldersAndTagsScreen(
                 }
             }
             items(tags, key = { it.id }) { t ->
+                val tagUseCount = remember(summaries, t.id, t.name) {
+                    summaries.count { !it.isSecretLocked && (t.id in it.tagIds || it.cachedInlineTags.any { inline -> inline.equals(t.name, ignoreCase = true) }) }
+                }
                 AtelierCard(contentPadding = PaddingValues(14.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        AtelierChip(label = "#${t.name}", containerColor = c.secondarySoft, contentColor = c.secondary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AtelierChip(label = "#${t.name}", containerColor = c.secondarySoft, contentColor = c.secondary)
+                            Text(trf("%1\$s فصل/ملاحظة", tagUseCount), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                        }
                         IconButton(onClick = { vm.deleteTag(t.id) }) {
                             Icon(Icons.Rounded.Delete, contentDescription = tr("حذف الوسم"), tint = c.error)
                         }

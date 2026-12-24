@@ -442,6 +442,8 @@ fun NotePowerPropertiesDialog(
     note: NoteItem,
     planets: List<SolarPlanetDef>,
     activeAmbientSound: AmbientSoundPreset,
+    availableTags: List<com.moryjin.moriyumi.core.model.TagItem> = emptyList(),
+    onToggleTag: (String) -> Unit = {},
     onColorChange: (String?) -> Unit,
     onMoodChange: (String?) -> Unit,
     onKanbanChange: (KanbanStatus) -> Unit,
@@ -491,6 +493,33 @@ fun NotePowerPropertiesDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (active) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+
+                // 1b. Manual Vault Tags Picker (TagItem -> note.tagIds)
+                if (availableTags.isNotEmpty()) {
+                    item {
+                        Text(tr("🏷️ وسوم الخزنة"), style = MaterialTheme.typography.labelLarge, color = c.muted)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(availableTags, key = { it.id }) { tag ->
+                                val active = tag.id in note.tagIds
+                                val tagColor = parseHexColor(tag.colorHex, c.secondary)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) tagColor.copy(alpha = 0.24f) else c.surfaceTint.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (active) tagColor else c.border),
+                                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onToggleTag(tag.id) },
+                                ) {
+                                    Text(
+                                        text = "${if (active) "✓ " else ""}#${tag.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) tagColor else c.foreground,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }

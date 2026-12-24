@@ -164,8 +164,21 @@ fun GamificationScreen(
     var albumFilter by remember { mutableStateOf(StickerAlbumFilter.ALL) }
     val todayKey = remember { vm.todayDateKey() }
     val milestones = remember(gam) { MoriyumiGamificationEngine.milestoneProgressList(gam) }
-    val wordMilestones = remember(milestones) { milestones.filterNot { it.def.isStreak } }
-    val streakMilestones = remember(milestones) { milestones.filter { it.def.isStreak } }
+    var selectedMilestoneTab by remember { mutableIntStateOf(0) }
+    val filteredMilestones = remember(milestones, selectedMilestoneTab) {
+        when (selectedMilestoneTab) {
+            1 -> milestones.filter { it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.WORDS }
+            2 -> milestones.filter { it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.STREAK }
+            3 -> milestones.filter { it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.DAILY_GOALS }
+            4 -> milestones.filter {
+                it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.XP ||
+                    it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.TREES ||
+                    it.def.metric == com.moryjin.moriyumi.core.data.MilestoneMetric.STICKERS
+            }
+            else -> milestones
+        }
+    }
+    var showAllMilestonesExpanded by remember { mutableStateOf(false) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
     LaunchedEffect(Unit) {
@@ -311,27 +324,77 @@ fun GamificationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(trf("محطات الإنجاز (%1\$s / %2\$s)", milestones.count { it.isUnlocked }, milestones.size), style = MaterialTheme.typography.titleMedium, color = c.foreground)
-                            AtelierChip(
-                                label = if (settings.quietAchievements) tr("هادئ بلا مقاطعة") else tr("تنبيه فوري"),
-                                containerColor = c.secondarySoft,
-                                contentColor = c.secondary,
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = c.primary.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                        vm.playAchievementPreviewSound()
+                                    },
+                                ) {
+                                    Text(
+                                        text = tr("🔊 نغمة الإنجاز"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                                AtelierChip(
+                                    label = if (settings.quietAchievements) tr("هادئ بلا مقاطعة") else tr("تنبيه فوري"),
+                                    containerColor = c.secondarySoft,
+                                    contentColor = c.secondary,
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = tr("إنجازات الكلمات"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = c.primary,
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val tabs = listOf(
+                                0 to tr("الكل"),
+                                1 to tr("إنجازات الكلمات"),
+                                2 to tr("إنجازات الاستمرارية"),
+                                3 to tr("أهداف اليوم"),
+                                4 to tr("الخزنة والألبوم"),
                             )
-                            wordMilestones.forEach { mp ->
+                            items(tabs, key = { it.first }) { (idx, label) ->
+                                val active = selectedMilestoneTab == idx
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) c.primary.copy(alpha = 0.18f) else c.surfaceTint.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (active) c.primary else c.border),
+                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                        selectedMilestoneTab = idx
+                                        showAllMilestonesExpanded = false
+                                    },
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) c.primary else c.muted,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val visibleMilestones = if (showAllMilestonesExpanded) filteredMilestones else filteredMilestones.take(12)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            visibleMilestones.forEach { mp ->
+                                val unitLabel = when (mp.def.metric) {
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.WORDS -> tr("كلمة")
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.STREAK -> tr("يوم")
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.DAILY_GOALS -> tr("هدف")
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.XP -> "XP"
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.TREES -> tr("شجرة")
+                                    com.moryjin.moriyumi.core.data.MilestoneMetric.STICKERS -> tr("ملصق")
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                                             Icon(
                                                 imageVector = if (mp.isUnlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
                                                 contentDescription = null,
@@ -345,7 +408,7 @@ fun GamificationScreen(
                                             )
                                         }
                                         Text(
-                                            text = "\u2066${numberFmt.format(mp.currentValue.coerceAtMost(mp.def.targetValue))} / ${numberFmt.format(mp.def.targetValue)}\u2069 ${tr("كلمة")}",
+                                            text = "\u2066${numberFmt.format(mp.currentValue.coerceAtMost(mp.def.targetValue))} / ${numberFmt.format(mp.def.targetValue)}\u2069 $unitLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (mp.isUnlocked) c.success else c.primary,
                                         )
@@ -358,43 +421,14 @@ fun GamificationScreen(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = tr("إنجازات الاستمرارية"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = c.primary,
-                            )
-                            streakMilestones.forEach { mp ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(
-                                                imageVector = if (mp.isUnlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
-                                                contentDescription = null,
-                                                tint = if (mp.isUnlocked) c.success else c.muted,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = tr(mp.def.titleAr),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (mp.isUnlocked) c.foreground else c.muted,
-                                            )
-                                        }
-                                        Text(
-                                            text = "\u2066${numberFmt.format(mp.currentValue.coerceAtMost(mp.def.targetValue))} / ${numberFmt.format(mp.def.targetValue)}\u2069 ${tr("يوم")}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (mp.isUnlocked) c.success else c.primary,
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { mp.progress },
-                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                                        color = if (mp.isUnlocked) c.success else c.primary,
-                                        trackColor = c.border,
+                            if (filteredMilestones.size > 12) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showAllMilestonesExpanded = !showAllMilestonesExpanded },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) {
+                                    Text(
+                                        text = if (showAllMilestonesExpanded) tr("عرض أقل") else trf("عرض كل المحطات (%1\$s)", filteredMilestones.size),
+                                        color = c.primary,
                                     )
                                 }
                             }

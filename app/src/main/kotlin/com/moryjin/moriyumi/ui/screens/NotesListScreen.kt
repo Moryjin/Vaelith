@@ -282,6 +282,7 @@ fun NotesStudioScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val notes by vm.activeSummaries.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val vaultTags by vm.tags.collectAsStateWithLifecycle()
     val drawerFolderFilter by vm.selectedFolderFilter.collectAsStateWithLifecycle()
     val drawerTagFilter by vm.selectedInlineTagFilter.collectAsStateWithLifecycle()
     val selectedColorFilter by vm.selectedColorFilter.collectAsStateWithLifecycle()
@@ -316,7 +317,12 @@ fun NotesStudioScreen(
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val folderCounts = remember(notes) { notes.groupingBy { it.folderId }.eachCount() }
 
-    val filtered = remember(notes, folders, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
+    val filtered = remember(notes, folders, vaultTags, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
+        val matchingManualTagIds = if (drawerTagFilter != null) {
+            vaultTags.filter { it.name.equals(drawerTagFilter, ignoreCase = true) }.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
         val q = searchQuery.trim()
         val sqlHits = sqlSearchMatchedIds
         val usesPowerOps = q.contains(':') || q.contains('#') || q.contains('"') || q.startsWith('-') || q.contains(" -")
@@ -333,7 +339,8 @@ fun NotesStudioScreen(
             val matchFolder = drawerFolderFilter == null || note.folderId == drawerFolderFilter
             val matchColor = selectedColorFilter == null || note.colorHex.equals(selectedColorFilter, ignoreCase = true)
             val matchTag = drawerTagFilter == null ||
-                note.cachedInlineTags.any { it.equals(drawerTagFilter, ignoreCase = true) }
+                note.cachedInlineTags.any { it.equals(drawerTagFilter, ignoreCase = true) } ||
+                (matchingManualTagIds.isNotEmpty() && note.tagIds.any { it in matchingManualTagIds })
             val matchTab = when (filter) {
                 VaultNotesFilter.ALL -> true
                 VaultNotesFilter.PINNED -> note.isPinned
