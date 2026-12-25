@@ -284,7 +284,9 @@ private fun KanbanBoardPane(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val nowMs = System.currentTimeMillis()
                     items(items, key = { it.id }) { note ->
+                        val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = c.surfaceElevated,
@@ -293,19 +295,30 @@ private fun KanbanBoardPane(
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = if (note.isSecretLocked) "ملاحظة سرّية" else deriveDisplayTitle(note.title, note.excerpt),
+                                    text = when {
+                                        note.isSecretLocked -> "ملاحظة سرّية"
+                                        isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                        else -> deriveDisplayTitle(note.title, note.excerpt)
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = c.foreground,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (!note.isSecretLocked && note.excerpt.isNotBlank()) {
+                                if (!note.isSecretLocked && !isCapsuleSealed && note.excerpt.isNotBlank()) {
                                     Text(
                                         text = note.excerpt,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = c.muted,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else if (isCapsuleSealed && !note.isSecretLocked) {
+                                    Text(
+                                        text = "كبسولة زمنية مغلقة حتى الموعد المحدد",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.muted,
+                                        maxLines = 1,
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -508,7 +521,9 @@ private fun CalendarMonthPane(
             }
             Spacer(modifier = Modifier.height(12.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                val nowMs = System.currentTimeMillis()
                 items(selectedNotes, key = { it.id }) { note ->
+                    val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = c.surfaceElevated,
@@ -517,11 +532,23 @@ private fun CalendarMonthPane(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = if (note.isSecretLocked) "ملاحظة سرّية" else deriveDisplayTitle(note.title, note.excerpt),
+                                text = when {
+                                    note.isSecretLocked -> "ملاحظة سرّية"
+                                    isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                    else -> deriveDisplayTitle(note.title, note.excerpt)
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = c.foreground,
                             )
-                            Text("${note.cachedWordCount} كلمة", style = MaterialTheme.typography.labelSmall, color = c.muted)
+                            Text(
+                                text = when {
+                                    note.isSecretLocked -> "مشفّر"
+                                    isCapsuleSealed -> "كبسولة مختومة"
+                                    else -> "${note.cachedWordCount} كلمة"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.muted,
+                            )
                         }
                     }
                 }
@@ -565,6 +592,9 @@ private fun RemindersPane(
     val scheduled = remember(summaries) {
         summaries.filter { it.reminderAtMs != null }.sortedBy { it.reminderAtMs }
     }
+    val unscheduled = remember(summaries) {
+        summaries.filter { it.reminderAtMs == null && !it.isSecretLocked }.take(20)
+    }
     val formatter = remember {
         DateTimeFormatter.ofPattern("yyyy-MM-dd · HH:mm").withZone(ZoneId.systemDefault())
     }
@@ -573,14 +603,21 @@ private fun RemindersPane(
         Text("التذكيرات المجدولة (${scheduled.size})", style = MaterialTheme.typography.titleMedium, color = c.foreground)
         Text("تعمل التذكيرات في الخلفية عبر شريط النظام وتدعم التكرار اليومي والأسبوعي", style = MaterialTheme.typography.bodySmall, color = c.muted)
         Spacer(modifier = Modifier.height(12.dp))
-        if (scheduled.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد تذكيرات نشطة حالياً — اختر أي ملاحظة أدناه لجدولة تذكير سريع بعد ساعة أو غداً", color = c.muted)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                items(scheduled, key = { it.id }) { note ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            if (scheduled.isEmpty()) {
+                item(key = "empty_scheduled") {
+                    Text(
+                        "لا توجد تذكيرات نشطة حالياً — اختر أي ملاحظة أدناه لجدولة تذكير سريع بعد ساعة أو غداً",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            } else {
+                val nowMs = System.currentTimeMillis()
+                items(scheduled, key = { "sched_${it.id}" }) { note ->
                     val atMs = note.reminderAtMs ?: 0L
+                    val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = c.surfaceElevated,
@@ -594,7 +631,11 @@ private fun RemindersPane(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (note.isSecretLocked) "ملاحظة سرّية" else deriveDisplayTitle(note.title, note.excerpt),
+                                    text = when {
+                                        note.isSecretLocked -> "ملاحظة سرّية"
+                                        isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                        else -> deriveDisplayTitle(note.title, note.excerpt)
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = c.foreground,
                                 )
@@ -618,6 +659,60 @@ private fun RemindersPane(
                                     modifier = Modifier.clickable { onSetReminder(note.id, null, ReminderRepeat.NONE) },
                                 ) {
                                     Text("إلغاء", style = MaterialTheme.typography.labelSmall, color = c.error, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (unscheduled.isNotEmpty()) {
+                item(key = "quick_schedule_header") {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("جدولة تذكير سريع لملاحظة", style = MaterialTheme.typography.titleSmall, color = c.primary)
+                }
+                val nowQuickMs = System.currentTimeMillis()
+                items(unscheduled, key = { "quick_${it.id}" }) { note ->
+                    val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowQuickMs
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = c.surface,
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (isCapsuleSealed) note.title.ifBlank { "كبسولة زمنية مختومة" } else deriveDisplayTitle(note.title, note.excerpt),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).clickable { onOpenNote(note.id) },
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = c.primary.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.clickable {
+                                        onSetReminder(note.id, System.currentTimeMillis() + 3_600_000L, ReminderRepeat.NONE)
+                                    },
+                                ) {
+                                    Text("+1 ساعة", style = MaterialTheme.typography.labelSmall, color = c.primary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = c.surfaceElevated,
+                                    border = BorderStroke(1.dp, c.border),
+                                    modifier = Modifier.clickable {
+                                        onSetReminder(note.id, System.currentTimeMillis() + 86_400_000L, ReminderRepeat.NONE)
+                                    },
+                                ) {
+                                    Text("غداً", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
                                 }
                             }
                         }

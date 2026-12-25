@@ -97,6 +97,7 @@ data class NoteSummaryRecord(
     val cachedInlineTagsJson: String = "[]",
     val cachedChecklistDone: Int = 0,
     val cachedChecklistTotal: Int = 0,
+    val tagIdsJson: String = "[]",
 )
 
 data class FolderRecord(
@@ -481,6 +482,7 @@ class VaelithDesktopDatabase(
                             cachedInlineTagsJson = rs.getString(28),
                             cachedChecklistDone = rs.getInt(29),
                             cachedChecklistTotal = rs.getInt(30),
+                            tagIdsJson = rs.getString(31),
                         ),
                     )
                 }
@@ -826,6 +828,48 @@ class VaelithDesktopDatabase(
         }
     }
 
+    fun queryAllSnapshots(): List<NoteSnapshotRecord> = synchronized(lock) {
+        ensureOpen()
+        connection.prepareStatement(
+            "SELECT id, noteId, title, content, savedAtMs FROM note_snapshots ORDER BY savedAtMs DESC",
+        ).use { ps ->
+            ps.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        add(
+                            NoteSnapshotRecord(
+                                id = rs.getString(1),
+                                noteId = rs.getString(2),
+                                title = rs.getString(3),
+                                content = rs.getString(4),
+                                savedAtMs = rs.getLong(5),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun upsertSnapshots(snapshots: List<NoteSnapshotRecord>) {
+        if (snapshots.isEmpty()) return
+        withTransaction {
+            connection.prepareStatement(
+                "INSERT OR REPLACE INTO note_snapshots (id, noteId, title, content, savedAtMs) VALUES (?, ?, ?, ?, ?)",
+            ).use { ps ->
+                for (snapshot in snapshots) {
+                    ps.setString(1, snapshot.id)
+                    ps.setString(2, snapshot.noteId)
+                    ps.setString(3, snapshot.title)
+                    ps.setString(4, snapshot.content)
+                    ps.setLong(5, snapshot.savedAtMs)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
+            }
+        }
+    }
+
     fun insertSnapshot(snapshot: NoteSnapshotRecord) = synchronized(lock) {
         ensureOpen()
         connection.prepareStatement(
@@ -1158,6 +1202,23 @@ class VaelithDesktopDatabase(
         }
     }
 
+    fun resetPlanetForDeletedCustomPlanet(planetId: String) = synchronized(lock) {
+        ensureOpen()
+        connection.prepareStatement("UPDATE notes SET planetId = 'earth', moonId = NULL WHERE planetId = ?").use { ps ->
+            ps.setString(1, planetId)
+            ps.executeUpdate()
+        }
+    }
+
+    fun checkpointTruncate() = synchronized(lock) {
+        ensureOpen()
+        runCatching {
+            connection.createStatement().use { stmt ->
+                stmt.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+        }
+    }
+
     fun deleteAllCustomPlanets() = synchronized(lock) {
         ensureOpen()
         connection.createStatement().use { it.executeUpdate("DELETE FROM custom_planets") }
@@ -1467,16 +1528,17 @@ class VaelithDesktopDatabase(
             SELECT id,
                    CASE WHEN isSecretLocked = 1 THEN '' ELSE title END AS title,
                    CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN '' ELSE cachedExcerpt END AS excerpt,
-                   CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWordCount END AS cachedWordCount,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE cachedWordCount END AS cachedWordCount,
                    CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE LENGTH(cachedExcerpt) END AS charCount,
                    folderId, isFavorite, isPinned,
                    timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId, treeNodeImageUri,
                    colorHex, noteKind, moodEmoji, kanbanStatus, reminderAtMs, isStatusBarPinned,
                    calendarDateKey, planetId, moonId, countryCode, isSecretLocked, timeCapsuleUnlockAtMs,
-                   CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWikiLinksCount END AS cachedWikiLinksCount,
-                   CASE WHEN isSecretLocked = 1 THEN '[]' ELSE cachedInlineTagsJson END AS cachedInlineTagsJson,
-                   CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistDone END AS cachedChecklistDone,
-                   CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistTotal END AS cachedChecklistTotal
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE cachedWikiLinksCount END AS cachedWikiLinksCount,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN '[]' ELSE cachedInlineTagsJson END AS cachedInlineTagsJson,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE cachedChecklistDone END AS cachedChecklistDone,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN 0 ELSE cachedChecklistTotal END AS cachedChecklistTotal,
+                   CASE WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (strftime('%s','now') * 1000)) THEN '[]' ELSE tagIdsJson END AS tagIdsJson
             FROM notes
             WHERE isTrashed = 0
             ORDER BY isPinned DESC, updatedAtMs DESC

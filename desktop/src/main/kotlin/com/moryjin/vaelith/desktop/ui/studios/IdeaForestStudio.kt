@@ -554,14 +554,18 @@ fun IdeaForestStudio(
                             color = c.surface,
                             border = BorderStroke(1.dp, c.border),
                             modifier = Modifier.clickable {
-                                val img = WindowsFileDialogs.pickOpenFile(title = "اختر صورة للعقدة", allowedExtensions = listOf("png", "jpg", "jpeg", "webp"))
-                                if (img != null) {
-                                    uiScope.launch {
-                                        val saved = controller.repo.saveAttachmentFromFile(img, AttachmentType.IMAGE)
-                                        val note = controller.repo.getNoteById(targetNode.noteId) ?: return@launch
-                                        controller.repo.upsertNote(note.copy(treeNodeImageUri = saved.uri))
-                                        controller.postStatusMessage("تم تعيين صورة العقدة بنجاح")
+                                uiScope.launch {
+                                    val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        WindowsFileDialogs.pickOpenFile(title = "اختر صورة للعقدة", allowedExtensions = listOf("png", "jpg", "jpeg", "webp"))
+                                    } ?: return@launch
+                                    val note = controller.repo.getNoteById(targetNode.noteId, unlockSecret = false) ?: return@launch
+                                    if (note.isSecretLocked || (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()) {
+                                        controller.postStatusMessage("لا يمكن تعديل صورة عقدة سرّية أو مختومة")
+                                        return@launch
                                     }
+                                    val saved = controller.repo.saveAttachmentFromFile(img, AttachmentType.IMAGE)
+                                    controller.repo.upsertNote(note.copy(treeNodeImageUri = saved.uri))
+                                    controller.postStatusMessage("تم تعيين صورة العقدة بنجاح")
                                 }
                             },
                         ) {

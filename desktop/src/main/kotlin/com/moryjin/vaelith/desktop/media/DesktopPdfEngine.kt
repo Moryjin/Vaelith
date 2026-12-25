@@ -24,10 +24,25 @@ import java.nio.file.Path
  * Pure-JVM PDF rendering and vector Ink annotation export engine backed by Apache PDFBox 3.0.4.
  */
 object DesktopPdfEngine {
+    private const val MAX_PDF_FILE_BYTES = 100L * 1024L * 1024L
+    private const val MAX_RENDER_WIDTH_PX = 2400f
+    private const val MAX_RENDER_HEIGHT_PX = 3200f
+
+    private fun validatePdfFileSize(pdfPath: Path) {
+        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
+        val size = Files.size(pdfPath)
+        require(size in 1L..MAX_PDF_FILE_BYTES) { "حجم ملف PDF يتجاوز الحد الآمن (100 MB)." }
+    }
 
     fun getPageCount(pdfPath: Path): Int {
-        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
-        return Loader.loadPDF(pdfPath.toFile()).use { it.numberOfPages }
+        validatePdfFileSize(pdfPath)
+        return Loader.loadPDF(
+            pdfPath.toFile(),
+            "",
+            null,
+            null,
+            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+        ).use { it.numberOfPages }
     }
 
     fun renderPageToBufferedImage(
@@ -35,12 +50,24 @@ object DesktopPdfEngine {
         pageIndex: Int,
         dpi: Float = 144f,
     ): BufferedImage {
-        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
-        return Loader.loadPDF(pdfPath.toFile()).use { doc ->
+        validatePdfFileSize(pdfPath)
+        return Loader.loadPDF(
+            pdfPath.toFile(),
+            "",
+            null,
+            null,
+            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+        ).use { doc ->
             require(doc.numberOfPages > 0) { "ملف PDF لا يحتوي على صفحات." }
             val clamped = pageIndex.coerceIn(0, doc.numberOfPages - 1)
+            val box = doc.getPage(clamped).mediaBox
+            val ptW = box.width.coerceAtLeast(1f)
+            val ptH = box.height.coerceAtLeast(1f)
+            val maxDpiByW = (MAX_RENDER_WIDTH_PX * 72f) / ptW
+            val maxDpiByH = (MAX_RENDER_HEIGHT_PX * 72f) / ptH
+            val safeDpi = minOf(dpi.coerceIn(48f, 300f), maxDpiByW, maxDpiByH).coerceAtLeast(36f)
             val renderer = PDFRenderer(doc)
-            renderer.renderImageWithDPI(clamped, dpi.coerceIn(48f, 300f))
+            renderer.renderImageWithDPI(clamped, safeDpi)
         }
     }
 
@@ -234,7 +261,7 @@ object DesktopPdfEngine {
             val merger = PDFMergerUtility()
             merger.destinationFileName = tmpOut.toAbsolutePath().toString()
             inputs.forEach { p ->
-                require(Files.isRegularFile(p)) { "الملف غير موجود: $p" }
+                validatePdfFileSize(p)
                 merger.addSource(p.toFile())
             }
             merger.mergeDocuments(org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache())
@@ -249,11 +276,17 @@ object DesktopPdfEngine {
      * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF page-range split using Apache PDFBox 3.0.4 (atomic temp-file output).
      */
     fun splitPdfRange(sourcePdf: Path, fromPage: Int, toPage: Int, outputPdf: Path) {
-        require(Files.isRegularFile(sourcePdf)) { "ملف PDF غير موجود: $sourcePdf" }
+        validatePdfFileSize(sourcePdf)
         outputPdf.parent?.let { Files.createDirectories(it) }
         val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_split_", ".pdf.tmp")
         try {
-            Loader.loadPDF(sourcePdf.toFile()).use { sourceDoc ->
+            Loader.loadPDF(
+                sourcePdf.toFile(),
+                "",
+                null,
+                null,
+                org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+            ).use { sourceDoc ->
                 val total = sourceDoc.numberOfPages
                 require(total > 0) { "ملف PDF فارغ." }
                 val start = fromPage.coerceIn(1, total)

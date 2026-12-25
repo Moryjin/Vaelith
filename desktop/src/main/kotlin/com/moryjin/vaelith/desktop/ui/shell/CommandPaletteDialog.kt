@@ -167,7 +167,7 @@ fun CommandPaletteDialog(
                     title = "قفل الخزنة الآن",
                     subtitle = "تأمين الشاشة والعودة لقفل رمز PIN",
                     categoryLabel = "أمان",
-                    shortcutHint = "Ctrl+L",
+                    shortcutHint = "Ctrl+Shift+L",
                     icon = Icons.Rounded.Lock,
                     onExecute = {
                         onDismiss()
@@ -195,25 +195,35 @@ fun CommandPaletteDialog(
             }
 
             // Notes
+            val nowMs = System.currentTimeMillis()
             notes.forEach { note ->
-                val safeTitle = if (note.isSecretLocked) {
-                    "ملاحظة سرّية"
-                } else {
-                    deriveDisplayTitle(note.title, note.excerpt)
+                val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
+                val safeTitle = when {
+                    note.isSecretLocked -> "ملاحظة سرّية"
+                    isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                    else -> deriveDisplayTitle(note.title, note.excerpt)
                 }
-                val safeSubtitle = if (note.isSecretLocked) {
-                    "محتوى مشفّر — يتطلب فتح القفل"
-                } else {
-                    note.excerpt.replace('\n', ' ').trim().take(72).ifBlank { "${note.cachedWordCount} كلمة" }
+                val safeSubtitle = when {
+                    note.isSecretLocked -> "محتوى مشفّر — يتطلب فتح القفل"
+                    isCapsuleSealed -> "كبسولة زمنية مغلقة حتى الموعد المحدد"
+                    else -> note.excerpt.replace('\n', ' ').trim().take(72).ifBlank { "${note.cachedWordCount} كلمة" }
                 }
                 add(
                     PaletteEntry(
                         id = "note:${note.id}",
                         title = safeTitle,
                         subtitle = safeSubtitle,
-                        categoryLabel = if (note.isSecretLocked) "سرّي" else "ملاحظة",
-                        shortcutHint = "${note.cachedWordCount} كلمة",
-                        icon = if (note.isSecretLocked) Icons.Rounded.Lock else Icons.Rounded.Description,
+                        categoryLabel = when {
+                            note.isSecretLocked -> "سرّي"
+                            isCapsuleSealed -> "كبسولة"
+                            else -> "ملاحظة"
+                        },
+                        shortcutHint = when {
+                            note.isSecretLocked -> "مشفّر"
+                            isCapsuleSealed -> "مختومة"
+                            else -> "${note.cachedWordCount} كلمة"
+                        },
+                        icon = if (note.isSecretLocked || isCapsuleSealed) Icons.Rounded.Lock else Icons.Rounded.Description,
                         onExecute = {
                             onDismiss()
                             onOpenNote(note.id)

@@ -148,7 +148,10 @@ object KnowledgeGraphEngine {
         filter: GraphFilter = GraphFilter.ALL,
         maxNodes: Int = DEFAULT_MAX_NODES,
     ): CappedKnowledgeGraph {
-        val visible = notes.filter { !it.isTrashed && !it.isSecretLocked }
+        val nowMs = System.currentTimeMillis()
+        val visible = notes.filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         val ranked = visible.sortedWith(
             compareByDescending<NoteItem> { it.isPinned }
                 .thenByDescending { it.updatedAtMs },

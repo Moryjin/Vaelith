@@ -181,6 +181,7 @@ fun NotesWorkspaceStudio(
     val filteredSummaries by controller.filteredSummaries.collectAsState()
     val allSummaries by controller.repo.activeSummaries.collectAsState()
     val folders by controller.repo.folders.collectAsState()
+    val tags by controller.repo.tags.collectAsState()
     val activeEditor by controller.activeEditor.collectAsState()
     val isInspectorVisible by controller.isInspectorVisible.collectAsState()
     val settings by controller.repo.settings.collectAsState()
@@ -395,6 +396,20 @@ fun NotesWorkspaceStudio(
                                         controller.postStatusMessage("تم تحديث الموقع الكوني للملاحظة")
                                     }
                                 },
+                                tags = tags,
+                                onToggleTag = { tagId ->
+                                    uiScope.launch { controller.toggleNoteTag(tagId) }
+                                },
+                                onSetReminder = { atMs, repeat ->
+                                    val noteId = activeEditor?.note?.id ?: return@NoteInspectorPane
+                                    uiScope.launch {
+                                        controller.setNoteReminderForId(noteId, atMs, repeat)
+                                        controller.postStatusMessage(if (atMs != null) "تم جدولة التذكير" else "تم إلغاء التذكير")
+                                    }
+                                },
+                                onClickNestedTag = { nestedTag ->
+                                    controller.setSearchQuery("#$nestedTag")
+                                },
                             )
                         }
                     }
@@ -419,7 +434,9 @@ fun NotesWorkspaceStudio(
 
     TemplatesPickerDialog(
         visible = showTemplatesDialog,
-        hasActiveNote = activeEditor != null && activeEditor?.note?.isLockedContentUnavailable != true,
+        hasActiveNote = activeEditor != null &&
+            activeEditor?.note?.isLockedContentUnavailable != true &&
+            activeEditor?.isTimeCapsuleLocked != true,
         onDismiss = { showTemplatesDialog = false },
         onSelectTemplate = { template, insertIntoCurrent ->
             showTemplatesDialog = false
@@ -1117,7 +1134,11 @@ private fun NoteFeedCard(
                     }
 
                     Text(
-                        text = if (summary.isSecretLocked) "مشفّر" else "${summary.cachedWordCount} كلمة",
+                        text = when {
+                            summary.isSecretLocked -> "مشفّر"
+                            isCapsuleLocked -> "كبسولة مختومة"
+                            else -> "${summary.cachedWordCount} كلمة"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = c.muted,
                     )
@@ -1236,8 +1257,9 @@ private fun CenterNoteEditorArea(
     val wikiSuggestions = remember(activeWikiQuery, allSummaries, note.id) {
         val q = activeWikiQuery ?: return@remember emptyList()
         val needle = q.query.lowercase(Locale.ROOT)
+        val nowMs = System.currentTimeMillis()
         allSummaries.asSequence()
-            .filter { !it.isSecretLocked && it.id != note.id }
+            .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs && it.id != note.id }
             .map { deriveDisplayTitle(it.title, it.excerpt) }
             .distinct()
             .filter { needle.isEmpty() || it.lowercase(Locale.ROOT).contains(needle) }
@@ -1617,6 +1639,10 @@ private fun CenterNoteEditorArea(
 
                     // Live Split Reading Preview
                     if (session.splitPreview) {
+                        var resolvedPreviewContent by remember(note.id, note.content) { mutableStateOf(note.content) }
+                        LaunchedEffect(note.id, note.content, allSummaries) {
+                            resolvedPreviewContent = controller.resolveTransclusionsForReading(note.content, note.title)
+                        }
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
@@ -1624,7 +1650,7 @@ private fun CenterNoteEditorArea(
                                 .background(c.border),
                         )
                         LiveMarkdownReadingPreview(
-                            content = note.content,
+                            content = resolvedPreviewContent,
                             fontSizeSp = fontSizeSp,
                             bionicReading = bionicReading,
                             textAlign = resolvedDesktopTextAlign,

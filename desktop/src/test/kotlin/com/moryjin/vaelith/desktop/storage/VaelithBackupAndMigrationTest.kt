@@ -446,7 +446,8 @@ class VaelithBackupAndMigrationTest {
                 assertEquals(2, plainReport.notesCount)
                 assertEquals(1, plainReport.foldersCount)
                 assertEquals("مذكرة v6 نصية", repo.getNoteById("v6-plain-1")?.title)
-                assertEquals(640, repo.gamification.value.totalXp)
+                // Non-destructive Gamification merge preserves higher existing XP (920) while adopting higher streak (15)
+                assertEquals(920, repo.gamification.value.totalXp)
                 assertEquals(15, repo.gamification.value.longestStreak)
             }
         }

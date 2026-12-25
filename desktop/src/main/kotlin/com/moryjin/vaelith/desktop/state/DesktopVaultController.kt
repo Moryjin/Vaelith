@@ -17,6 +17,9 @@ import com.moryjin.moriyumi.core.model.NoteSummary
 import com.moryjin.moriyumi.core.model.WritingTextAlign
 import com.moryjin.moriyumi.core.model.countWords
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
+import com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine
+import com.moryjin.moriyumi.core.data.TransclusionResolver
+import com.moryjin.vaelith.desktop.media.DesktopAchievementSoundPlayer
 import com.moryjin.vaelith.desktop.storage.DesktopMarkdownMirrorService
 import com.moryjin.vaelith.desktop.storage.DesktopVaultRepository
 import com.moryjin.vaelith.desktop.storage.VaelithBackupService
@@ -53,6 +56,7 @@ import java.util.concurrent.atomic.AtomicReference
 data class NotesFilterState(
     val query: String = "",
     val folderId: String? = null,
+    val tagId: String? = null,
     val colorHex: String? = null,
     val moodEmoji: String? = null,
     val onlyFavorites: Boolean = false,
@@ -61,6 +65,7 @@ data class NotesFilterState(
     val hasActiveFilters: Boolean
         get() = query.isNotBlank() ||
             folderId != null ||
+            tagId != null ||
             colorHex != null ||
             moodEmoji != null ||
             onlyFavorites ||
@@ -117,6 +122,13 @@ class DesktopVaultController(
     private val autoSaveJobRef = AtomicReference<Job?>(null)
     private val statusClearJobRef = AtomicReference<Job?>(null)
     private val lastSavedWordCountByNoteId = ConcurrentHashMap<String, Int>()
+    private val achievementSoundPlayer = DesktopAchievementSoundPlayer()
+
+    fun close() {
+        cancelAutoSave()
+        statusClearJobRef.getAndSet(null)?.cancel()
+        runCatching { achievementSoundPlayer.close() }
+    }
 
     init {
         scope.launch {
@@ -152,6 +164,10 @@ class DesktopVaultController(
 
     fun setFolderFilter(folderId: String?) {
         _filterState.update { it.copy(folderId = folderId) }
+    }
+
+    fun setTagFilter(tagId: String?) {
+        _filterState.update { it.copy(tagId = tagId) }
     }
 
     fun setColorFilter(colorHex: String?) {
@@ -411,6 +427,7 @@ class DesktopVaultController(
                 updatedAtMs = nowProvider(),
             )
             repo.upsertNote(encrypted)
+            repo.scrubHiddenNoteFromAuthorStudio(encrypted.id)
             val lockedStub = repo.getNoteById(encrypted.id, unlockSecret = false)
                 ?: encrypted.copy(
                     title = "",
@@ -465,6 +482,15 @@ class DesktopVaultController(
         mutateNoteMetadata(noteId) { it.copy(folderId = folderId) }
     }
 
+    suspend fun toggleNoteTag(tagId: String, noteId: String? = null) {
+        val cleanTagId = tagId.trim()
+        if (cleanTagId.isEmpty()) return
+        mutateNoteMetadata(noteId) { note ->
+            val next = if (cleanTagId in note.tagIds) note.tagIds - cleanTagId else note.tagIds + cleanTagId
+            note.copy(tagIds = next)
+        }
+    }
+
     suspend fun setNoteKind(kind: NoteKind) {
         mutateNoteMetadata(null) { it.copy(noteKind = kind) }
     }
@@ -495,6 +521,9 @@ class DesktopVaultController(
         )
         repo.upsertNote(updated)
         val isLocked = unlockAtMs != null && unlockAtMs > nowProvider()
+        if (isLocked) {
+            repo.scrubHiddenNoteFromAuthorStudio(updated.id)
+        }
         var needsResave = false
         _activeEditor.update { current ->
             if (current == null || current.note.id != updated.id) {
@@ -731,7 +760,7 @@ class DesktopVaultController(
         val title = deriveDisplayTitle(note.title, note.content)
         val body = buildString {
             append("# ").append(title).append("\n\n")
-            if (note.noteKind == NoteKind.CHECKLIST && note.checklistItems.isNotEmpty()) {
+            if (note.checklistItems.isNotEmpty()) {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
                 }
@@ -757,7 +786,7 @@ class DesktopVaultController(
             "لا يمكن تصدير ملاحظة داخل كبسولة زمنية قبل موعد فتحها"
         }
         val title = deriveDisplayTitle(note.title, note.content)
-        val contentForExport = if (note.noteKind == NoteKind.CHECKLIST && note.checklistItems.isNotEmpty()) {
+        val contentForExport = if (note.checklistItems.isNotEmpty()) {
             buildString {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
@@ -845,6 +874,127 @@ class DesktopVaultController(
         repo.upsertFolder(folder)
         postStatusMessage("تم إنشاء مجلد «${folder.name}»")
         return folder
+    }
+
+    suspend fun deleteFolder(folderId: String) {
+        repo.deleteFolder(folderId)
+        _filterState.update { if (it.folderId == folderId) it.copy(folderId = null) else it }
+        _activeEditor.update { current ->
+            if (current?.note?.folderId == folderId) {
+                current.copy(note = current.note.copy(folderId = null))
+            } else {
+                current
+            }
+        }
+        postStatusMessage("تم حذف المجلد")
+    }
+
+    suspend fun deleteTag(tagId: String) {
+        repo.deleteTag(tagId)
+        _filterState.update { if (it.tagId == tagId) it.copy(tagId = null) else it }
+        _activeEditor.update { current ->
+            if (current != null && tagId in current.note.tagIds) {
+                current.copy(note = current.note.copy(tagIds = current.note.tagIds - tagId))
+            } else {
+                current
+            }
+        }
+        postStatusMessage("تم حذف الوسم")
+    }
+
+    suspend fun previewVaultFindReplace(
+        query: String,
+        caseSensitive: Boolean = false,
+    ): Pair<Int, Int> {
+        val nowMs = nowProvider()
+        val eligible = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        return ProjectFindReplaceEngine.previewAcrossNotes(
+            notes = eligible,
+            query = query,
+            ignoreCase = !caseSensitive,
+            nowMs = nowMs,
+        )
+    }
+
+    suspend fun applyVaultFindReplace(
+        query: String,
+        replaceWith: String,
+        caseSensitive: Boolean = false,
+    ): com.moryjin.moriyumi.core.data.ProjectReplaceResult = saveMutex.withLock {
+        cancelAutoSave()
+        saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
+        val nowMs = nowProvider()
+        val eligible = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        val result = ProjectFindReplaceEngine.replaceAcrossNotes(
+            notes = eligible,
+            query = query,
+            replacement = replaceWith,
+            ignoreCase = !caseSensitive,
+        )
+        val originalById = eligible.associateBy { it.id }
+        val activeId = _activeEditor.value?.note?.id
+        var refreshedActive: NoteItem? = null
+        result.updatedNotes.forEach { mutated ->
+            val before = originalById[mutated.id] ?: return@forEach
+            if (before.content != mutated.content || before.title != mutated.title) {
+                runCatching { repo.createSnapshot(before) }
+                val stamped = mutated.copy(updatedAtMs = nowMs)
+                repo.upsertNote(stamped)
+                maybeMirrorNote(stamped)
+                if (stamped.id == activeId) {
+                    refreshedActive = stamped
+                }
+            }
+        }
+        refreshedActive?.let { fresh ->
+            lastSavedWordCountByNoteId[fresh.id] = fresh.wordCount
+            val snaps = repo.getSnapshotsForNote(fresh.id)
+            val bl = computeBacklinks(fresh)
+            _activeEditor.update { cur ->
+                if (cur?.note?.id == fresh.id) {
+                    cur.copy(
+                        note = fresh,
+                        isDirty = false,
+                        saveStatusText = "محفوظ تلقائياً",
+                        snapshots = snaps,
+                        backlinks = bl,
+                    )
+                } else {
+                    cur
+                }
+            }
+            tabs.updateNoteTitle(fresh.id, deriveDisplayTitle(fresh.title, fresh.content))
+        }
+        if (result.totalReplacements > 0) {
+            postStatusMessage("تم استبدال ${result.totalReplacements} موضع عبر ${result.affectedNoteIds.size} ملاحظة ✨")
+        } else {
+            postStatusMessage("لم يُعثر على تطابقات للاستبدال")
+        }
+        result
+    }
+
+    suspend fun resolveTransclusionsForReading(sourceContent: String, rootTitle: String): String {
+        if (!sourceContent.contains("![[")) return sourceContent
+        val nowMs = nowProvider()
+        val visibleNotes = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        val byNormalizedTitle = LinkedHashMap<String, String>(visibleNotes.size)
+        visibleNotes.forEach { note ->
+            val key = TransclusionResolver.normalizeKey(note.title)
+            if (key.isNotEmpty() && key !in byNormalizedTitle) {
+                byNormalizedTitle[key] = note.content
+            }
+        }
+        return TransclusionResolver.resolve(
+            sourceContent = sourceContent,
+            lookupByTitle = { title -> byNormalizedTitle[TransclusionResolver.normalizeKey(title)] },
+            rootTitle = rootTitle,
+        )
     }
 
     suspend fun moveNoteToTrash(noteId: String) = saveMutex.withLock {
@@ -1034,7 +1184,11 @@ class DesktopVaultController(
         if (current != null && current.note.id != noteId && current.isDirty) {
             saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
         }
-        val loaded = repo.getNoteById(noteId, unlockSecret = unlockSecret) ?: return
+        val loaded = repo.getNoteById(noteId, unlockSecret = unlockSecret)
+        if (loaded == null || loaded.isTrashed) {
+            tabs.closeTab("note:$noteId")
+            return
+        }
         val isTimeCapsuleLocked = isTimeCapsuleCurrentlyLocked(loaded)
         val snapshots = if (loaded.isSecretLocked) emptyList() else repo.getSnapshotsForNote(noteId)
         val backlinks = computeBacklinks(loaded)
@@ -1473,6 +1627,7 @@ class DesktopVaultController(
     ): List<NoteSummary> = summaries.filter { s ->
         if (matchedIds != null && s.id !in matchedIds) return@filter false
         if (filter.folderId != null && s.folderId != filter.folderId) return@filter false
+        if (filter.tagId != null && filter.tagId !in s.tagIds) return@filter false
         if (filter.colorHex != null && !s.colorHex.equals(filter.colorHex, ignoreCase = true)) return@filter false
         if (filter.moodEmoji != null && s.moodEmoji != filter.moodEmoji) return@filter false
         if (filter.onlyFavorites && !s.isFavorite) return@filter false
@@ -1499,13 +1654,33 @@ class DesktopVaultController(
         val now = nowProvider()
         val todayKey = formatDateKey(now)
         val yesterdayKey = formatDateKey(now - 86_400_000L)
+        var unlockedSticker: com.moryjin.moriyumi.core.model.StickerDef? = null
+        var dailyGoalJustReached = false
         repo.updateGamification { state ->
-            MoriyumiGamificationEngine.recordWritingSession(
+            val wasGoalMet = state.dailyWordsDate == todayKey && state.dailyWordsToday >= state.dailyWordGoal
+            val (nextState, newlyUnlocked) = MoriyumiGamificationEngine.recordWritingSession(
                 current = state,
                 addedWords = addedWords,
                 todayKey = todayKey,
                 yesterdayKey = yesterdayKey,
-            ).first
+            )
+            if (newlyUnlocked != null) {
+                unlockedSticker = newlyUnlocked
+            }
+            if (!wasGoalMet && nextState.dailyWordsDate == todayKey && nextState.dailyWordsToday >= nextState.dailyWordGoal) {
+                dailyGoalJustReached = true
+            }
+            nextState
+        }
+        if (!repo.settings.value.quietAchievements) {
+            val sticker = unlockedSticker
+            if (sticker != null) {
+                achievementSoundPlayer.playForRarity(sticker.rarity)
+                postStatusMessage("إنجاز جديد: ${sticker.nameAr} ✨")
+            } else if (dailyGoalJustReached) {
+                achievementSoundPlayer.playDailyGoalFanfare()
+                postStatusMessage("حققت هدفك اليومي في الكتابة! ✨")
+            }
         }
     }
 

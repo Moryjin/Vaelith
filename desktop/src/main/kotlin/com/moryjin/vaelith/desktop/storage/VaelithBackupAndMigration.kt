@@ -141,13 +141,40 @@ class VaelithBackupService(
     suspend fun exportPlainJson(targetFile: Path) = withContext(Dispatchers.IO) {
         val bundle = repo.exportBackupBundle()
         val nowMs = System.currentTimeMillis()
-        // SEC-06: never write secret-locked notes, sealed Time Capsules, or their flashcards into plaintext JSON backups
+        // SEC-06: never write secret-locked notes, sealed Time Capsules, their flashcards, snapshots, or author studio metadata into plaintext JSON backups
         val excludedNoteIds = bundle.notes.filter {
             it.isSecretLocked || (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
         }.map { it.id }.toSet()
+        val safeAuthorStudio = if (excludedNoteIds.isEmpty()) {
+            bundle.authorStudio
+        } else {
+            val affectedBookIds = bundle.authorStudio.books
+                .filter { bk -> bk.chapters.any { it.noteId in excludedNoteIds } }
+                .map { it.id }
+                .toSet()
+            bundle.authorStudio.copy(
+                books = bundle.authorStudio.books.map { bk ->
+                    val filtered = bk.chapters.filterNot { it.noteId in excludedNoteIds }
+                    if (filtered.size == bk.chapters.size) bk
+                    else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+                },
+                entities = bundle.authorStudio.entities.map { ent ->
+                    if (ent.linkedNoteId in excludedNoteIds) ent.copy(linkedNoteId = null) else ent
+                },
+                timelineEvents = bundle.authorStudio.timelineEvents.map { ev ->
+                    if (ev.linkedChapterNoteId in excludedNoteIds) ev.copy(linkedChapterNoteId = null) else ev
+                },
+                mapPins = bundle.authorStudio.mapPins.map { pin ->
+                    if (pin.linkedNoteId in excludedNoteIds) pin.copy(linkedNoteId = null) else pin
+                },
+                reviewCommentsByBookId = bundle.authorStudio.reviewCommentsByBookId.filterKeys { it !in affectedBookIds },
+            )
+        }
         val safeBundle = bundle.copy(
             notes = bundle.notes.filterNot { it.id in excludedNoteIds },
             flashcards = bundle.flashcards.filterNot { it.noteId in excludedNoteIds },
+            snapshots = bundle.snapshots.filterNot { it.noteId in excludedNoteIds },
+            authorStudio = safeAuthorStudio,
         )
         val rawJson = EXPORT_BACKUP_JSON.encodeToString(safeBundle)
         atomicWriteBytes(targetFile, rawJson.toByteArray(Charsets.UTF_8))
@@ -636,8 +663,16 @@ class DesktopMarkdownMirrorService(
         }
         sb.append("updatedAtMs: ").append(note.updatedAtMs).append("\n")
         sb.append("---\n\n")
-        sb.append(note.content.trim())
-        sb.append("\n")
+        val trimmedContent = note.content.trim()
+        if (trimmedContent.isNotEmpty()) {
+            sb.append(trimmedContent).append("\n")
+        }
+        if (note.checklistItems.isNotEmpty()) {
+            if (trimmedContent.isNotEmpty()) sb.append("\n")
+            note.checklistItems.forEach { item ->
+                sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+            }
+        }
         return sb.toString()
     }
 

@@ -859,6 +859,7 @@ internal fun DesktopAuthorStudioSection(
 
                     else -> {
                         val cfg = activeBook.typesetting
+                        val latestCfg by rememberUpdatedState(cfg)
                         var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
                         var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
                         val latestDed by rememberUpdatedState(dedicationDraft)
@@ -873,7 +874,7 @@ internal fun DesktopAuthorStudioSection(
                         }
                         DisposableEffect(activeBookId) {
                             onDispose {
-                                if (latestDed != cfg.dedicationText || latestAbout != cfg.aboutAuthorText) {
+                                if (latestDed != latestCfg.dedicationText || latestAbout != latestCfg.aboutAuthorText) {
                                     controller.scope.launch {
                                         controller.repo.updateAuthorStudio { ws ->
                                             ws.copy(

@@ -250,17 +250,25 @@ class DesktopVaultRepository(
     suspend fun deleteNoteForever(noteId: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
+            val candidateMediaUris = HashSet<String>()
             db.withTransaction {
+                db.getNoteById(noteId)?.let { rec ->
+                    collectNoteMediaUris(rec, candidateMediaUris)
+                }
                 db.deleteSnapshotsForNote(noteId)
                 db.deleteFlashcardsForNote(noteId)
                 db.detachChildrenOfNote(noteId)
                 db.clearLinkedNote(noteId)
                 db.deleteNoteForever(noteId)
                 pruneAuthorStudioNoteIdsSync(setOf(noteId))
+                pruneDiagramLinksSync(setOf(noteId))
             }
+            purgeUnreferencedAttachmentFilesSync(candidateMediaUris)
+            db.checkpointTruncate()
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _diagrams.value = db.queryAllDiagrams().map { it.toModel() }
             _authorStudio.value = loadAuthorStudioSync()
         }
     }
@@ -268,18 +276,86 @@ class DesktopVaultRepository(
     suspend fun emptyTrash() = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
+            val candidateMediaUris = HashSet<String>()
             db.withTransaction {
-                val trashedIds = db.queryTrashedNotes().map { it.id }.toSet()
+                val trashed = db.queryTrashedNotes()
+                val trashedIds = trashed.map { it.id }.toSet()
+                trashed.forEach { rec -> collectNoteMediaUris(rec, candidateMediaUris) }
                 db.deleteSnapshotsForTrashedNotes()
                 db.deleteFlashcardsForTrashedNotes()
                 db.detachChildrenOfTrashedNotes()
                 db.clearLinkedNotesForTrashedNotes()
                 db.emptyTrash()
-                if (trashedIds.isNotEmpty()) pruneAuthorStudioNoteIdsSync(trashedIds)
+                if (trashedIds.isNotEmpty()) {
+                    pruneAuthorStudioNoteIdsSync(trashedIds)
+                    pruneDiagramLinksSync(trashedIds)
+                }
             }
+            purgeUnreferencedAttachmentFilesSync(candidateMediaUris)
+            db.checkpointTruncate()
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _diagrams.value = db.queryAllDiagrams().map { it.toModel() }
+            _authorStudio.value = loadAuthorStudioSync()
+        }
+    }
+
+    private fun collectNoteMediaUris(rec: NoteRecord, out: MutableSet<String>) {
+        rec.treeNodeImageUri?.takeIf { it.isNotBlank() }?.let(out::add)
+        rec.sourcePdfUri?.takeIf { it.isNotBlank() }?.let(out::add)
+        runCatching { json.decodeFromString<List<NoteAttachment>>(rec.attachmentsJson) }
+            .getOrDefault(emptyList())
+            .forEach { att -> if (att.uri.isNotBlank()) out.add(att.uri) }
+    }
+
+    private fun pruneDiagramLinksSync(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        val allDiagrams = db.queryAllDiagrams().map { it.toModel() }
+        val updated = allDiagrams.mapNotNull { diag ->
+            var changed = false
+            val nextNodes = diag.nodes.map { node ->
+                if (node.linkedNoteId in deletedIds) {
+                    changed = true
+                    node.copy(linkedNoteId = null)
+                } else {
+                    node
+                }
+            }
+            if (changed) diag.copy(nodes = nextNodes, updatedAtMs = System.currentTimeMillis()).toRecord() else null
+        }
+        if (updated.isNotEmpty()) db.upsertDiagrams(updated)
+    }
+
+    private fun purgeUnreferencedAttachmentFilesSync(candidateUris: Set<String>) {
+        if (candidateUris.isEmpty()) return
+        val stillReferenced = HashSet<String>()
+        db.queryAllNotes().forEach { rec -> collectNoteMediaUris(rec, stillReferenced) }
+        db.queryAllInkNotebooks().forEach { nb ->
+            nb.sourcePdfUri?.takeIf { it.isNotBlank() }?.let(stillReferenced::add)
+        }
+        for (uri in candidateUris) {
+            if (uri in stillReferenced) continue
+            val confined = resolveConfinedAttachmentPath(vaultDir, uri) ?: continue
+            runCatching { Files.deleteIfExists(confined) }
+        }
+    }
+
+    suspend fun scrubHiddenNoteFromAuthorStudio(noteId: String) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            db.withTransaction {
+                val ws = loadAuthorStudioSync()
+                val affectedBookIds = ws.books.filter { bk -> bk.chapters.any { it.noteId == noteId } }.map { it.id }.toSet()
+                pruneAuthorStudioNoteIdsSync(setOf(noteId))
+                if (affectedBookIds.isNotEmpty()) {
+                    val after = loadAuthorStudioSync()
+                    val cleaned = after.copy(
+                        reviewCommentsByBookId = after.reviewCommentsByBookId.filterKeys { it !in affectedBookIds },
+                    )
+                    db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(cleaned))
+                }
+            }
             _authorStudio.value = loadAuthorStudioSync()
         }
     }
@@ -444,6 +520,11 @@ class DesktopVaultRepository(
         }
     }
 
+    suspend fun getInkNotebookBySourcePdfUri(uri: String): InkNotebook? = withContext(Dispatchers.IO) {
+        ensureOpen()
+        db.getInkNotebookBySourcePdfUri(uri)?.toModel()
+    }
+
     suspend fun deleteInkNotebook(id: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
@@ -479,7 +560,11 @@ class DesktopVaultRepository(
     suspend fun deleteCustomPlanet(id: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
-            db.deleteCustomPlanet(id)
+            db.withTransaction {
+                db.resetPlanetForDeletedCustomPlanet(id)
+                db.deleteCustomPlanet(id)
+            }
+            refreshNotesSync()
             _customPlanets.value = db.queryAllCustomPlanets().map { it.toModel() }
         }
     }
@@ -553,7 +638,7 @@ class DesktopVaultRepository(
     suspend fun replaceAllFromBackup(bundle: MoriyumiBackupBundle) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
-            val sanitizedGamification = sanitizeGamification(bundle.gamification)
+            val secretNoteIds = bundle.notes.filter { it.isSecretLocked }.map { it.id }.toSet()
             val noteRecords = bundle.notes.map { note ->
                 if (note.isSecretLocked) {
                     val normalized = if (note.isLockedContentUnavailable) {
@@ -575,10 +660,58 @@ class DesktopVaultRepository(
             val tagRecords = bundle.tags.map { TagRecord(it.id, it.name, it.colorHex) }
             val diagramRecords = bundle.diagrams.map { it.toRecord() }
             val inkRecords = bundle.inkNotebooks.map { it.toRecord() }
-            val flashcardRecords = bundle.flashcards.map { it.toRecord() }
+            // SEC-03: never import flashcards or plaintext snapshots belonging to secret-locked notes
+            val flashcardRecords = bundle.flashcards.filterNot { it.noteId in secretNoteIds }.map { it.toRecord() }
+            val snapshotRecords = bundle.snapshots
+                .filterNot { it.noteId in secretNoteIds }
+                .map { NoteSnapshotRecord(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
             val planetRecords = bundle.customPlanets.map { it.toRecord() }
 
             db.withTransaction {
+                val curGam = loadGamificationSync()
+                val gam = sanitizeGamification(bundle.gamification)
+                val mergedHistory = LinkedHashMap<String, Int>(curGam.dailyWordsHistory)
+                gam.dailyWordsHistory.forEach { (k, v) -> mergedHistory[k] = maxOf(mergedHistory[k] ?: 0, v) }
+                val prunedHistory = if (mergedHistory.size > 120) {
+                    mergedHistory.entries.sortedBy { it.key }.takeLast(120).associate { it.key to it.value }
+                } else {
+                    mergedHistory
+                }
+                val incomingHasActivity = gam.totalXp > 0 || gam.totalWords > 0 || gam.unlockedStickerIds.isNotEmpty() || gam.dailyWordsHistory.isNotEmpty()
+                val mergedDailyDate = maxOf(curGam.dailyWordsDate, gam.dailyWordsDate)
+                val mergedDailyToday = when {
+                    mergedDailyDate.isEmpty() -> maxOf(curGam.dailyWordsToday, gam.dailyWordsToday)
+                    curGam.dailyWordsDate == mergedDailyDate && gam.dailyWordsDate == mergedDailyDate ->
+                        maxOf(curGam.dailyWordsToday, gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                    gam.dailyWordsDate == mergedDailyDate ->
+                        maxOf(gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                    else ->
+                        maxOf(curGam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                }
+                val mergedGamification = sanitizeGamification(
+                    curGam.copy(
+                        totalXp = maxOf(curGam.totalXp, gam.totalXp),
+                        totalWords = maxOf(curGam.totalWords, gam.totalWords),
+                        currentStreak = maxOf(curGam.currentStreak, gam.currentStreak),
+                        longestStreak = maxOf(curGam.longestStreak, gam.longestStreak),
+                        lastActiveDate = maxOf(curGam.lastActiveDate, gam.lastActiveDate),
+                        unlockedStickerIds = (curGam.unlockedStickerIds + gam.unlockedStickerIds).distinct(),
+                        completedTreeIds = (curGam.completedTreeIds + gam.completedTreeIds).distinct(),
+                        unlockedMilestones = (curGam.unlockedMilestones + gam.unlockedMilestones).distinct(),
+                        dailyWordsHistory = prunedHistory,
+                        dailyWordsDate = mergedDailyDate,
+                        dailyWordsToday = mergedDailyToday,
+                        dailyWordGoal = if (incomingHasActivity && gam.dailyWordGoal > 0) gam.dailyWordGoal else curGam.dailyWordGoal,
+                        autoIncreaseGoalEnabled = if (incomingHasActivity) gam.autoIncreaseGoalEnabled else curGam.autoIncreaseGoalEnabled,
+                        goalIncreaseStep = if (incomingHasActivity && gam.goalIncreaseStep > 0) gam.goalIncreaseStep else curGam.goalIncreaseStep,
+                        goalIncreaseEveryDays = if (incomingHasActivity && gam.goalIncreaseEveryDays > 0) gam.goalIncreaseEveryDays else curGam.goalIncreaseEveryDays,
+                        dailyGoalStreak = maxOf(curGam.dailyGoalStreak, gam.dailyGoalStreak),
+                        longestDailyGoalStreak = maxOf(curGam.longestDailyGoalStreak, gam.longestDailyGoalStreak),
+                        dailyGoalLastMetDate = maxOf(curGam.dailyGoalLastMetDate, gam.dailyGoalLastMetDate),
+                        totalGoalDaysCompleted = maxOf(curGam.totalGoalDaysCompleted, gam.totalGoalDaysCompleted),
+                    ),
+                )
+
                 db.deleteAllSnapshots()
                 db.deleteAllFlashcards()
                 db.deleteAllInkNotebooks()
@@ -594,8 +727,9 @@ class DesktopVaultRepository(
                 db.upsertDiagrams(diagramRecords)
                 db.upsertInkNotebooks(inkRecords)
                 db.upsertFlashcards(flashcardRecords)
+                db.upsertSnapshots(snapshotRecords)
                 db.upsertCustomPlanets(planetRecords)
-                db.putMeta(META_GAMIFICATION, json.encodeToString(sanitizedGamification))
+                db.putMeta(META_GAMIFICATION, json.encodeToString(mergedGamification))
                 db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(bundle.authorStudio))
             }
             refreshAllFlowsSync()
@@ -606,11 +740,15 @@ class DesktopVaultRepository(
         ensureOpen()
         db.withTransaction {
             val allNotes = db.queryAllNotes().map { recordToNote(it, unlockSecret = true) }
+            val secretIds = allNotes.filter { it.isSecretLocked }.map { it.id }.toSet()
             val allFolders = db.queryAllFolders().map { it.toModel() }
             val allTags = db.queryAllTags().map { it.toModel() }
             val allDiagrams = db.queryAllDiagrams().map { it.toModel() }
             val allInk = db.queryAllInkNotebooks().map { it.toModel() }
-            val allFlashcards = db.queryAllFlashcards().map { it.toModel() }
+            val allFlashcards = db.queryAllFlashcards().map { it.toModel() }.filterNot { it.noteId in secretIds }
+            val allSnapshots = db.queryAllSnapshots()
+                .filterNot { it.noteId in secretIds }
+                .map { NoteSnapshot(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
             val allPlanets = db.queryAllCustomPlanets().map { it.toModel() }
             val currentGamification = loadGamificationSync()
             val currentAuthorStudio = loadAuthorStudioSync()
@@ -627,6 +765,7 @@ class DesktopVaultRepository(
                 customPlanets = allPlanets,
                 gamification = currentGamification,
                 authorStudio = currentAuthorStudio,
+                snapshots = allSnapshots,
             )
         }
     }
@@ -869,6 +1008,7 @@ class DesktopVaultRepository(
             .getOrDefault(emptyList()),
         cachedChecklistDone = cachedChecklistDone,
         cachedChecklistTotal = cachedChecklistTotal,
+        tagIds = runCatching { json.decodeFromString<List<String>>(tagIdsJson) }.getOrDefault(emptyList()),
     )
 
     private fun NoteRecord.toModel(): NoteItem = NoteItem(

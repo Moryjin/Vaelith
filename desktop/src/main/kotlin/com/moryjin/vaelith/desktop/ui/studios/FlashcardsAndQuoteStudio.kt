@@ -116,18 +116,31 @@ object QuoteCardPngExporter {
 
             val lineH = fm.height + 16
             var y = (height - lines.size * lineH) / 2 + fm.ascent
+            val frc = g.fontRenderContext
             for (line in lines.take(12)) {
-                val lw = fm.stringWidth(line)
-                g.drawString(line, (width - lw) / 2, y)
+                val attr = java.text.AttributedString(line).apply {
+                    addAttribute(java.awt.font.TextAttribute.FONT, quoteFont)
+                    if (line.any { Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC || Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT }) {
+                        addAttribute(java.awt.font.TextAttribute.RUN_DIRECTION, java.awt.font.TextAttribute.RUN_DIRECTION_RTL)
+                    }
+                }
+                val layout = java.awt.font.TextLayout(attr.iterator, frc)
+                layout.draw(g, ((width - layout.advance) / 2f).coerceAtLeast(72f), y.toFloat())
                 y += lineH
             }
 
             // Author & VÆLITH signature
             g.font = authorFont
             g.color = AwtColor(0xA7, 0x8B, 0xFA)
-            val afm = g.fontMetrics
             val sig = authorLine.ifBlank { MoriyumiReleaseInfo.BRAND_NAME }
-            g.drawString(sig, (width - afm.stringWidth(sig)) / 2, height - 124)
+            val sigAttr = java.text.AttributedString(sig).apply {
+                addAttribute(java.awt.font.TextAttribute.FONT, authorFont)
+                if (sig.any { Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC || Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT }) {
+                    addAttribute(java.awt.font.TextAttribute.RUN_DIRECTION, java.awt.font.TextAttribute.RUN_DIRECTION_RTL)
+                }
+            }
+            val sigLayout = java.awt.font.TextLayout(sigAttr.iterator, frc)
+            sigLayout.draw(g, ((width - sigLayout.advance) / 2f).coerceAtLeast(72f), (height - 124).toFloat())
         } finally {
             g.dispose()
         }
@@ -282,10 +295,15 @@ fun FlashcardsAndQuoteStudio(
                         val f = frontInput.trim(); val b = backInput.trim()
                         frontInput = ""; backInput = ""
                         uiScope.launch {
+                            val active = controller.activeEditor.value
+                            val safeNoteId = active?.note?.takeIf {
+                                !it.isSecretLocked && !active.isTimeCapsuleLocked &&
+                                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= System.currentTimeMillis()
+                            }?.id ?: "manual"
                             controller.repo.upsertFlashcard(
                                 FlashcardItem(
                                     id = UUID.randomUUID().toString(),
-                                    noteId = controller.activeEditor.value?.note?.id ?: "manual",
+                                    noteId = safeNoteId,
                                     front = f,
                                     back = b,
                                     nextReviewAtMs = System.currentTimeMillis(),
@@ -325,10 +343,14 @@ fun FlashcardsAndQuoteStudio(
                     text = "تصدير عمودي (1080×1350)",
                     icon = Icons.Rounded.Image,
                     onClick = {
-                        val out = WindowsFileDialogs.pickSaveFile(title = "حفظ بطاقة الاقتباس PNG", defaultFileName = "vaelith-quote.png", allowedExtensions = listOf("png"))
-                        if (out != null) {
+                        uiScope.launch {
+                            val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                WindowsFileDialogs.pickSaveFile(title = "حفظ بطاقة الاقتباس PNG", defaultFileName = "vaelith-quote.png", allowedExtensions = listOf("png"))
+                            } ?: return@launch
                             runCatching {
-                                QuoteCardPngExporter.exportPng(quoteInput, quoteAuthor, out, 1080, 1350)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    QuoteCardPngExporter.exportPng(quoteInput, quoteAuthor, out, 1080, 1350)
+                                }
                                 controller.postStatusMessage("تم تصدير بطاقة الاقتباس بدقة 1080×1350")
                             }.onFailure { controller.postStatusMessage("فشل التصدير: ${it.message}") }
                         }
@@ -339,10 +361,14 @@ fun FlashcardsAndQuoteStudio(
                     color = c.surface,
                     border = BorderStroke(1.dp, c.border),
                     modifier = Modifier.clickable {
-                        val out = WindowsFileDialogs.pickSaveFile(title = "حفظ بطاقة عرضية PNG", defaultFileName = "vaelith-quote-wide.png", allowedExtensions = listOf("png"))
-                        if (out != null) {
+                        uiScope.launch {
+                            val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                WindowsFileDialogs.pickSaveFile(title = "حفظ بطاقة عرضية PNG", defaultFileName = "vaelith-quote-wide.png", allowedExtensions = listOf("png"))
+                            } ?: return@launch
                             runCatching {
-                                QuoteCardPngExporter.exportPng(quoteInput, quoteAuthor, out, 1920, 1080)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    QuoteCardPngExporter.exportPng(quoteInput, quoteAuthor, out, 1920, 1080)
+                                }
                                 controller.postStatusMessage("تم تصدير بطاقة الاقتباس بدقة 1920×1080")
                             }.onFailure { controller.postStatusMessage("فشل التصدير: ${it.message}") }
                         }

@@ -153,6 +153,7 @@ fun VaelithDesktopApp(
     val uiScope = rememberCoroutineScope()
     var commandPaletteVisible by remember { mutableStateOf(false) }
     var neonStudiosVisible by remember { mutableStateOf(false) }
+    var neonStudiosInitialTab by remember { mutableStateOf(0) }
 
     // Apply native Windows DWM dark mode + rounded corners + Mica/Acrylic backdrop on theme, backdrop, or restore
     LaunchedEffect(settings.themeMode, settings.windowsBackdropMode, isWindowVisible) {
@@ -243,7 +244,29 @@ fun VaelithDesktopApp(
                             true
                         }
                         ctrl && shift && event.key == Key.U -> {
+                            neonStudiosInitialTab = 0
                             neonStudiosVisible = !neonStudiosVisible
+                            true
+                        }
+                        ctrl && shift && event.key == Key.F -> {
+                            neonStudiosInitialTab = 4
+                            neonStudiosVisible = true
+                            true
+                        }
+                        ctrl && shift && event.key == Key.T -> {
+                            uiScope.launch { controller.cycleTheme() }
+                            true
+                        }
+                        ctrl && shift && event.key == Key.A -> {
+                            controller.tabs.openStudio(DesktopStudio.ACHIEVEMENTS)
+                            true
+                        }
+                        ctrl && shift && event.key == Key.O -> {
+                            controller.tabs.openStudio(DesktopStudio.ORGANIZE)
+                            true
+                        }
+                        ctrl && !shift && event.key == Key.Comma -> {
+                            controller.tabs.openStudio(DesktopStudio.SETTINGS)
                             true
                         }
                         ctrl && shift && event.key == Key.N -> {
@@ -504,6 +527,7 @@ fun VaelithDesktopApp(
             com.moryjin.vaelith.desktop.ui.studios.NeonStudiosDialog(
                 visible = neonStudiosVisible,
                 controller = controller,
+                initialTab = neonStudiosInitialTab,
                 onDismiss = { neonStudiosVisible = false },
             )
 

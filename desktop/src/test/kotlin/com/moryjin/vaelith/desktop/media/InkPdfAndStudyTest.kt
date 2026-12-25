@@ -78,19 +78,19 @@ class InkPdfAndStudyTest {
 
         val afterGood1 = FlashcardSm2Engine.review(extracted.first(), FlashcardGrade.GOOD, now)
         assertEquals(1, afterGood1.repetitions)
-        assertEquals(1, afterGood1.intervalDays)
+        assertEquals(2, afterGood1.intervalDays)
 
-        val afterGood2 = FlashcardSm2Engine.review(afterGood1, FlashcardGrade.GOOD, now + 86_400_000L)
+        val afterGood2 = FlashcardSm2Engine.review(afterGood1, FlashcardGrade.GOOD, now + 2 * 86_400_000L)
         assertEquals(2, afterGood2.repetitions)
         assertEquals(6, afterGood2.intervalDays)
 
-        val afterEasy = FlashcardSm2Engine.review(afterGood2, FlashcardGrade.EASY, now + 7 * 86_400_000L)
+        val afterEasy = FlashcardSm2Engine.review(afterGood2, FlashcardGrade.EASY, now + 8 * 86_400_000L)
         assertTrue(afterEasy.intervalDays > 6)
 
         val afterAgain = FlashcardSm2Engine.review(afterEasy, FlashcardGrade.AGAIN, now + 20 * 86_400_000L)
         assertEquals(0, afterAgain.repetitions)
-        assertEquals(1, afterAgain.intervalDays)
-        assertFalse(afterAgain.nextReviewAtMs <= now)
+        assertEquals(0, afterAgain.intervalDays)
+        assertTrue(afterAgain.nextReviewAtMs > now + 20 * 86_400_000L)
 
         val pngOut = Files.createTempDirectory("vaelith-quote-test").resolve("quote.png")
         QuoteCardPngExporter.exportPng(

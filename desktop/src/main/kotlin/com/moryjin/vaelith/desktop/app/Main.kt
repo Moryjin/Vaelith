@@ -299,6 +299,7 @@ private fun closeSessionCleanly(session: VaultAppSession?) {
         runCatching {
             runBlocking { session.controller.flushPendingSave() }
         }
+        runCatching { session.controller.close() }
         runCatching { session.scope.cancel() }
         runCatching { session.repo.close() }
     }

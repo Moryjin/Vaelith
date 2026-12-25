@@ -129,11 +129,23 @@ object SolarAndEarthLogic {
         return base + added
     }
 
-    fun filterNotesByPlanet(notes: List<NoteItem>, planetId: String): List<NoteItem> =
-        notes.filter { !it.isTrashed && it.planetId == planetId }
+    fun filterNotesByPlanet(notes: List<NoteItem>, planetId: String): List<NoteItem> {
+        val nowMs = System.currentTimeMillis()
+        return notes.filter {
+            !it.isTrashed && !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.planetId == planetId
+        }
+    }
 
-    fun filterNotesByCountry(notes: List<NoteItem>, countryCode: String): List<NoteItem> =
-        notes.filter { !it.isTrashed && it.countryCode.equals(countryCode, ignoreCase = true) }
+    fun filterNotesByCountry(notes: List<NoteItem>, countryCode: String): List<NoteItem> {
+        val nowMs = System.currentTimeMillis()
+        return notes.filter {
+            !it.isTrashed && !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.countryCode.equals(countryCode, ignoreCase = true)
+        }
+    }
 }
 
 data class ProjectedGeoPoint(

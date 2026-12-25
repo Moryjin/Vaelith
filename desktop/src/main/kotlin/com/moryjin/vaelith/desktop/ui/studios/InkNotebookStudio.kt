@@ -145,21 +145,22 @@ fun InkNotebookStudio(
                             color = c.surface,
                             border = BorderStroke(1.dp, c.border),
                             modifier = Modifier.clickable {
-                                val target = WindowsFileDialogs.pickSaveFile(
-                                    title = "تصدير دفتر الحبر إلى PDF",
-                                    defaultFileName = "${activeNb.title}.pdf",
-                                    allowedExtensions = listOf("pdf"),
-                                )
-                                if (target != null) {
-                                    val snapshot = activeNb
-                                    uiScope.launch {
-                                        runCatching {
-                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                DesktopPdfEngine.exportInkNotebookToPdf(snapshot, sourcePdf = null, outputPdf = target)
-                                            }
-                                            controller.postStatusMessage("تم تصدير دفتر الحبر إلى PDF بنجاح")
-                                        }.onFailure { controller.postStatusMessage("فشل تصدير PDF: ${it.message}") }
-                                    }
+                                val snapshot = activeNb
+                                uiScope.launch {
+                                    val safeTitle = snapshot.title.replace(Regex("[^\\p{L}\\p{N}_\\- ]"), "_").trim().ifBlank { "ink-notebook" }
+                                    val target = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        WindowsFileDialogs.pickSaveFile(
+                                            title = "تصدير دفتر الحبر إلى PDF",
+                                            defaultFileName = "$safeTitle.pdf",
+                                            allowedExtensions = listOf("pdf"),
+                                        )
+                                    } ?: return@launch
+                                    runCatching {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            DesktopPdfEngine.exportInkNotebookToPdf(snapshot, sourcePdf = null, outputPdf = target)
+                                        }
+                                        controller.postStatusMessage("تم تصدير دفتر الحبر إلى PDF بنجاح")
+                                    }.onFailure { controller.postStatusMessage("فشل تصدير PDF: ${it.message}") }
                                 }
                             },
                         ) {
@@ -313,7 +314,15 @@ fun InkNotebookStudio(
                         VaelithIconPill(
                             icon = Icons.Rounded.ChevronRight,
                             contentDescription = "الصفحة السابقة",
-                            onClick = { activePageIndex = (activePageIndex - 1).coerceAtLeast(0) },
+                            onClick = {
+                                val nextIdx = (activePageIndex - 1).coerceAtLeast(0)
+                                if (nextIdx != activePageIndex) {
+                                    activePageIndex = nextIdx
+                                    uiScope.launch {
+                                        controller.repo.upsertInkNotebook(activeNb.copy(lastPageIndex = nextIdx))
+                                    }
+                                }
+                            },
                         )
                         Text("${activePageIndex + 1} / ${activeNb.pages.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelMedium, color = c.foreground)
                         VaelithIconPill(
@@ -321,11 +330,15 @@ fun InkNotebookStudio(
                             contentDescription = "الصفحة التالية",
                             onClick = {
                                 if (activePageIndex + 1 < activeNb.pages.size) {
-                                    activePageIndex += 1
+                                    val nextIdx = activePageIndex + 1
+                                    activePageIndex = nextIdx
+                                    uiScope.launch {
+                                        controller.repo.upsertInkNotebook(activeNb.copy(lastPageIndex = nextIdx))
+                                    }
                                 } else {
                                     uiScope.launch {
                                         val (updated, idx) = InkNotebookEngine.addNewPage(activeNb)
-                                        controller.repo.upsertInkNotebook(updated)
+                                        controller.repo.upsertInkNotebook(updated.copy(lastPageIndex = idx))
                                         activePageIndex = idx
                                     }
                                 }
@@ -336,7 +349,9 @@ fun InkNotebookStudio(
             }
 
             // Interactive Vector Ink Canvas
-            val currentPage = activeNb.pages.firstOrNull { it.pageIndex == activePageIndex }
+            var erasingDraftNotebook by remember(activeNb.id, activePageIndex) { mutableStateOf<InkNotebook?>(null) }
+            val renderedNb = erasingDraftNotebook ?: activeNb
+            val currentPage = renderedNb.pages.firstOrNull { it.pageIndex == activePageIndex }
             val latestNb by androidx.compose.runtime.rememberUpdatedState(activeNb)
             VaelithGlassCard(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 Canvas(
@@ -367,7 +382,7 @@ fun InkNotebookStudio(
                                         InkToolType.ERASER -> {
                                             val erased = InkNotebookEngine.eraseStrokesNear(nbNow, activePageIndex, nx, ny)
                                             if (erased != nbNow) {
-                                                uiScope.launch { controller.repo.upsertInkNotebook(erased) }
+                                                erasingDraftNotebook = erased
                                             }
                                         }
                                         else -> activeStrokePoints = listOf(InkPoint(nx, ny))
@@ -375,7 +390,7 @@ fun InkNotebookStudio(
                                 },
                                 onDrag = { change, _ ->
                                     change.consume()
-                                    val nbNow = latestNb
+                                    val nbNow = erasingDraftNotebook ?: latestNb
                                     val pos = change.position
                                     val nx = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                     val ny = (pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -384,7 +399,7 @@ fun InkNotebookStudio(
                                         InkToolType.ERASER -> {
                                             val erased = InkNotebookEngine.eraseStrokesNear(nbNow, activePageIndex, nx, ny)
                                             if (erased != nbNow) {
-                                                uiScope.launch { controller.repo.upsertInkNotebook(erased) }
+                                                erasingDraftNotebook = erased
                                             }
                                         }
                                         else -> activeStrokePoints = activeStrokePoints + InkPoint(nx, ny)
@@ -392,7 +407,13 @@ fun InkNotebookStudio(
                                 },
                                 onDragEnd = {
                                     val nbNow = latestNb
-                                    if (activeTool == InkToolType.STUDY_TAPE) {
+                                    val draftErased = erasingDraftNotebook
+                                    erasingDraftNotebook = null
+                                    if (activeTool == InkToolType.ERASER) {
+                                        if (draftErased != null && draftErased != nbNow) {
+                                            uiScope.launch { controller.repo.upsertInkNotebook(draftErased) }
+                                        }
+                                    } else if (activeTool == InkToolType.STUDY_TAPE) {
                                         val s = tapeStart
                                         val e = tapeCurrent
                                         tapeStart = null

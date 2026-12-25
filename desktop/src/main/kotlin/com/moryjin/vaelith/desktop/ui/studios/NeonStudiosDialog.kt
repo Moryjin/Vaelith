@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -73,6 +76,7 @@ import java.util.UUID
 fun NeonStudiosDialog(
     visible: Boolean,
     controller: DesktopVaultController,
+    initialTab: Int = 0,
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -82,8 +86,15 @@ fun NeonStudiosDialog(
     val summaries by controller.repo.activeSummaries.collectAsState()
     val activeEditor by controller.activeEditor.collectAsState()
 
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var feedback by remember { mutableStateOf<String?>(null) }
+
+    // Tab 4: Vault-Wide Find & Replace
+    var findQuery by remember { mutableStateOf("") }
+    var replaceText by remember { mutableStateOf("") }
+    var findCaseSensitive by remember { mutableStateOf(false) }
+    var findPreviewSummary by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var showConfirmVaultReplace by remember { mutableStateOf(false) }
 
     // Tab 0: Books, Wrapped & Prose Radar
     val wrapped = remember(summaries) { VaelithWrappedEngine.buildReport(summaries) }
@@ -168,6 +179,7 @@ fun NeonStudiosDialog(
                             1 to "الاستيراد والمشاركة",
                             2 to "دمج وقص PDF",
                             3 to "الحاسبة والمعادلات",
+                            4 to "استبدال بالخزنة",
                         ).forEach { (idx, title) ->
                             val sel = activeTab == idx
                             Surface(
@@ -498,7 +510,7 @@ fun NeonStudiosDialog(
                             }
                         }
 
-                        else -> {
+                        3 -> {
                             val eval = remember(mathExpr) { SmartMathAndLatexEngine.evaluateExpression(mathExpr) }
                             val renderedLatex = remember(latexExpr) { SmartMathAndLatexEngine.renderOfflineLatex(latexExpr) }
 
@@ -534,11 +546,148 @@ fun NeonStudiosDialog(
                                 }
                             }
                         }
+
+                        else -> {
+                            Text(
+                                "ابحث واستبدل نصاً عبر جميع ملاحظاتك المفتوحة بأمان (يتم حفظ لقطة احتياطية لكل ملاحظة قبل التعديل تلقائياً).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                            OutlinedTextField(
+                                value = findQuery,
+                                onValueChange = {
+                                    findQuery = it
+                                    findPreviewSummary = null
+                                },
+                                label = { Text("النص المراد البحث عنه") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = replaceText,
+                                onValueChange = {
+                                    replaceText = it
+                                    findPreviewSummary = null
+                                },
+                                label = { Text("النص البديل") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = findCaseSensitive,
+                                        onCheckedChange = {
+                                            findCaseSensitive = it
+                                            findPreviewSummary = null
+                                        },
+                                    )
+                                    Text("مطابقة حالة الأحرف", style = MaterialTheme.typography.labelMedium, color = c.foreground)
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    enabled = findQuery.isNotBlank(),
+                                    onClick = {
+                                        scope.launch {
+                                            val preview = controller.previewVaultFindReplace(
+                                                query = findQuery,
+                                                caseSensitive = findCaseSensitive,
+                                            )
+                                            findPreviewSummary = preview
+                                            feedback = if (preview.first > 0) {
+                                                "تم العثور على ${preview.first} تطابق في ${preview.second} ملاحظة."
+                                            } else {
+                                                "لا توجد تطابقات لهذا النص."
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text("معاينة التطابقات")
+                                }
+                                VaelithPrimaryButton(
+                                    text = "استبدال في كامل الخزنة",
+                                    enabled = findQuery.isNotBlank(),
+                                    onClick = {
+                                        scope.launch {
+                                            val preview = controller.previewVaultFindReplace(
+                                                query = findQuery,
+                                                caseSensitive = findCaseSensitive,
+                                            )
+                                            findPreviewSummary = preview
+                                            if (preview.first > 0) {
+                                                showConfirmVaultReplace = true
+                                            } else {
+                                                feedback = "لا توجد تطابقات للاستبدال."
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            val p = findPreviewSummary
+                            if (p != null && p.first > 0) {
+                                Text(
+                                    "المعاينة: ${p.first} موضع عبر ${p.second} ملاحظة (تُستثنى الملاحظات السرّية وكبسولات الزمن).",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.primary,
+                                )
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(4.dp))
                 }
             }
         }
+    }
+
+    if (showConfirmVaultReplace) {
+        val preview = findPreviewSummary
+        AlertDialog(
+            onDismissRequest = { showConfirmVaultReplace = false },
+            containerColor = c.surfaceElevated,
+            title = {
+                Text("تأكيد الاستبدال في كامل الخزنة", color = c.foreground)
+            },
+            text = {
+                Text(
+                    "سيتم استبدال ${preview?.first ?: 0} موضع في ${preview?.second ?: 0} ملاحظة. سيتم حفظ لقطة تلقائية لكل ملاحظة قبل التعديل.",
+                    color = c.muted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmVaultReplace = false
+                        scope.launch {
+                            val res = controller.applyVaultFindReplace(
+                                query = findQuery,
+                                replaceWith = replaceText,
+                                caseSensitive = findCaseSensitive,
+                            )
+                            findPreviewSummary = null
+                            feedback = if (res.totalReplacements > 0) {
+                                "تم استبدال ${res.totalReplacements} موضع عبر ${res.affectedNoteIds.size} ملاحظة ✨"
+                            } else {
+                                "لم يُعثر على تطابقات للاستبدال."
+                            }
+                        }
+                    },
+                ) {
+                    Text("تأكيد الاستبدال", color = c.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmVaultReplace = false }) {
+                    Text("إلغاء", color = c.muted)
+                }
+            },
+        )
     }
 }

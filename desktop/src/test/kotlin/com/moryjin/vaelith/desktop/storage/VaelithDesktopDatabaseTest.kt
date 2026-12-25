@@ -249,7 +249,7 @@ class VaelithDesktopDatabaseTest {
             geoLat = 33.89f,
             geoLon = 9.54f,
             isSecretLocked = false,
-            timeCapsuleUnlockAtMs = 1_800_000_000_000L,
+            timeCapsuleUnlockAtMs = 1_700_100_000_000L,
             sourcePdfUri = "file:///C:/docs/book.pdf",
             sourcePdfPage = 14,
             isLockedContentUnavailable = false,
