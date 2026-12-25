@@ -22,6 +22,7 @@
       </a>
 
       <nav class="nav-links" aria-label="التنقل الرئيسي">
+        <a href="#countdown">العد التنازلي</a>
         <a href="#experience">التجربة</a>
         <a href="#videos">الفيديوهات</a>
         <a href="#showcase">اللقطات</a>
@@ -34,6 +35,36 @@
   </header>
 
   <main id="top">
+    <section id="countdown" class="launch-countdown-band" aria-label="العد التنازلي لإطلاق فاليث 1.2 نيون">
+      <div class="container">
+        <div class="countdown-card">
+          <div class="countdown-copy">
+            <span class="countdown-eyebrow">الإطلاق العلني القادم · 28 ديسمبر 2026</span>
+            <h2 class="countdown-title">باقي 3 أيام على إطلاق VÆLITH 1.2 «NEON»</h2>
+            <p class="countdown-sub" id="countdown-status">لأندرويد وويندوز 11 — يمكنك تحميل النسخة المستقرة الحالية v1.1.1 اليوم، وستصلك ترقية 1.2 مباشرة فوقها بدون فقدان أي ملاحظة.</p>
+          </div>
+          <div class="countdown-grid" dir="ltr" role="timer" aria-live="off">
+            <div class="countdown-cell">
+              <span class="countdown-num" id="cd-days">03</span>
+              <span class="countdown-label">أيام</span>
+            </div>
+            <div class="countdown-cell">
+              <span class="countdown-num" id="cd-hours">00</span>
+              <span class="countdown-label">ساعات</span>
+            </div>
+            <div class="countdown-cell">
+              <span class="countdown-num" id="cd-mins">00</span>
+              <span class="countdown-label">دقائق</span>
+            </div>
+            <div class="countdown-cell">
+              <span class="countdown-num" id="cd-secs">00</span>
+              <span class="countdown-label">ثوانٍ</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="hero">
       <div class="container hero-grid">
         <div>
@@ -473,6 +504,45 @@
         editor.addEventListener("input", renderLivePreview);
         renderLivePreview();
       }
+
+      // Live 3-day public launch countdown for VÆLITH 1.2 "NEON" (Dec 28, 2026 20:00 UTC+2)
+      var launchTargetMs = new Date("2026-12-28T20:00:00+02:00").getTime();
+      var cdDays = document.getElementById("cd-days");
+      var cdHours = document.getElementById("cd-hours");
+      var cdMins = document.getElementById("cd-mins");
+      var cdSecs = document.getElementById("cd-secs");
+      var cdStatus = document.getElementById("countdown-status");
+
+      function pad2(n) {
+        return n < 10 ? "0" + n : String(n);
+      }
+
+      function tickCountdown() {
+        if (!cdDays || !cdHours || !cdMins || !cdSecs) return;
+        var diff = launchTargetMs - Date.now();
+        if (diff <= 0) {
+          cdDays.textContent = "00";
+          cdHours.textContent = "00";
+          cdMins.textContent = "00";
+          cdSecs.textContent = "00";
+          if (cdStatus) {
+            cdStatus.textContent = "وصل تحديث VÆLITH 1.2.0 «NEON» — متاح للتحميل الآن على أندرويد وويندوز 11!";
+          }
+          return;
+        }
+        var totalSec = Math.floor(diff / 1000);
+        var d = Math.floor(totalSec / 86400);
+        var h = Math.floor((totalSec % 86400) / 3600);
+        var m = Math.floor((totalSec % 3600) / 60);
+        var s = totalSec % 60;
+        cdDays.textContent = pad2(d);
+        cdHours.textContent = pad2(h);
+        cdMins.textContent = pad2(m);
+        cdSecs.textContent = pad2(s);
+      }
+
+      tickCountdown();
+      setInterval(tickCountdown, 1000);
     })();
   </script>
 </body>
