@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 184" width="1280" height="184" role="img" aria-label="3 Days to VÆLITH 1.2 NEON Launch — December 28, 2026">
+  <defs>
+    <linearGradient id="cdBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141229"/>
+      <stop offset="52%" stop-color="#10101B"/>
+      <stop offset="100%" stop-color="#1A1535"/>
+    </linearGradient>
+    <linearGradient id="cdBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#3B4066" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#5AD9A8" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="numBox" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#221D45"/>
+      <stop offset="100%" stop-color="#15132B"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="184" rx="18" fill="url(#cdBg)"/>
+  <rect x="1.5" y="1.5" width="1277" height="181" rx="17" fill="none" stroke="url(#cdBorder)" stroke-width="1.5"/>
+
+  <!-- Left Countdown Digit Slab -->
+  <rect x="34" y="28" width="156" height="128" rx="16" fill="url(#numBox)" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="1.25"/>
+  <text x="112" y="106" text-anchor="middle" fill="#F2ECE4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="2">03</text>
+  <text x="112" y="138" text-anchor="middle" fill="#A78BFA" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="2.4">DAYS LEFT</text>
+
+  <!-- Center Copy (Bilingual AR + EN) -->
+  <circle cx="228" cy="54" r="5" fill="#5AD9A8"/>
+  <text x="244" y="59" fill="#5AD9A8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2">PUBLIC LAUNCH COUNTDOWN  ·  العد التنازلي للإطلاق العلني</text>
+
+  <text x="224" y="104" fill="#F2ECE4" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="30" font-weight="700">باقي 3 أيام على إطلاق VÆLITH 1.2 «NEON»</text>
+  <text x="224" y="138" fill="#C9C6D6" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="16" font-weight="500">Android &amp; Windows 11  ·  28 ديسمبر 2026 (Dec 28, 2026)  ·  اضغط لمشاهدة العدّاد المباشر بالثواني ↗</text>
+
+  <!-- Right Live Link Pill -->
+  <rect x="1008" y="64" width="234" height="56" rx="28" fill="#A78BFA"/>
+  <text x="1125" y="97" text-anchor="middle" fill="#0A0A12" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="16" font-weight="700">العدّاد المباشر بالثواني ↗</text>
+</svg>
