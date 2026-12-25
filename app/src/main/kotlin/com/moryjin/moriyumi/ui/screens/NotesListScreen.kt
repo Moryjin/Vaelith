@@ -616,6 +616,7 @@ fun NotesStudioScreen(
                         ) {
                             LazyRow(
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(end = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -797,7 +798,13 @@ fun NotesStudioScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
-                                                    val moveArrow = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) "←" else "→"
+                                                    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                                                    val movingForward = nextStatus.ordinal > columnStatus.ordinal
+                                                    val moveArrow = if (isRtl) {
+                                                        if (movingForward) "←" else "→"
+                                                    } else {
+                                                        if (movingForward) "→" else "←"
+                                                    }
                                                     Surface(
                                                         shape = RoundedCornerShape(10.dp),
                                                         color = c.surfaceTint,
@@ -1096,7 +1103,7 @@ fun NotesStudioScreen(
                                             }
                                             inlineTags.take(2).forEach { tag ->
                                                 AtelierChip(
-                                                    label = "#$tag",
+                                                    label = "\u2066#$tag\u2069",
                                                     containerColor = c.background.copy(alpha = 0.7f),
                                                     contentColor = c.muted,
                                                 )

@@ -104,7 +104,7 @@ internal fun EditorPageStyleDialog(
     val c = MoriyumiTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
+        containerColor = c.surface.copy(alpha = 0.98f),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.FormatColorFill, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
@@ -167,7 +167,11 @@ internal fun EditorPageStyleDialog(
 
                 // 2. Line Spacing
                 Text(tr("تباعد الأسطر"), style = MaterialTheme.typography.labelLarge, color = c.muted)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WritingLineSpacing.entries.forEach { sp ->
                         val active = currentLineSpacing == sp
                         Surface(
@@ -175,7 +179,6 @@ internal fun EditorPageStyleDialog(
                             color = if (active) c.primary.copy(alpha = 0.2f) else c.surfaceTint.copy(alpha = 0.4f),
                             border = BorderStroke(1.dp, if (active) c.primary else c.border),
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectLineSpacing(sp) },
                         ) {
@@ -184,7 +187,7 @@ internal fun EditorPageStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) c.primary else c.foreground,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -220,7 +223,11 @@ internal fun EditorPageStyleDialog(
 
                 // 4. Literary / Novel Font Family Selector
                 Text(tr("نوع خط الكتابة"), style = MaterialTheme.typography.labelLarge, color = c.muted)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WritingFontFamily.entries.forEach { ff ->
                         val active = currentFontFamily == ff
                         Surface(
@@ -228,7 +235,6 @@ internal fun EditorPageStyleDialog(
                             color = if (active) c.primary.copy(alpha = 0.2f) else c.surfaceTint.copy(alpha = 0.4f),
                             border = BorderStroke(1.dp, if (active) c.primary else c.border),
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectFontFamily(ff) },
                         ) {
@@ -237,7 +243,7 @@ internal fun EditorPageStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) c.primary else c.foreground,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -262,7 +268,11 @@ internal fun EditorPageStyleDialog(
 
                 // 6. Counter Unit Preference (Words vs Characters vs Both)
                 Text(tr("وحدة عدّاد الكتابة والشجرة"), style = MaterialTheme.typography.labelLarge, color = c.muted)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     CounterUnitMode.entries.forEach { cm ->
                         val active = currentCounterMode == cm
                         Surface(
@@ -270,7 +280,6 @@ internal fun EditorPageStyleDialog(
                             color = if (active) c.primary.copy(alpha = 0.2f) else c.surfaceTint.copy(alpha = 0.4f),
                             border = BorderStroke(1.dp, if (active) c.primary else c.border),
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectCounterMode(cm) },
                         ) {
@@ -279,7 +288,7 @@ internal fun EditorPageStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) c.primary else c.foreground,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -340,7 +349,7 @@ internal fun WordStyleDocumentStatsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
+        containerColor = c.surface.copy(alpha = 0.98f),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Analytics, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
@@ -402,7 +411,7 @@ internal fun NewNoteTitleFirstDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
+        containerColor = c.surface.copy(alpha = 0.98f),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Create, contentDescription = null, tint = c.primary, modifier = Modifier.size(21.dp))

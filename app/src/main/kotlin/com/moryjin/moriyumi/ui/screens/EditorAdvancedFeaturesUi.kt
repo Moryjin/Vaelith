@@ -660,7 +660,7 @@ fun BookCompilerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = c.surface,
+            color = c.surface.copy(alpha = 0.98f),
             border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
             shadowElevation = 14.dp,
             modifier = Modifier

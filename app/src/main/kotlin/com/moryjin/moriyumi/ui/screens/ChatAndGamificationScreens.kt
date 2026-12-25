@@ -318,13 +318,19 @@ fun GamificationScreen(
             item {
                 StaggeredReveal(index = 1) {
                     AtelierCard(borderColor = c.primary.copy(alpha = 0.35f)) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(trf("محطات الإنجاز (%1\$s / %2\$s)", milestones.count { it.isUnlocked }, milestones.size), style = MaterialTheme.typography.titleMedium, color = c.foreground)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                trf("محطات الإنجاز (%1\$s / %2\$s)", milestones.count { it.isUnlocked }, milestones.size),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.foreground,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = c.primary.copy(alpha = 0.16f),
@@ -337,7 +343,7 @@ fun GamificationScreen(
                                         text = tr("🔊 نغمة الإنجاز"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = c.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
                                 }
                                 AtelierChip(

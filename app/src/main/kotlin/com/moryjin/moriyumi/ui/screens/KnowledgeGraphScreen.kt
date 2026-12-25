@@ -230,24 +230,23 @@ fun KnowledgeGraphScreen(
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = if (viewMode == MindMapViewMode.GLOBE_3D) Icons.Rounded.Public else Icons.Rounded.Hub,
-                                contentDescription = null,
+                                contentDescription = tr(viewMode.labelAr),
                                 tint = c.primary,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(16.dp),
                             )
-                            Text(tr(viewMode.labelAr), style = MaterialTheme.typography.labelSmall, color = c.primary)
                         }
                     }
-                    IconButton(onClick = { resetCounter += 1; selectedNodeId = null }) {
-                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = tr("إعادة التوسيط"), tint = c.foreground)
+                    IconButton(onClick = { resetCounter += 1; selectedNodeId = null }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = tr("إعادة التوسيط"), tint = c.foreground, modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onOpenQuickSwitcher) {
-                        Icon(Icons.Rounded.Search, contentDescription = tr("انتقال سريع"), tint = c.foreground)
+                    IconButton(onClick = onOpenQuickSwitcher, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Search, contentDescription = tr("انتقال سريع"), tint = c.foreground, modifier = Modifier.size(20.dp))
                     }
                 },
             )
@@ -353,7 +352,7 @@ fun KnowledgeGraphScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = 92.dp),
+                            .padding(bottom = 116.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         // Tactical Waypoint Strip — tap any note chip to spin the 3D globe directly to it!

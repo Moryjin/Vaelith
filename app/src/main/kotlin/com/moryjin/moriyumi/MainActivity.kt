@@ -934,160 +934,181 @@ private fun MoriyumiShell(
         }
     }
 
-    if (showQuickSwitcher) {
-        QuickSwitcherDialog(
-            vm = vm,
-            onDismiss = { showQuickSwitcher = false },
-            onOpenNote = { id -> openNoteRoute(id) },
-            onCreateNoteWithTitle = { newTitle ->
-                scope.launch {
-                    val id = vm.openOrCreateNoteByTitle(newTitle)
-                    openNoteRoute(id)
-                }
-            },
-            onRunDailyNote = {
-                scope.launch {
-                    val id = vm.openOrCreateDailyNote()
-                    openNoteRoute(id)
-                }
-            },
-            onOpenGraph = { navigateTopTab(MoriyumiTab.GRAPH) },
-            onOpenTemplates = { showTemplatesDialog = true },
-            onOpenBookCompiler = { showBookCompilerDialog = true },
-            onImportDocument = { launchDocumentImporter() },
-        )
-    }
-
-    if (showTitleFirstNewNoteDialog) {
-        NewNoteTitleFirstDialog(
-            onConfirmCreate = { explicitTitle, tpl ->
-                showTitleFirstNewNoteDialog = false
-                scope.launch {
-                    val id = vm.createNoteWithTitleAndTemplate(
-                        explicitTitle = explicitTitle,
-                        template = tpl,
-                        folderId = vm.selectedFolderFilter.value,
-                    )
-                    openNoteRoute(id)
-                }
-            },
-            onOpenAllTemplates = {
-                showTitleFirstNewNoteDialog = false
-                showTemplatesDialog = true
-            },
-            onDismiss = { showTitleFirstNewNoteDialog = false },
-        )
-    }
-
-    if (showBookCompilerDialog) {
-        BookCompilerDialog(
-            vm = vm,
-            initialFolderId = selectedFolderFilter,
-            onDismiss = { showBookCompilerDialog = false },
-        )
-    }
-
-    if (showTemplatesDialog) {
-        TemplatesPickerDialog(
-            onDismiss = { showTemplatesDialog = false },
-            onSelectTemplate = { tpl ->
-                scope.launch {
-                    val id = vm.createNoteFromTemplate(tpl, folderId = vm.selectedFolderFilter.value)
-                    openNoteRoute(id)
-                }
-            },
-        )
-    }
-
-    val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec, focusSession) {
-        if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
-            val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
-            val sleepText = sleepRemSec?.let { sec ->
-                String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
-            }
-            val focusText = if (focusSession.isActive) {
-                String.format(java.util.Locale.US, "%02d:%02d", focusSession.elapsedSeconds / 60, focusSession.elapsedSeconds % 60)
-            } else null
-            val timerSuffix = when {
-                sleepText != null && focusText != null -> "$focusText · 🌙 $sleepText"
-                sleepText != null -> sleepText
-                focusText != null -> focusText
-                else -> tr("شغّال")
-            }
-            com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
-                title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
-                subtitle = timerSuffix,
-                isSoundscapeActive = true,
-                isTimerActive = focusSession.isActive,
-                canStop = true,
+    // Isolate each conditional overlay and the Notch Capsule in its own explicit Compose key group
+    // so Kotlin 2.1 + R8 ControlFlowGroupOptimization can never collide sibling remembered-lambda
+    // slot groups (fixes live R8 ClassCastException when toggling BookCompilerDialog / sheets).
+    key("overlay_quick_switcher") {
+        if (showQuickSwitcher) {
+            QuickSwitcherDialog(
+                vm = vm,
+                onDismiss = { showQuickSwitcher = false },
+                onOpenNote = { id -> openNoteRoute(id) },
+                onCreateNoteWithTitle = { newTitle ->
+                    scope.launch {
+                        val id = vm.openOrCreateNoteByTitle(newTitle)
+                        openNoteRoute(id)
+                    }
+                },
+                onRunDailyNote = {
+                    scope.launch {
+                        val id = vm.openOrCreateDailyNote()
+                        openNoteRoute(id)
+                    }
+                },
+                onOpenGraph = { navigateTopTab(MoriyumiTab.GRAPH) },
+                onOpenTemplates = { showTemplatesDialog = true },
+                onOpenBookCompiler = { showBookCompilerDialog = true },
+                onImportDocument = { launchDocumentImporter() },
             )
-        } else if (focusSession.isActive) {
-            val m = focusSession.elapsedSeconds / 60
-            val s = focusSession.elapsedSeconds % 60
-            com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
-                title = tr("جلسة تركيز"),
-                subtitle = String.format(java.util.Locale.US, "%02d:%02d", m, s),
-                isSoundscapeActive = false,
-                isTimerActive = true,
-                canStop = true,
-            )
-        } else {
-            null
         }
     }
-    com.moryjin.moriyumi.ui.components.VaelithDynamicCapsule(
-        state = capsuleState,
-        enabled = settings.interactiveNotchEnabled && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open,
-        reduceMotion = settings.reduceMotion,
-        onStopAction = {
+
+    key("overlay_title_first_new_note") {
+        if (showTitleFirstNewNoteDialog) {
+            NewNoteTitleFirstDialog(
+                onConfirmCreate = { explicitTitle, tpl ->
+                    showTitleFirstNewNoteDialog = false
+                    scope.launch {
+                        val id = vm.createNoteWithTitleAndTemplate(
+                            explicitTitle = explicitTitle,
+                            template = tpl,
+                            folderId = vm.selectedFolderFilter.value,
+                        )
+                        openNoteRoute(id)
+                    }
+                },
+                onOpenAllTemplates = {
+                    showTitleFirstNewNoteDialog = false
+                    showTemplatesDialog = true
+                },
+                onDismiss = { showTitleFirstNewNoteDialog = false },
+            )
+        }
+    }
+
+    key("overlay_book_compiler") {
+        if (showBookCompilerDialog) {
+            BookCompilerDialog(
+                vm = vm,
+                initialFolderId = selectedFolderFilter,
+                onDismiss = { showBookCompilerDialog = false },
+            )
+        }
+    }
+
+    key("overlay_templates_picker") {
+        if (showTemplatesDialog) {
+            TemplatesPickerDialog(
+                onDismiss = { showTemplatesDialog = false },
+                onSelectTemplate = { tpl ->
+                    scope.launch {
+                        val id = vm.createNoteFromTemplate(tpl, folderId = vm.selectedFolderFilter.value)
+                        openNoteRoute(id)
+                    }
+                },
+            )
+        }
+    }
+
+    key("overlay_dynamic_capsule") {
+        val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec, focusSession) {
             if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
-                vm.ambientSounds.stop()
+                val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
+                val sleepText = sleepRemSec?.let { sec ->
+                    String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
+                }
+                val focusText = if (focusSession.isActive) {
+                    String.format(java.util.Locale.US, "%02d:%02d", focusSession.elapsedSeconds / 60, focusSession.elapsedSeconds % 60)
+                } else null
+                val timerSuffix = when {
+                    sleepText != null && focusText != null -> "$focusText · 🌙 $sleepText"
+                    sleepText != null -> sleepText
+                    focusText != null -> focusText
+                    else -> tr("شغّال")
+                }
+                com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                    title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
+                    subtitle = timerSuffix,
+                    isSoundscapeActive = true,
+                    isTimerActive = focusSession.isActive,
+                    canStop = true,
+                )
             } else if (focusSession.isActive) {
-                vm.stopFocusWritingSession()
-            }
-        },
-        onStopTimerAction = {
-            vm.stopFocusWritingSession()
-        },
-        onOpenHub = {
-            if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
-                showSoundscapeHubSheet = true
+                val m = focusSession.elapsedSeconds / 60
+                val s = focusSession.elapsedSeconds % 60
+                com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                    title = tr("جلسة تركيز"),
+                    subtitle = String.format(java.util.Locale.US, "%02d:%02d", m, s),
+                    isSoundscapeActive = false,
+                    isTimerActive = true,
+                    canStop = true,
+                )
             } else {
-                showFocusGoalSheet = true
+                null
             }
-        },
-        onOpenFocusHub = {
-            showFocusGoalSheet = true
-        },
-    )
-
-    if (showSoundscapeHubSheet) {
-        com.moryjin.moriyumi.ui.screens.SoundscapeHubSheet(
-            vm = vm,
-            onDismiss = { showSoundscapeHubSheet = false },
+        }
+        com.moryjin.moriyumi.ui.components.VaelithDynamicCapsule(
+            state = capsuleState,
+            enabled = settings.interactiveNotchEnabled && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open,
+            reduceMotion = settings.reduceMotion,
+            onStopAction = {
+                if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                    vm.ambientSounds.stop()
+                } else if (focusSession.isActive) {
+                    vm.stopFocusWritingSession()
+                }
+            },
+            onStopTimerAction = {
+                vm.stopFocusWritingSession()
+            },
+            onOpenHub = {
+                if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                    showSoundscapeHubSheet = true
+                } else {
+                    showFocusGoalSheet = true
+                }
+            },
+            onOpenFocusHub = {
+                showFocusGoalSheet = true
+            },
         )
     }
 
-    if (showNeonStudiosHubSheet) {
-        com.moryjin.moriyumi.ui.screens.VaelithNeonStudiosHubSheet(
-            vm = vm,
-            onOpenNote = { id -> openNoteRoute(id) },
-            onDismiss = { showNeonStudiosHubSheet = false },
-        )
+    key("overlay_soundscape_hub") {
+        if (showSoundscapeHubSheet) {
+            com.moryjin.moriyumi.ui.screens.SoundscapeHubSheet(
+                vm = vm,
+                onDismiss = { showSoundscapeHubSheet = false },
+            )
+        }
     }
 
-    if (showFocusGoalSheet) {
-        WritingFocusAndGoalSheet(
-            vm = vm,
-            onDismiss = { showFocusGoalSheet = false },
-        )
+    key("overlay_neon_studios_hub") {
+        if (showNeonStudiosHubSheet) {
+            com.moryjin.moriyumi.ui.screens.VaelithNeonStudiosHubSheet(
+                vm = vm,
+                onOpenNote = { id -> openNoteRoute(id) },
+                onDismiss = { showNeonStudiosHubSheet = false },
+            )
+        }
     }
 
-    if (isSettingsLoaded && !settings.hasCompletedOnboardingTour) {
-        OnboardingTourAssistantOverlay(
-            vm = vm,
-            onFinishTour = {},
-        )
+    key("overlay_focus_goal_sheet") {
+        if (showFocusGoalSheet) {
+            WritingFocusAndGoalSheet(
+                vm = vm,
+                onDismiss = { showFocusGoalSheet = false },
+            )
+        }
+    }
+
+    key("overlay_onboarding_tour") {
+        if (isSettingsLoaded && !settings.hasCompletedOnboardingTour) {
+            OnboardingTourAssistantOverlay(
+                vm = vm,
+                onFinishTour = {},
+            )
+        }
     }
     }
 }
