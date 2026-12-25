@@ -5,6 +5,7 @@ import com.moryjin.moriyumi.core.model.trf
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import com.moryjin.moriyumi.MoriyumiNoteTools
 import com.moryjin.moriyumi.MoriyumiViewModel
 import com.moryjin.moriyumi.MoriyumiVisualWidgets
@@ -16,6 +17,8 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +57,32 @@ internal class SecurityLockCoordinator(
     @Volatile
     private var lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime()
 
+    @Volatile
+    private var externalFlowGraceUntilElapsedMs: Long = 0L
+
+    @Volatile
+    private var preLockFlushHandler: (() -> Unit)? = null
+
+    fun registerPreLockFlushHandler(handler: (() -> Unit)?) {
+        preLockFlushHandler = handler
+    }
+
+    /**
+     * Grants a single-use short grace window (max 60s) when launching an in-app SAF picker or Share/Drive handoff,
+     * so `autoLockMinutes == 0` neither unmounts SAF launchers nor deletes active `cacheDir/exports/` files mid-share.
+     * Screen-off (`ACTION_SCREEN_OFF`) always bypasses this grace window and locks immediately.
+     */
+    fun markExternalPickerOrShareInFlight(ttlMs: Long = 60_000L) {
+        externalFlowGraceUntilElapsedMs = SystemClock.elapsedRealtime() + ttlMs.coerceIn(5_000L, 60_000L)
+    }
+
+    private fun isExternalFlowGraceActive(): Boolean =
+        SystemClock.elapsedRealtime() < externalFlowGraceUntilElapsedMs
+
+    private fun currentBootCount(): Int = runCatching {
+        Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrDefault(-1)
+
     fun setInitialLocked(locked: Boolean) {
         _isLocked.value = locked
     }
@@ -62,38 +91,57 @@ internal class SecurityLockCoordinator(
         lastInteractionElapsedMs = SystemClock.elapsedRealtime()
     }
 
+    fun remainingLockoutMsNow(): Long =
+        remainingLockoutMs(settingsFlow.value, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
     fun checkAutoLockOnResume() {
+        val wasInExternalFlow = isExternalFlowGraceActive()
+        externalFlowGraceUntilElapsedMs = 0L
         val s = settingsFlow.value
-        if (MoriyumiSecurityEngine.shouldAutoLock(s.securityEnabled, lastInteractionElapsedMs, SystemClock.elapsedRealtime(), s.autoLockMinutes)) {
+        if (wasInExternalFlow) {
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+            return
+        }
+        // Only evaluate inactivity timeout on resume when autoLockMinutes > 0;
+        // immediate lock (`autoLockMinutes == 0`) runs strictly on onStop()/ACTION_SCREEN_OFF.
+        if (s.securityEnabled && s.autoLockMinutes > 0 &&
+            MoriyumiSecurityEngine.shouldAutoLock(true, lastInteractionElapsedMs, SystemClock.elapsedRealtime(), s.autoLockMinutes)
+        ) {
             lockNow()
         }
     }
 
     fun onAppMovedToBackground() {
+        runCatching { preLockFlushHandler?.invoke() }
+        if (isExternalFlowGraceActive()) {
+            return
+        }
         // Always wipe in-memory DEK & re-lock per-note secret views on background, even when App Lock is OFF
         storage.secretKeyManager.wipeActiveDek()
         _secretSessionEpoch.value += 1L
+        runCatching { MoriyumiNoteTools.cleanupStaleExportCache(appContext.cacheDir, maxAgeMs = 60_000L) }
         val s = settingsFlow.value
         if (s.securityEnabled) {
             if (s.autoLockMinutes <= 0) {
-                lockNow()
+                lockNow(purgeExportsImmediately = false)
             } else if (MoriyumiSecurityEngine.shouldAutoLock(true, lastInteractionElapsedMs, SystemClock.elapsedRealtime(), s.autoLockMinutes)) {
-                // Already idle past timeout before backgrounding — lock immediately instead of resetting timer
-                lockNow()
+                lockNow(purgeExportsImmediately = false)
             }
         }
     }
 
-    fun lockNow() {
-        // Always wipe DEK and purge temp export/PDF caches on screen-off or explicit lock
+    fun lockNow(purgeExportsImmediately: Boolean = true) {
+        externalFlowGraceUntilElapsedMs = 0L
+        runCatching { preLockFlushHandler?.invoke() }
         storage.secretKeyManager.wipeActiveDek()
         _secretSessionEpoch.value += 1L
-        runCatching { MoriyumiNoteTools.cleanupStaleExportCache(appContext.cacheDir, maxAgeMs = 0L) }
+        val purgeAge = if (purgeExportsImmediately) 0L else 60_000L
+        runCatching { MoriyumiNoteTools.cleanupStaleExportCache(appContext.cacheDir, maxAgeMs = purgeAge) }
         if (settingsFlow.value.securityEnabled) {
             setDecoySession(false)
             _isLocked.value = true
-            // Scrub any pinned status-bar note notifications and focus timer alerts when locked
             NoteReminderScheduler.unpinAllStatusBarNotes(appContext)
+            NoteReminderScheduler.cancelAllReminderNotifications(appContext)
             runCatching {
                 androidx.core.app.NotificationManagerCompat.from(appContext)
                     .cancel(WritingFocusReminderReceiver.NOTIFICATION_ID)
@@ -129,7 +177,7 @@ internal class SecurityLockCoordinator(
                 return@launch
             }
             storage.updateSettings {
-                it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L)
+                it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L, pinLockoutBootCount = -1)
             }
             if (storage.secretKeyManager.isUnlocked()) {
                 storage.migrateLegacyPlaintextSecretNotes()
@@ -148,6 +196,8 @@ internal class SecurityLockCoordinator(
             lockoutUntilElapsedMs = s.pinLockoutUntilElapsedMs,
             nowWallMs = nowWallMs,
             nowElapsedMs = nowElapsedMs,
+            storedBootCount = s.pinLockoutBootCount,
+            currentBootCount = currentBootCount(),
         )
 
     suspend fun verifyPinAndUnlock(pin: String): MoriyumiViewModel.PinVerifyResult = withContext(Dispatchers.Default) {
@@ -177,14 +227,17 @@ internal class SecurityLockCoordinator(
                     failedPinAttempts = 0,
                     pinLockoutUntilMs = 0L,
                     pinLockoutUntilElapsedMs = 0L,
+                    pinLockoutBootCount = -1,
                     pinUpgradeRecommended = recommendUpgrade,
                 )
             }
-            storage.secretKeyManager.unlockWithPin(pin)
-            if (s.biometricEnabled) {
+            val dekUnlocked = storage.secretKeyManager.unlockWithPin(pin)
+            if (dekUnlocked && s.biometricEnabled) {
                 storage.secretKeyManager.syncBiometricWrappedDek()
             }
-            storage.migrateLegacyPlaintextSecretNotes()
+            if (dekUnlocked) {
+                storage.migrateLegacyPlaintextSecretNotes()
+            }
             lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
             _isLocked.value = false
@@ -193,7 +246,6 @@ internal class SecurityLockCoordinator(
             val isDecoyMatch = s.decoyPinSaltHex.isNotBlank() && s.decoyPinHashHex.isNotBlank() &&
                 MoriyumiSecurityEngine.verifyPin(pin, s.decoyPinSaltHex, s.decoyPinHashHex)
             if (isDecoyMatch) {
-                // Keep DEK wiped and do NOT reset failedPinAttempts (prevents brute-force counter reset via Decoy PIN)
                 storage.secretKeyManager.wipeActiveDek()
                 lastInteractionElapsedMs = SystemClock.elapsedRealtime()
                 setDecoySession(true)
@@ -204,11 +256,13 @@ internal class SecurityLockCoordinator(
             val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
             val lockUntil = if (lockMs > 0L) nowMs + lockMs else 0L
             val lockUntilElapsed = if (lockMs > 0L) nowElapsedMs + lockMs else 0L
+            val bootCnt = currentBootCount()
             storage.updateSettings {
                 it.copy(
                     failedPinAttempts = nextFails,
                     pinLockoutUntilMs = lockUntil,
                     pinLockoutUntilElapsedMs = lockUntilElapsed,
+                    pinLockoutBootCount = if (lockMs > 0L) bootCnt else -1,
                 )
             }
             val remSec = lockMs / 1000L
@@ -249,9 +303,15 @@ internal class SecurityLockCoordinator(
         val ok = MoriyumiSecurityEngine.verifyPin(pin, s.pinSaltHex, s.pinHashHex)
         if (ok) {
             storage.updateSettings {
-                it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L)
+                it.copy(failedPinAttempts = 0, pinLockoutUntilMs = 0L, pinLockoutUntilElapsedMs = 0L, pinLockoutBootCount = -1)
             }
-            storage.secretKeyManager.unlockWithPin(pin)
+            val dekOk = storage.secretKeyManager.unlockWithPin(pin)
+            if (!dekOk) {
+                return@withContext MoriyumiViewModel.PinVerifyResult(
+                    success = false,
+                    errorMessage = tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"),
+                )
+            }
             if (s.biometricEnabled) storage.secretKeyManager.syncBiometricWrappedDek()
             storage.migrateLegacyPlaintextSecretNotes()
             lastInteractionElapsedMs = SystemClock.elapsedRealtime()
@@ -261,11 +321,13 @@ internal class SecurityLockCoordinator(
         } else {
             val nextFails = s.failedPinAttempts + 1
             val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
+            val bootCnt = currentBootCount()
             storage.updateSettings {
                 it.copy(
                     failedPinAttempts = nextFails,
                     pinLockoutUntilMs = if (lockMs > 0L) nowMs + lockMs else 0L,
                     pinLockoutUntilElapsedMs = if (lockMs > 0L) nowElapsedMs + lockMs else 0L,
+                    pinLockoutBootCount = if (lockMs > 0L) bootCnt else -1,
                 )
             }
             val remSec = lockMs / 1000L
@@ -292,9 +354,10 @@ internal class SecurityLockCoordinator(
         biometricEnabled: Boolean,
         autoLockMinutes: Int,
         currentPin: String? = null,
-    ): Result<Unit> = withContext(Dispatchers.Default) {
+    ): Result<Unit> = scope.async(Dispatchers.Default + NonCancellable) {
         runCatching {
             val s = settingsFlow.value
+            var allowFreshEmptyVaultFallback = false
             if (s.securityEnabled) {
                 require(!currentPin.isNullOrBlank()) { tr("يرجى إدخال الرمز السري الحالي أولاً") }
                 val nowMs = System.currentTimeMillis()
@@ -308,17 +371,24 @@ internal class SecurityLockCoordinator(
                 if (!verified) {
                     val nextFails = s.failedPinAttempts + 1
                     val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
+                    val bootCnt = currentBootCount()
                     storage.updateSettings {
                         it.copy(
                             failedPinAttempts = nextFails,
                             pinLockoutUntilMs = if (lockMs > 0L) nowMs + lockMs else 0L,
                             pinLockoutUntilElapsedMs = if (lockMs > 0L) nowElapsedMs + lockMs else 0L,
+                            pinLockoutBootCount = if (lockMs > 0L) bootCnt else -1,
                         )
                     }
                     error(tr("الرمز السري الحالي غير صحيح"))
                 }
                 if (!storage.secretKeyManager.unlockWithPin(currentPin)) {
-                    error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                    val encryptedCount = withContext(Dispatchers.IO) { storage.countEncryptedSecretNotes() }
+                    if (encryptedCount == 0) {
+                        allowFreshEmptyVaultFallback = true
+                    } else {
+                        error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                    }
                 }
             }
             require(MoriyumiSecurityEngine.validateNewPin(newPin)) {
@@ -331,34 +401,36 @@ internal class SecurityLockCoordinator(
             }
             val salt = MoriyumiSecurityEngine.generateSaltHex(16)
             val hash = MoriyumiSecurityEngine.hashPin(newPin, salt)
-            storage.secretKeyManager.configurePinProtection(newPin)
-            if (biometricEnabled) {
-                storage.secretKeyManager.syncBiometricWrappedDek()
-            } else {
-                storage.secretKeyManager.clearBiometricWrappedDek()
-            }
-            storage.updateSettings {
-                it.copy(
-                    securityEnabled = true,
-                    biometricEnabled = biometricEnabled,
-                    autoLockMinutes = autoLockMinutes,
-                    pinSaltHex = salt,
-                    pinHashHex = hash,
-                    failedPinAttempts = 0,
-                    pinLockoutUntilMs = 0L,
-                    pinLockoutUntilElapsedMs = 0L,
-                    pinUpgradeRecommended = false,
-                )
+            storage.secretKeyManager.configurePinProtectionAtomic(
+                newPin = newPin,
+                enableBiometric = biometricEnabled,
+                allowFreshEmptyVaultFallback = allowFreshEmptyVaultFallback,
+            ) { prefs, bioSynced ->
+                storage.applySettingsTransformInPlace(prefs) { cur ->
+                    cur.copy(
+                        securityEnabled = true,
+                        biometricEnabled = biometricEnabled && bioSynced,
+                        autoLockMinutes = autoLockMinutes,
+                        pinSaltHex = salt,
+                        pinHashHex = hash,
+                        failedPinAttempts = 0,
+                        pinLockoutUntilMs = 0L,
+                        pinLockoutUntilElapsedMs = 0L,
+                        pinLockoutBootCount = -1,
+                        pinUpgradeRecommended = false,
+                    )
+                }
             }
             storage.migrateLegacyPlaintextSecretNotes()
             lastInteractionElapsedMs = SystemClock.elapsedRealtime()
             setDecoySession(false)
             NoteReminderScheduler.unpinAllStatusBarNotes(appContext)
+            NoteReminderScheduler.cancelAllReminderNotifications(appContext)
             MoriyumiVisualWidgets.refreshAll(appContext, emptyList(), emptySet(), 0, appLockEnabled = true)
         }
-    }
+    }.await()
 
-    suspend fun disableSecurityLock(currentPin: String): Result<Unit> = withContext(Dispatchers.Default) {
+    suspend fun disableSecurityLock(currentPin: String): Result<Unit> = scope.async(Dispatchers.Default + NonCancellable) {
         runCatching {
             val s = settingsFlow.value
             if (s.securityEnabled) {
@@ -374,58 +446,90 @@ internal class SecurityLockCoordinator(
                 if (!ok) {
                     val nextFails = s.failedPinAttempts + 1
                     val lockMs = MoriyumiSecurityEngine.computeLockoutDurationMs(nextFails)
+                    val bootCnt = currentBootCount()
                     storage.updateSettings {
                         it.copy(
                             failedPinAttempts = nextFails,
                             pinLockoutUntilMs = if (lockMs > 0L) nowMs + lockMs else 0L,
                             pinLockoutUntilElapsedMs = if (lockMs > 0L) nowElapsedMs + lockMs else 0L,
+                            pinLockoutBootCount = if (lockMs > 0L) bootCnt else -1,
                         )
                     }
                     error(tr("الرمز السري الحالي غير صحيح"))
                 }
+                var allowEmptyVaultReset = false
                 if (!storage.secretKeyManager.unlockWithPin(currentPin)) {
-                    error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                    val encryptedCount = withContext(Dispatchers.IO) { storage.countEncryptedSecretNotes() }
+                    if (encryptedCount == 0) {
+                        allowEmptyVaultReset = true
+                    } else {
+                        error(tr("تعذر فتح مفتاح التشفير بالرمز السري الحالي"))
+                    }
                 }
-                storage.secretKeyManager.downgradePinToDeviceKeystore()
-                storage.secretKeyManager.clearBiometricWrappedDek()
-            }
-            storage.updateSettings {
-                it.copy(
-                    securityEnabled = false,
-                    biometricEnabled = false,
-                    pinSaltHex = "",
-                    pinHashHex = "",
-                    decoyPinSaltHex = "",
-                    decoyPinHashHex = "",
-                    failedPinAttempts = 0,
-                    pinLockoutUntilMs = 0L,
-                    pinLockoutUntilElapsedMs = 0L,
-                    pinUpgradeRecommended = false,
-                )
+                storage.secretKeyManager.downgradePinToDeviceKeystoreAtomic(
+                    allowEmptyVaultReset = allowEmptyVaultReset,
+                ) { prefs ->
+                    storage.applySettingsTransformInPlace(prefs) { cur ->
+                        cur.copy(
+                            securityEnabled = false,
+                            biometricEnabled = false,
+                            pinSaltHex = "",
+                            pinHashHex = "",
+                            decoyPinSaltHex = "",
+                            decoyPinHashHex = "",
+                            failedPinAttempts = 0,
+                            pinLockoutUntilMs = 0L,
+                            pinLockoutUntilElapsedMs = 0L,
+                            pinLockoutBootCount = -1,
+                            pinUpgradeRecommended = false,
+                        )
+                    }
+                }
+            } else {
+                storage.updateSettings {
+                    it.copy(
+                        securityEnabled = false,
+                        biometricEnabled = false,
+                        pinSaltHex = "",
+                        pinHashHex = "",
+                        decoyPinSaltHex = "",
+                        decoyPinHashHex = "",
+                        failedPinAttempts = 0,
+                        pinLockoutUntilMs = 0L,
+                        pinLockoutUntilElapsedMs = 0L,
+                        pinLockoutBootCount = -1,
+                        pinUpgradeRecommended = false,
+                    )
+                }
             }
             setDecoySession(false)
             _isLocked.value = false
             onRefreshStickyWidget()
         }
-    }
+    }.await()
 
-    suspend fun enableRecoveryKey(): Result<String> = withContext(Dispatchers.Default) {
+    suspend fun enableRecoveryKey(): Result<String> = scope.async(Dispatchers.Default + NonCancellable) {
         storage.secretKeyManager.enableOptionalRecoveryKey().onSuccess {
             storage.updateSettings { s -> s.copy(recoveryKeyEnabled = true) }
         }
-    }
+    }.await()
 
     suspend fun recoverVaultWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> =
-        withContext(Dispatchers.Default) {
+        scope.async(Dispatchers.Default + NonCancellable) {
             val currentSettings = settingsFlow.value
             val decoyCollides = currentSettings.decoyPinHashHex.isNotBlank() &&
                 MoriyumiSecurityEngine.verifyPin(newPin, currentSettings.decoyPinSaltHex, currentSettings.decoyPinHashHex)
-            storage.secretKeyManager.recoverWithRecoveryKey(recoveryKey, newPin).onSuccess {
-                val salt = MoriyumiSecurityEngine.generateSaltHex(16)
-                val hash = MoriyumiSecurityEngine.hashPin(newPin, salt)
-                storage.updateSettings { s ->
+            val salt = MoriyumiSecurityEngine.generateSaltHex(16)
+            val hash = MoriyumiSecurityEngine.hashPin(newPin, salt)
+            storage.secretKeyManager.recoverWithRecoveryKeyAtomic(
+                recoveryKey = recoveryKey,
+                newPin = newPin,
+                syncBiometric = currentSettings.biometricEnabled,
+            ) { prefs, bioSynced ->
+                storage.applySettingsTransformInPlace(prefs) { s ->
                     s.copy(
                         securityEnabled = true,
+                        biometricEnabled = s.biometricEnabled && bioSynced,
                         pinSaltHex = salt,
                         pinHashHex = hash,
                         decoyPinSaltHex = if (decoyCollides) "" else s.decoyPinSaltHex,
@@ -433,43 +537,44 @@ internal class SecurityLockCoordinator(
                         failedPinAttempts = 0,
                         pinLockoutUntilMs = 0L,
                         pinLockoutUntilElapsedMs = 0L,
+                        pinLockoutBootCount = -1,
                         pinUpgradeRecommended = false,
                     )
                 }
-                if (settingsFlow.value.biometricEnabled) {
-                    storage.secretKeyManager.syncBiometricWrappedDek()
-                }
+            }.map {
                 lastInteractionElapsedMs = SystemClock.elapsedRealtime()
                 setDecoySession(false)
                 _isLocked.value = false
             }
-        }
+        }.await()
 
     suspend fun toggleNoteSecretLockVerified(noteId: String): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
-            val cur = storage.getUnlockedNoteById(noteId).getOrNull()
-                ?: storage.getNoteById(noteId)
-                ?: error("Note not found")
-            if (cur.isSecretLocked && cur.isLockedContentUnavailable) {
-                error("Cannot toggle secret lock while note is locked")
+            storage.withNoteLock(noteId) {
+                val cur = storage.getUnlockedNoteById(noteId).getOrNull()
+                    ?: storage.getNoteById(noteId)
+                    ?: error("Note not found")
+                if (cur.isSecretLocked && cur.isLockedContentUnavailable) {
+                    error("Cannot toggle secret lock while note is locked")
+                }
+                val nextLocked = !cur.isSecretLocked
+                val updated = cur.copy(
+                    isSecretLocked = nextLocked,
+                    isLockedContentUnavailable = false,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                storage.saveNoteUnlocked(updated)
+                if (nextLocked) {
+                    runCatching { storage.deleteSnapshotsForNote(noteId) }
+                    runCatching { storage.deleteFlashcardsForNote(noteId) }
+                    runCatching { storage.scrubHiddenNoteFromAuthorStudio(noteId) }
+                }
+                if (updated.isStatusBarPinned) {
+                    NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
+                }
+                onRefreshStickyWidget()
+                nextLocked
             }
-            val nextLocked = !cur.isSecretLocked
-            val updated = cur.copy(
-                isSecretLocked = nextLocked,
-                isLockedContentUnavailable = false,
-                updatedAtMs = System.currentTimeMillis(),
-            )
-            storage.saveNote(updated)
-            if (nextLocked) {
-                runCatching { storage.deleteSnapshotsForNote(noteId) }
-                runCatching { storage.deleteFlashcardsForNote(noteId) }
-                runCatching { storage.scrubHiddenNoteFromAuthorStudio(noteId) }
-            }
-            if (updated.isStatusBarPinned) {
-                NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)
-            }
-            onRefreshStickyWidget()
-            nextLocked
         }
     }
 

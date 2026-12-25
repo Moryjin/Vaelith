@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Note\n&gt; </string>
-    <string name="vx_0002"> + autocollant %1$s</string>
-    <string name="vx_0003"> · Votre prochain objectif est automatiquement passé à %1$s mots !</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Note\n&gt; "</string>
+    <string name="vx_0002">" + autocollant %1$s"</string>
+    <string name="vx_0003">" · Votre prochain objectif est automatiquement passé à %1$s mots !"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Image</string>
     <string name="vx_0005">## Chapitre %1$s : %2$s</string>
-    <string name="vx_0006" formatted="false">## Page </string>
+    <string name="vx_0006" formatted="false">"## Page "</string>
     <string name="vx_0007" formatted="false">## Sommaire des chapitres</string>
-    <string name="vx_0008" formatted="false">${h}h ${m}m</string>
-    <string name="vx_0009" formatted="false">${m}m ${s}s</string>
-    <string name="vx_0010" formatted="false">${s}s</string>
+    <string name="vx_0008">%1$s h %2$s min</string>
+    <string name="vx_0009">%1$s min %2$s s</string>
+    <string name="vx_0010">%1$s s</string>
     <string name="vx_0011">%1$s\nProgrès du jour : %2$s / %3$s mots</string>
     <string name="vx_0012">%1$s (+ Créer)</string>
     <string name="vx_0013">%1$s / %2$s mots · %3$s nœuds · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH « Ren »</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?</string>
     <string name="vx_0062" formatted="false">[[lien]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimai)</string>
-    <string name="vx_0064" formatted="false">v6 « Rimai »</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s min</string>
     <string name="vx_0066" formatted="false">· Enregistrement…</string>
     <string name="vx_0067" formatted="false">· Sauvegarde auto</string>
@@ -391,7 +391,7 @@
     <string name="vx_0389" formatted="false">Art</string>
     <string name="vx_0390" formatted="false">Menu latéral</string>
     <string name="vx_0391">Section %1$s</string>
-    <string name="vx_0392">Verrou actif — code protégé par PBKDF2 600k et la clé matérielle de l\'appareil. Verrouillage auto après %1$s min.</string>
+    <string name="vx_0392">Verrou actif — votre code est protégé par le chiffrement matériel local de l\'appareil. Verrouillage auto après %1$s min.</string>
     <string name="vx_0393" formatted="false">Lune</string>
     <string name="vx_0394" formatted="false">Tout</string>
     <string name="vx_0395" formatted="false">Tous (100)</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">Notes épinglées dans la barre de notifications</string>
     <string name="vx_0425" formatted="false">Note introuvable</string>
     <string name="vx_0426" formatted="false">Le fichier est vide</string>
-    <string name="vx_0427" formatted="false">Ce fichier n\'est pas un PDF valide (en-tête %PDF- manquant)</string>
+    <string name="vx_0427" formatted="false">Ce fichier n\'est pas un PDF valide (en-tête PDF manquant)</string>
     <string name="vx_0428" formatted="false">Ce fichier n\'est pas un document Word (.docx) valide ou il est protégé par mot de passe</string>
     <string name="vx_0429" formatted="false">Ce fichier contient des données binaires et ne peut pas être importé en Markdown</string>
     <string name="vx_0430" formatted="false">Encyclopédies, livres et grands savoirs</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">Premier pas</string>
     <string name="vx_0729" formatted="false">Un petit pas maintenant construit tout un chapitre — revenez à votre page.</string>
     <string name="vx_0730" formatted="false">Carnets d\'encre et papier</string>
-    <string name="vx_0731" formatted="false">Carnets d\'encre et papier (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Cahiers encre et papier</string>
     <string name="vx_0732">Carnet %1$s</string>
     <string name="vx_0733" formatted="false">Carnet du savoir</string>
     <string name="vx_0734" formatted="false">Carnet d\'encre</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Pionnier créatif</string>
     <string name="vx_0745" formatted="false">Super</string>
     <string name="vx_0746" formatted="false">Lien</string>
-    <string name="vx_0747" formatted="false">Lien Flexcil vers la page</string>
+    <string name="vx_0747" formatted="false">Lier la page à une note</string>
     <string name="vx_0748" formatted="false">Lien doré</string>
     <string name="vx_0749" formatted="false">Lien de note</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">Notes de la lune %1$s (%2$s)</string>
     <string name="vx_1111">Notes du %1$s</string>
     <string name="vx_1112" formatted="false">Note</string>
-    <string name="vx_1113" formatted="false">Note Moriyumi</string>
+    <string name="vx_1113" formatted="false">Note VÆLITH</string>
     <string name="vx_1114" formatted="false">Note du jour</string>
     <string name="vx_1115" formatted="false">Note sans titre</string>
     <string name="vx_1116" formatted="false">Nouvelle note</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Tâche sans titre</string>
     <string name="vx_1158" formatted="false">Architecte des liens</string>
     <string name="vx_1159" formatted="false">Vague d\'inspiration</string>
-    <string name="vx_1160" formatted="false">Verre Mori</string>
+    <string name="vx_1160" formatted="false">Verre VÆLITH</string>
     <string name="vx_1161" formatted="false">Mauritanie</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">Prisme de lumière</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">Juillet</string>
     <string name="vx_1247" formatted="false">Quotidien</string>
     <string name="vx_1248" formatted="false">Journal</string>
-    <string name="vx_1249" formatted="false">Journal </string>
+    <string name="vx_1249" formatted="false">"Journal "</string>
     <string name="vx_1250">Journal %1$s</string>
     <string name="vx_1251">Journal %1$s · Notez vos objectifs et idées en un instant</string>
     <string name="vx_1252" formatted="false">Journal {{date}}</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">Fichier de sauvegarde invalide</string>
     <string name="vx_2236">Format de sauvegarde invalide</string>
     <string name="vx_2237">Ce fichier ne contient pas une structure de sauvegarde VÆLITH valide</string>
+    <string name="vx_2238">Licences open source et tiers</string>
+    <string name="vx_2239">Enregistré automatiquement</string>
+    <string name="vx_2240">Supprimer le dossier</string>
+    <string name="vx_2241">Verrouiller le coffre maintenant</string>
+    <string name="vx_2242">Mot de passe requis (au moins 4 caractères)</string>
+    <string name="vx_2243">Mot de passe pour protéger le fichier (requis)</string>
+    <string name="vx_2244">Veuillez réessayer</string>
+    <string name="vx_2245">Europe (Lune)</string>
 </resources>

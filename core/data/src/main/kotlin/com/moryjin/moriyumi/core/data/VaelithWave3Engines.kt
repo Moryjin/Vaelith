@@ -174,37 +174,50 @@ object VaelithEpub3Compiler {
         return sb.toString()
     }
 
-    private fun hasRtlScript(text: String): Boolean =
-        text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
+    private fun countRtlChars(text: String): Int =
+        text.count { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
 
-    private fun hasLatinScript(text: String): Boolean =
-        text.any { it in 'A'..'Z' || it in 'a'..'z' }
+    private fun countLatinChars(text: String): Int =
+        text.count { it in 'A'..'Z' || it in 'a'..'z' }
 
     private fun formatInlineMarkdownXhtml(line: String): String {
         val escaped = escapeXml(line)
-        val bolded = Regex("""\*\*(.+?)\*\*""").replace(escaped) { "<strong>${it.groupValues[1]}</strong>" }
-        return Regex("""(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)""").replace(bolded) { "<em>${it.groupValues[1]}</em>" }
+        // Process bold+italic (***) first, then bold (**), then italic (*) without crossing XML tags
+        // so EPUB 3 XHTML stays strictly well-formed (no overlapping `<strong><em>...</strong></em>`).
+        val boldItalic = Regex("""\*\*\*(?!\s)([^<>]+?)(?<!\s)\*\*\*""")
+            .replace(escaped) { "<strong><em>${it.groupValues[1]}</em></strong>" }
+        val bolded = Regex("""\*\*(?!\s)([^<>]+?)(?<!\s)\*\*""")
+            .replace(boldItalic) { "<strong>${it.groupValues[1]}</strong>" }
+        return Regex("""(?<!\*)\*(?!\s)([^<>*]+?)(?<!\s)\*(?!\*)""")
+            .replace(bolded) { "<em>${it.groupValues[1]}</em>" }
     }
 
     fun compileToBytes(
         book: BookProjectRecord,
         chapterNotes: List<NoteItem>,
     ): ByteArray {
-        val hasRtlText = hasRtlScript(book.title) || chapterNotes.any {
-            hasRtlScript(it.title) || hasRtlScript(it.content.take(400)) || it.checklistItems.any { c -> hasRtlScript(c.text) }
+        val rtlCount = countRtlChars(book.title) + chapterNotes.sumOf {
+            countRtlChars(it.title) + countRtlChars(it.content.take(400)) + it.checklistItems.sumOf { c -> countRtlChars(c.text) }
         }
-        val hasLatinText = hasLatinScript(book.title) || chapterNotes.any {
-            hasLatinScript(it.title) || hasLatinScript(it.content.take(400))
+        val latinCount = countLatinChars(book.title) + chapterNotes.sumOf {
+            countLatinChars(it.title) + countLatinChars(it.content.take(400)) + it.checklistItems.sumOf { c -> countLatinChars(c.text) }
         }
         val rawLang = book.languageTag.trim()
         val langIndicatesRtl = rawLang.startsWith("ar", ignoreCase = true) ||
             rawLang.startsWith("fa", ignoreCase = true) ||
             rawLang.startsWith("ur", ignoreCase = true) ||
             rawLang.startsWith("he", ignoreCase = true)
-        val isRtl = hasRtlText || (langIndicatesRtl && !hasLatinText)
+        val predominantlyRtl = rtlCount > 0 && rtlCount >= latinCount
+        val predominantlyLatin = latinCount > 0 && latinCount > rtlCount * 4
+        val isRtl = when {
+            rawLang.isNotBlank() && !langIndicatesRtl -> rtlCount > latinCount * 2
+            langIndicatesRtl -> !predominantlyLatin
+            else -> predominantlyRtl
+        }
         val safeLang = when {
-            hasRtlText && !langIndicatesRtl -> "ar"
-            !hasRtlText && hasLatinText && langIndicatesRtl -> "en"
+            rawLang.isNotBlank() && !langIndicatesRtl && !isRtl -> rawLang
+            isRtl && !langIndicatesRtl -> "ar"
+            !isRtl && langIndicatesRtl -> "en"
             rawLang.isNotBlank() -> rawLang
             else -> if (isRtl) "ar" else "en"
         }

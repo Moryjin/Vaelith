@@ -53,6 +53,30 @@ object UniversalImporterEngine {
         val isZipMagic = bytes.size >= 4 &&
             bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
             bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()
+        // Route .docx directly to MoriyumiDocxEngine BEFORE generic ZIP sniffing
+        if (lower.endsWith(".docx")) {
+            val docxRes = MoriyumiDocxEngine.importDocx(ByteArrayInputStream(bytes), fileName)
+            return docxRes.fold(
+                onSuccess = { doc ->
+                    val now = System.currentTimeMillis()
+                    UniversalImportResult(
+                        sourceFormat = "Word (.docx)",
+                        notes = listOf(
+                            NoteItem(
+                                id = UUID.randomUUID().toString(),
+                                title = doc.title,
+                                content = doc.content,
+                                createdAtMs = now,
+                                updatedAtMs = now,
+                            ),
+                        ),
+                    )
+                },
+                onFailure = { err ->
+                    UniversalImportResult("Word (.docx)", emptyList(), 1, listOf(err.message ?: "تعذر قراءة ملف Word: $fileName"))
+                },
+            )
+        }
         if (lower.endsWith(".zip") || isZipMagic) {
             if (!allowZip) {
                 return UniversalImportResult("Nested ZIP Rejected", emptyList(), 1, listOf("تم رفض أرشيف متداخل غير آمن: $fileName"))
@@ -100,10 +124,14 @@ object UniversalImporterEngine {
     }
 
     private fun parseSingleKeepObject(fallbackName: String, obj: JsonObject): NoteItem? {
+        // Reject arbitrary non-Keep JSON config files (e.g. Obsidian app.json / workspace.json)
+        val hasKeepPayloadKey = obj.containsKey("textContent") || obj.containsKey("listContent")
+        if (!hasKeepPayloadKey) return null
         val isTrashed = obj["isTrashed"]?.jsonPrimitive?.booleanOrNull == true
         if (isTrashed) return null
+        val isArchived = obj["isArchived"]?.jsonPrimitive?.booleanOrNull == true
         val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            .ifBlank { fallbackName.substringBeforeLast('.') }
+            .ifBlank { fallbackName.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.') }
         val textContent = obj["textContent"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val isPinned = obj["isPinned"]?.jsonPrimitive?.booleanOrNull == true
         val createdUsec = obj["createdTimestampUsec"]?.jsonPrimitive?.longOrNull
@@ -114,7 +142,10 @@ object UniversalImporterEngine {
 
         val labels = (obj["labels"] as? JsonArray)?.mapNotNull {
             (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.trim()
-        }.orEmpty().filter { it.isNotBlank() }
+        }.orEmpty().filter { it.isNotBlank() }.toMutableList()
+        if (isArchived && labels.none { it.equals("مؤرشف", ignoreCase = true) || it.equals("archived", ignoreCase = true) }) {
+            labels += "مؤرشف"
+        }
 
         val checklist = (obj["listContent"] as? JsonArray)?.mapNotNull { item ->
             val io = item as? JsonObject ?: return@mapNotNull null
@@ -125,17 +156,13 @@ object UniversalImporterEngine {
         }.orEmpty()
 
         val tagLine = if (labels.isNotEmpty()) {
-            "\n\n" + labels.joinToString(" ") { "#${it.replace(' ', '_')}" }
+            "\n\n" + labels.distinct().joinToString(" ") { "#${it.replace(' ', '_')}" }
         } else {
             ""
         }
+        // Do NOT duplicate listContent items into body text when checklistItems already stores them
         val body = buildString {
             append(textContent.trim())
-            if (checklist.isNotEmpty() && textContent.isBlank()) {
-                append(checklist.joinToString("\n") { c ->
-                    if (c.isDone) "- [x] ${c.text}" else "- [ ] ${c.text}"
-                })
-            }
             append(tagLine)
         }.trim()
 
@@ -167,28 +194,34 @@ object UniversalImporterEngine {
             val endIdx = if (nlEnd > 4) nlEnd else eofEnd
             if (endIdx > 4) {
                 val yaml = normalized.substring(4, endIdx)
-                body = if (nlEnd > 4) normalized.substring(endIdx + 5).trimStart('\n') else ""
-                var inTagsList = false
-                yaml.lines().forEach { line ->
-                    val trimmed = line.trim()
-                    when {
-                        trimmed.startsWith("title:", ignoreCase = true) -> {
-                            inTagsList = false
-                            fmTitle = trimmed.substringAfter(':').trim().trim('"', '\'')
-                        }
-                        trimmed.startsWith("tags:", ignoreCase = true) -> {
-                            inTagsList = true
-                            val rawTags = trimmed.substringAfter(':').trim().trim('[', ']')
-                            rawTags.split(',', ' ').map { it.trim().trim('"', '\'', '#') }
-                                .filter { it.isNotBlank() }
-                                .forEach(fmTags::add)
-                        }
-                        trimmed.startsWith("- ") && inTagsList -> {
-                            trimmed.removePrefix("- ").trim().trim('"', '\'', '#')
-                                .takeIf { it.isNotBlank() }?.let(fmTags::add)
-                        }
-                        trimmed.contains(':') && !trimmed.startsWith("-") -> {
-                            inTagsList = false
+                val looksLikeYaml = yaml.lines().any { line ->
+                    val t = line.trim()
+                    t.isNotEmpty() && Regex("""^[A-Za-z0-9_-]+\s*:""").containsMatchIn(t)
+                }
+                if (looksLikeYaml) {
+                    body = if (nlEnd > 4) normalized.substring(endIdx + 5).trimStart('\n') else ""
+                    var inTagsList = false
+                    yaml.lines().forEach { line ->
+                        val trimmed = line.trim()
+                        when {
+                            trimmed.startsWith("title:", ignoreCase = true) -> {
+                                inTagsList = false
+                                fmTitle = trimmed.substringAfter(':').trim().trim('"', '\'')
+                            }
+                            trimmed.startsWith("tags:", ignoreCase = true) -> {
+                                inTagsList = true
+                                val rawTags = trimmed.substringAfter(':').trim().trim('[', ']')
+                                rawTags.split(',', ' ').map { it.trim().trim('"', '\'', '#') }
+                                    .filter { it.isNotBlank() }
+                                    .forEach(fmTags::add)
+                            }
+                            trimmed.startsWith("- ") && inTagsList -> {
+                                trimmed.removePrefix("- ").trim().trim('"', '\'', '#')
+                                    .takeIf { it.isNotBlank() }?.let(fmTags::add)
+                            }
+                            trimmed.contains(':') && !trimmed.startsWith("-") -> {
+                                inTagsList = false
+                            }
                         }
                     }
                 }
@@ -212,13 +245,16 @@ object UniversalImporterEngine {
         } else ""
 
         val checklist = parseMarkdownChecklists(body)
+        val isChecklistNote = checklist.size >= 2
+        // Prevent duplicating tasks in both `content` and `checklistItems` (which doubled tasks on export)
+        val cleanedBody = if (isChecklistNote) stripMarkdownChecklistLines(body) else body
         val now = System.currentTimeMillis()
         val note = NoteItem(
             id = UUID.randomUUID().toString(),
             title = finalTitle,
-            content = (body.trim() + tagsSuffix).trim(),
-            noteKind = if (checklist.size >= 2) NoteKind.CHECKLIST else NoteKind.TEXT,
-            checklistItems = checklist,
+            content = (cleanedBody.trim() + tagsSuffix).trim(),
+            noteKind = if (isChecklistNote) NoteKind.CHECKLIST else NoteKind.TEXT,
+            checklistItems = if (isChecklistNote) checklist else emptyList(),
             createdAtMs = now,
             updatedAtMs = now,
         )
@@ -321,8 +357,26 @@ object UniversalImporterEngine {
         )
     }
 
+    private val IGNORED_ARCHIVE_DIRS = setOf(".obsidian", ".trash", ".git", "__macosx")
+
+    private fun isUnsafeZipPath(name: String): Boolean {
+        if (name.isBlank() || name.startsWith("/") || name.startsWith("\\") || name.contains(':') || name.contains('\u0000')) {
+            return true
+        }
+        return name.split('/', '\\').any { it == ".." }
+    }
+
+    private fun isIgnoredArchivePath(name: String): Boolean {
+        val segments = name.split('/', '\\').filter { it.isNotEmpty() }
+        // Ignore system/config/trash folders (e.g. .obsidian/, .trash/, __MACOSX/) and AppleDouble dotfiles (._*)
+        val dirSegments = if (segments.size > 1) segments.dropLast(1) else emptyList()
+        if (dirSegments.any { it.lowercase() in IGNORED_ARCHIVE_DIRS }) return true
+        val fileSeg = segments.lastOrNull().orEmpty()
+        return fileSeg.startsWith("._") || fileSeg.equals(".ds_store", ignoreCase = true)
+    }
+
     fun importZipBundle(zipBytes: ByteArray): UniversalImportResult {
-        val importedNotes = mutableListOf<NoteItem>()
+        val bufferedEntries = mutableListOf<Pair<String, ByteArray>>()
         val warnings = mutableListOf<String>()
         var skipped = 0
         var totalBytes = 0L
@@ -337,8 +391,8 @@ object UniversalImporterEngine {
                     break
                 }
                 val name = entry.name
-                // Strict Zip-Slip check
-                if (name.contains("..") || name.startsWith("/") || name.startsWith("\\") || name.contains(':')) {
+                // Segment-based Zip-Slip check (allows legitimate filenames like `انتظر....md`)
+                if (isUnsafeZipPath(name)) {
                     skipped++
                     warnings += "تم رفض مسار غير آمن داخل الأرشيف: $name"
                     val skipBudget = (MAX_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
@@ -356,8 +410,9 @@ object UniversalImporterEngine {
                     val lower = name.lowercase()
                     val supported = lower.endsWith(".md") || lower.endsWith(".markdown") ||
                         lower.endsWith(".txt") || lower.endsWith(".json") ||
-                        lower.endsWith(".csv") || lower.endsWith(".html") || lower.endsWith(".htm")
-                    if (supported && !lower.contains("__macosx/")) {
+                        lower.endsWith(".csv") || lower.endsWith(".html") || lower.endsWith(".htm") ||
+                        lower.endsWith(".docx")
+                    if (supported && !isIgnoredArchivePath(name)) {
                         val remainingBudget = (MAX_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
                         val entryCap = minOf(MAX_SINGLE_FILE_BYTES.toLong(), remainingBudget).toInt()
                         val contentBytes = if (entryCap > 0) readBounded(zis, entryCap) else null
@@ -378,10 +433,7 @@ object UniversalImporterEngine {
                                 warnings += "تم الوصول للحد الأقصى لحجم الاستيراد (32 MB)."
                                 break
                             }
-                            val sub = importFileInternal(name, contentBytes, allowZip = false)
-                            importedNotes += sub.notes
-                            skipped += sub.skippedFiles
-                            warnings += sub.warnings
+                            bufferedEntries += name to contentBytes
                         }
                     } else {
                         skipped++
@@ -398,6 +450,32 @@ object UniversalImporterEngine {
                 entry = zis.nextEntry
             }
         }
+
+        // Google Keep Takeout deduplication: when both `<dir>/<stem>.json` and `<dir>/<stem>.html` exist, keep only JSON
+        val jsonBaseKeys = bufferedEntries
+            .asSequence()
+            .map { it.first.replace('\\', '/').lowercase() }
+            .filter { it.endsWith(".json") }
+            .map { it.removeSuffix(".json") }
+            .toHashSet()
+
+        val importedNotes = mutableListOf<NoteItem>()
+        for ((name, contentBytes) in bufferedEntries) {
+            val normLower = name.replace('\\', '/').lowercase()
+            if (normLower.endsWith(".html") && normLower.removeSuffix(".html") in jsonBaseKeys) {
+                skipped++
+                continue
+            }
+            if (normLower.endsWith(".htm") && normLower.removeSuffix(".htm") in jsonBaseKeys) {
+                skipped++
+                continue
+            }
+            val sub = importFileInternal(name, contentBytes, allowZip = false)
+            importedNotes += sub.notes
+            skipped += sub.skippedFiles
+            warnings += sub.warnings
+        }
+
         return UniversalImportResult(
             sourceFormat = "ZIP Archive (Obsidian / Notion / Keep)",
             notes = importedNotes,
@@ -406,10 +484,11 @@ object UniversalImporterEngine {
         )
     }
 
+    private val checklistLineRegex = Regex("""^\s*[-*]\s+\[([ xX])\]\s+(.+)$""")
+
     private fun parseMarkdownChecklists(body: String): List<ChecklistItem> {
-        val regex = Regex("""^\s*[-*]\s+\[([ xX])\]\s+(.+)$""")
         return body.lines().mapNotNull { line ->
-            val m = regex.matchEntire(line) ?: return@mapNotNull null
+            val m = checklistLineRegex.matchEntire(line) ?: return@mapNotNull null
             ChecklistItem(
                 id = UUID.randomUUID().toString(),
                 text = m.groupValues[2].trim(),
@@ -417,6 +496,13 @@ object UniversalImporterEngine {
             )
         }
     }
+
+    private fun stripMarkdownChecklistLines(body: String): String =
+        body.lines()
+            .filterNot { checklistLineRegex.matches(it) }
+            .joinToString("\n")
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
 
     private fun parseCsvRecords(raw: String): List<List<String>> {
         val text = raw.replace("\r\n", "\n").replace("\r", "\n")

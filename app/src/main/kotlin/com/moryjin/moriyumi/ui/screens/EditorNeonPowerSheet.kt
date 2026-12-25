@@ -85,6 +85,7 @@ fun EditorNeonPowerSheet(
     onReplaceWholeText: (String) -> Unit,
     onOpenSoundscapes: () -> Unit,
     onDismiss: () -> Unit,
+    onPrepareShare: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val context = LocalContext.current
@@ -335,22 +336,32 @@ fun EditorNeonPowerSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(tr("مشاركة الملاحظة كملف فاليث"), style = MaterialTheme.typography.titleSmall, color = c.foreground)
+                        val isSecretExport = currentNote.isSecretLocked
                         OutlinedTextField(
                             value = packagePassphrase,
                             onValueChange = { packagePassphrase = it },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            label = { Text(tr("كلمة مرور اختيارية لحماية الملف")) },
+                            label = {
+                                Text(
+                                    if (isSecretExport) tr("كلمة مرور لحماية النسخة (إلزامي)")
+                                    else tr("كلمة مرور اختيارية لحماية الملف"),
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val exportScope = rememberCoroutineScope()
                         var isExportingPackage by remember { mutableStateOf(false) }
                         Button(
-                            enabled = !isExportingPackage,
+                            enabled = !isExportingPackage && (!isSecretExport || packagePassphrase.trim().length >= 4),
                             onClick = {
                                 VaelithHaptics.confirm(view, hapticsPreset)
+                                val passSnapshot = packagePassphrase.trim().ifBlank { null }
+                                if (isSecretExport && (passSnapshot == null || passSnapshot.length < 4)) {
+                                    Toast.makeText(context, tr("كلمة المرور مطلوبة وتجب أن لا تقل عن 4 أحرف"), Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
                                 isExportingPackage = true
-                                val passSnapshot = packagePassphrase.ifBlank { null }
                                 val exportNote = currentNote.copy(content = currentText)
                                 exportScope.launch {
                                     val result = runCatching {
@@ -369,6 +380,7 @@ fun EditorNeonPowerSheet(
                                                 writeBytes(pkgBytes)
                                             }
                                         }
+                                        onPrepareShare()
                                         MoriyumiNoteTools.shareCacheFile(
                                             context = context,
                                             file = outFile,

@@ -6,6 +6,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -104,33 +105,50 @@ class AndroidSecretKeyManager(
     }
 
     /**
-     * Configures or rotates the PIN factor protecting the vault DEK.
+     * Atomically configures or rotates the PIN factor protecting the vault DEK (and optional biometric RSA wrapper)
+     * in a SINGLE `dataStore.edit` transaction together with caller settings updates (`extraPrefs`).
      * Preserves any existing DEK (so already-encrypted secret notes remain 100% readable)
-     * and deletes any device-only wrapper once PIN wrapping succeeds.
+     * and returns whether biometric wrapping succeeded.
      */
-    suspend fun configurePinProtection(newPin: String) = lock.withLock {
+    suspend fun configurePinProtectionAtomic(
+        newPin: String,
+        enableBiometric: Boolean,
+        allowFreshEmptyVaultFallback: Boolean = false,
+        extraPrefs: (MutablePreferences, Boolean) -> Unit = { _, _ -> },
+    ): Boolean = lock.withLock {
         val prefs = dataStore.data.first()
-        val rootSecret = getOrCreateRootSecretLocked(prefs)
+        var freshRootWrapped: String? = null
+        val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse { err ->
+            if (!allowFreshEmptyVaultFallback) throw err
+            val (root, wrapped) = generateFreshRootSecretCandidateLocked()
+            freshRootWrapped = wrapped
+            root
+        }
         try {
             val existingDek = getActiveDekCopy() ?: run {
-                // Fail closed: if a PIN-protected DEK already exists, NEVER regenerate a new random DEK (would destroy all encrypted secret notes!)
                 if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank()) {
-                    throw IllegalStateException(tr("يجب فتح القفل بالرمز السري الحالي أولاً قبل تغيير الحماية"))
-                }
-                val devWrapped = prefs[KEY_DEK_DEVICE_WRAPPED]
-                if (!devWrapped.isNullOrBlank()) {
-                    val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
-                        rootSecret,
-                        DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
-                    )
-                    try {
-                        // Fail closed if an existing device-wrapped DEK cannot be unwrapped
-                        MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK).getOrThrow()
-                    } finally {
-                        MoriyumiSecurityEngine.wipe(devKek)
+                    if (allowFreshEmptyVaultFallback) {
+                        null
+                    } else {
+                        throw IllegalStateException(tr("يجب فتح القفل بالرمز السري الحالي أولاً قبل تغيير الحماية"))
                     }
                 } else {
-                    null
+                    val devWrapped = prefs[KEY_DEK_DEVICE_WRAPPED]
+                    if (!devWrapped.isNullOrBlank()) {
+                        val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
+                            rootSecret,
+                            DEVICE_ONLY_FACTOR.toByteArray(Charsets.UTF_8),
+                        )
+                        try {
+                            MoriyumiSecurityEngine.unwrapKey(devKek, devWrapped, AAD_DEVICE_DEK).getOrElse { err ->
+                                if (allowFreshEmptyVaultFallback) null else throw err
+                            }
+                        } finally {
+                            MoriyumiSecurityEngine.wipe(devKek)
+                        }
+                    } else {
+                        null
+                    }
                 }
             } ?: MoriyumiSecurityEngine.generateRandomKeyBytes(32)
 
@@ -139,12 +157,38 @@ class AndroidSecretKeyManager(
             val compositeKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(rootSecret, pinFactor)
             try {
                 val pinWrapped = MoriyumiSecurityEngine.wrapKey(compositeKek, existingDek, AAD_PIN_DEK)
+                // Generate RSA keypair & encrypt DEK BEFORE opening the single atomic DataStore transaction
+                val bioEnvelope: String? = if (enableBiometric) {
+                    runCatching {
+                        val keyPair = getOrCreateValidBiometricRsaKeyPair()
+                        val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
+                        cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
+                        "KS2:${cipher.doFinal(existingDek).toHex()}"
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val bioSynced = bioEnvelope != null
                 dataStore.edit { p ->
+                    freshRootWrapped?.let { p[KEY_ROOT_SECRET_WRAPPED] = it }
                     p[KEY_DEK_PIN_WRAPPED] = pinWrapped
                     p[KEY_DEK_SALT] = dekSalt
                     p.remove(KEY_DEK_DEVICE_WRAPPED)
+                    if (bioEnvelope != null) {
+                        p[KEY_DEK_BIO_WRAPPED] = bioEnvelope
+                    } else {
+                        p.remove(KEY_DEK_BIO_WRAPPED)
+                    }
+                    extraPrefs(p, bioSynced)
+                }
+                if (bioSynced) {
+                    deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+                } else if (!enableBiometric) {
+                    deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+                    deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
                 }
                 replaceActiveDekLocked(existingDek.copyOf())
+                bioSynced
             } finally {
                 MoriyumiSecurityEngine.wipe(pinFactor)
                 MoriyumiSecurityEngine.wipe(compositeKek)
@@ -153,6 +197,11 @@ class AndroidSecretKeyManager(
         } finally {
             MoriyumiSecurityEngine.wipe(rootSecret)
         }
+    }
+
+    /** Legacy non-atomic helper retained for callers/tests; delegates to atomic commit. */
+    suspend fun configurePinProtection(newPin: String) {
+        configurePinProtectionAtomic(newPin = newPin, enableBiometric = false)
     }
 
     /** Unlocks the vault DEK using Keystore root + user PIN composite key. */
@@ -222,22 +271,38 @@ class AndroidSecretKeyManager(
     }
 
     /**
-     * When disabling vault PIN lock, re-wraps the DEK under device Keystore root
-     * so secret notes remain encrypted at rest on disk without losing access.
+     * Atomically downgrades vault PIN lock to device Keystore root and clears biometric wrapper
+     * in a single `dataStore.edit` transaction together with caller settings updates (`extraPrefs`).
      */
-    suspend fun downgradePinToDeviceKeystore() {
+    suspend fun downgradePinToDeviceKeystoreAtomic(
+        allowEmptyVaultReset: Boolean = false,
+        extraPrefs: (MutablePreferences) -> Unit = {},
+    ) {
         lock.withLock {
             val prefs = dataStore.data.first()
             val dek = getActiveDekCopy() ?: run {
-                if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank()) {
+                if (!prefs[KEY_DEK_PIN_WRAPPED].isNullOrBlank() && !allowEmptyVaultReset) {
                     throw IllegalStateException(tr("يجب فتح القفل بالرمز السري الحالي أولاً قبل تعطيل الحماية"))
                 }
-                return@withLock
+                if (allowEmptyVaultReset) {
+                    MoriyumiSecurityEngine.generateRandomKeyBytes(32)
+                } else {
+                    dataStore.edit { p ->
+                        p.remove(KEY_DEK_BIO_WRAPPED)
+                        extraPrefs(p)
+                    }
+                    deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+                    deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
+                    return@withLock
+                }
             }
-            // If AndroidKeyStore lost/invalidated the old root secret, we already authenticated & recovered the DEK
-            // via the user's Recovery Key — safely provision a fresh root secret to re-wrap the recovered DEK.
-            val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse {
-                provisionFreshRootSecretLocked()
+            var freshRootWrapped: String? = null
+            // Do NOT destroy existing KEYSTORE_ROOT_ALIAS on transient errors unless empty vault reset is authorized
+            val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse { err ->
+                if (!allowEmptyVaultReset) throw err
+                val (root, wrapped) = generateFreshRootSecretCandidateLocked()
+                freshRootWrapped = wrapped
+                root
             }
             val devKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(
                 rootSecret,
@@ -246,16 +311,26 @@ class AndroidSecretKeyManager(
             try {
                 val wrapped = MoriyumiSecurityEngine.wrapKey(devKek, dek, AAD_DEVICE_DEK)
                 dataStore.edit { p ->
+                    freshRootWrapped?.let { p[KEY_ROOT_SECRET_WRAPPED] = it }
                     p[KEY_DEK_DEVICE_WRAPPED] = wrapped
                     p.remove(KEY_DEK_PIN_WRAPPED)
                     p.remove(KEY_DEK_SALT)
+                    p.remove(KEY_DEK_BIO_WRAPPED)
+                    extraPrefs(p)
                 }
+                deleteKeystoreAliasQuietly(KEYSTORE_BIO_ALIAS)
+                deleteKeystoreAliasQuietly(KEYSTORE_BIO_RSA_ALIAS)
+                replaceActiveDekLocked(dek.copyOf())
             } finally {
                 MoriyumiSecurityEngine.wipe(dek)
                 MoriyumiSecurityEngine.wipe(rootSecret)
                 MoriyumiSecurityEngine.wipe(devKek)
             }
         }
+    }
+
+    suspend fun downgradePinToDeviceKeystore() {
+        downgradePinToDeviceKeystoreAtomic()
     }
 
     /** Enables optional Recovery Key wrapping for the currently unlocked DEK. */
@@ -280,8 +355,13 @@ class AndroidSecretKeyManager(
         }
     }
 
-    /** Recovers the DEK using the user's optional recovery key and re-wraps under a new PIN. */
-    suspend fun recoverWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> = lock.withLock {
+    /** Atomically recovers the DEK using the user's optional recovery key, re-wraps under new PIN & optional biometric, and applies caller settings in one transaction. */
+    suspend fun recoverWithRecoveryKeyAtomic(
+        recoveryKey: String,
+        newPin: String,
+        syncBiometric: Boolean = false,
+        extraPrefs: (MutablePreferences, Boolean) -> Unit = { _, _ -> },
+    ): Result<Boolean> = lock.withLock {
         runCatching {
             require(MoriyumiSecurityEngine.validateNewPin(newPin)) { tr("الرمز الجديد يجب أن يكون 6 خانات على الأقل") }
             val prefs = dataStore.data.first()
@@ -295,22 +375,40 @@ class AndroidSecretKeyManager(
             } finally {
                 MoriyumiSecurityEngine.wipe(recKek)
             }
+            var freshRootWrapped: String? = null
             // If AndroidKeyStore lost/invalidated the old root secret, we already authenticated & recovered the DEK
-            // via the user's Recovery Key — safely provision a fresh root secret to re-wrap the recovered DEK.
+            // via the user's Recovery Key — safely provision a fresh root secret and commit atomically with the new PIN wrapper.
             val rootSecret = runCatching { getOrCreateRootSecretLocked(prefs) }.getOrElse {
-                provisionFreshRootSecretLocked()
+                val (root, rWrapped) = generateFreshRootSecretCandidateLocked()
+                freshRootWrapped = rWrapped
+                root
             }
             val newDekSalt = MoriyumiSecurityEngine.generateSaltHex(16)
             val pinFactor = MoriyumiSecurityEngine.derivePinFactorBytes(newPin, newDekSalt)
             val compositeKek = MoriyumiSecurityEngine.deriveCompositeSecretKey(rootSecret, pinFactor)
             try {
                 val pinWrapped = MoriyumiSecurityEngine.wrapKey(compositeKek, dek, AAD_PIN_DEK)
+                val bioEnvelope: String? = if (syncBiometric) {
+                    runCatching {
+                        val keyPair = getOrCreateValidBiometricRsaKeyPair()
+                        val cipher = Cipher.getInstance(RSA_OAEP_TRANSFORMATION)
+                        cipher.init(Cipher.ENCRYPT_MODE, keyPair.public, rsaOaepSpec())
+                        "KS2:${cipher.doFinal(dek).toHex()}"
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val bioSynced = bioEnvelope != null
                 dataStore.edit { p ->
+                    freshRootWrapped?.let { p[KEY_ROOT_SECRET_WRAPPED] = it }
                     p[KEY_DEK_PIN_WRAPPED] = pinWrapped
                     p[KEY_DEK_SALT] = newDekSalt
                     p.remove(KEY_DEK_DEVICE_WRAPPED)
+                    if (bioEnvelope != null) p[KEY_DEK_BIO_WRAPPED] = bioEnvelope
+                    extraPrefs(p, bioSynced)
                 }
                 replaceActiveDekLocked(dek.copyOf())
+                bioSynced
             } finally {
                 MoriyumiSecurityEngine.wipe(dek)
                 MoriyumiSecurityEngine.wipe(rootSecret)
@@ -319,6 +417,9 @@ class AndroidSecretKeyManager(
             }
         }
     }
+
+    suspend fun recoverWithRecoveryKey(recoveryKey: String, newPin: String): Result<Unit> =
+        recoverWithRecoveryKeyAtomic(recoveryKey = recoveryKey, newPin = newPin).map { Unit }
 
     /**
      * Enables hardware-enforced biometric DEK unwrapping using an asymmetric AndroidKeyStore RSA-2048 OAEP keypair.
@@ -425,7 +526,7 @@ class AndroidSecretKeyManager(
         return freshRoot
     }
 
-    private suspend fun provisionFreshRootSecretLocked(): ByteArray {
+    private fun generateFreshRootSecretCandidateLocked(): Pair<ByteArray, String> {
         deleteKeystoreAliasQuietly(KEYSTORE_ROOT_ALIAS)
         val ksKey = getOrCreateKeystoreKey(KEYSTORE_ROOT_ALIAS)
         val freshRoot = MoriyumiSecurityEngine.generateRandomKeyBytes(32)
@@ -433,8 +534,7 @@ class AndroidSecretKeyManager(
         cipher.init(Cipher.ENCRYPT_MODE, ksKey)
         val ct = cipher.doFinal(freshRoot)
         val newWrapped = "KS1:${cipher.iv.toHex()}:${ct.toHex()}"
-        dataStore.edit { p -> p[KEY_ROOT_SECRET_WRAPPED] = newWrapped }
-        return freshRoot
+        return freshRoot to newWrapped
     }
 
     private fun getOrCreateKeystoreKey(alias: String): SecretKey {

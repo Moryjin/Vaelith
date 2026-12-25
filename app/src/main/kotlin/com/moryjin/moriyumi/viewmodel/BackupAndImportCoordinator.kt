@@ -124,12 +124,19 @@ internal class BackupAndImportCoordinator(
 
     suspend fun exportBackupJson(passphrase: String? = null): String = withContext(Dispatchers.Default) {
         val includeSecrets = !passphrase.isNullOrBlank()
+        // Auto-unlock device-keystore DEK when App Lock is OFF (fails closed and returns null if PIN-protected)
+        if (includeSecrets && !storage.secretKeyManager.isUnlocked()) {
+            val provisioned = storage.secretKeyManager.getOrProvisionActiveDekForWrite()
+            MoriyumiSecurityEngine.wipe(provisioned)
+        }
         val (notes, flds, tgs) = storage.snapshotAllForBackup(includeDecryptedSecrets = includeSecrets)
         val nowMs = System.currentTimeMillis()
         val safeNotes = if (includeSecrets) {
             val lockedUnavailable = notes.count { it.isSecretLocked && it.isLockedContentUnavailable }
-            require(lockedUnavailable == 0) {
-                tr("يجب فتح القفل أولاً لتضمين الملاحظات السرية داخل النسخة المشفّرة")
+            if (lockedUnavailable > 0) {
+                throw VaultLockedForRestoreException(
+                    tr("يجب فتح القفل أولاً لتضمين الملاحظات السرية داخل النسخة المشفّرة"),
+                )
             }
             notes
         } else {
@@ -189,13 +196,13 @@ internal class BackupAndImportCoordinator(
                 snapshots = allSnapshots,
             ),
         )
-        if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptAesGcmHex(raw, passphrase) else raw
+        if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptBackupV4(raw, passphrase) else raw
     }
 
     suspend fun importBackupJson(payload: String, passphrase: String? = null): Result<Int> = withContext(Dispatchers.Default) {
         runCatching {
             val trimmed = payload.trim()
-            val plain = if (trimmed.startsWith("MYV3:") || trimmed.startsWith("MYV2:")) {
+            val plain = if (trimmed.startsWith("MYV4:") || trimmed.startsWith("MYV3:") || trimmed.startsWith("MYV2:")) {
                 require(!passphrase.isNullOrBlank()) { tr("هذه النسخة مشفّرة وتتطلب كلمة المرور") }
                 MoriyumiSecurityEngine.decryptAesGcmHex(trimmed, passphrase).getOrThrow()
             } else {
@@ -203,7 +210,13 @@ internal class BackupAndImportCoordinator(
             }
             val bundle = MoriyumiBackupEngine.decode(plain).getOrThrow()
             if (bundle.notes.any { it.isSecretLocked } && !storage.secretKeyManager.isUnlocked()) {
-                throw VaultLockedForRestoreException(tr("يجب فتح القفل أولاً لاستعادة الملاحظات السرية"))
+                // On fresh installs / vaults with App Lock OFF, safely provision/unwrap device DEK automatically;
+                // when PIN protection IS configured, getOrProvisionActiveDekForWrite() fails closed and returns null.
+                val provisioned = storage.secretKeyManager.getOrProvisionActiveDekForWrite()
+                MoriyumiSecurityEngine.wipe(provisioned)
+                if (!storage.secretKeyManager.isUnlocked()) {
+                    throw VaultLockedForRestoreException(tr("يجب فتح القفل أولاً لاستعادة الملاحظات السرية"))
+                }
             }
             storage.restoreFromBackup(
                 notes = bundle.notes,
@@ -351,6 +364,7 @@ internal class BackupAndImportCoordinator(
             }
             var count = 0
             val usedNames = HashSet<String>()
+            val existingTaskRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
             active.forEach { note ->
                 val safeName = deriveDisplayTitle(note.title, note.content)
                     .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
@@ -380,9 +394,17 @@ internal class BackupAndImportCoordinator(
                         if (trimmed.isNotEmpty()) {
                             bodyBuilder.append(trimmed).append("\n")
                         }
-                        if (note.checklistItems.isNotEmpty()) {
+                        val existingTasks = if (trimmed.isEmpty()) {
+                            emptySet()
+                        } else {
+                            trimmed.lines().mapNotNull { line ->
+                                existingTaskRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+                            }.toHashSet()
+                        }
+                        val extraChecklist = note.checklistItems.filterNot { it.text.trim() in existingTasks }
+                        if (extraChecklist.isNotEmpty()) {
                             if (trimmed.isNotEmpty()) bodyBuilder.append("\n")
-                            note.checklistItems.forEach { item ->
+                            extraChecklist.forEach { item ->
                                 bodyBuilder.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
                             }
                         }
@@ -390,6 +412,13 @@ internal class BackupAndImportCoordinator(
                     }
                     existingChildren[fileName] = targetUri
                     count++
+                }
+            }
+            // Remove stale mirrored `.md` files belonging to renamed, trashed, or newly secret-locked notes
+            val mirroredPattern = Regex("""^.+_[A-Za-z0-9]{6,8}(?:_\d+)?\.md$""")
+            existingChildren.forEach { (existingName, existingUri) ->
+                if (existingName.lowercase() !in usedNames && mirroredPattern.matches(existingName)) {
+                    runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, existingUri) }
                 }
             }
             storage.updateSettings { it.copy(safMirrorTreeUri = treeUri.toString()) }

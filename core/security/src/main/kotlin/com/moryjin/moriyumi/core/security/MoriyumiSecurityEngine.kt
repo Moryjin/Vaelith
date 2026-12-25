@@ -2,9 +2,13 @@ package com.moryjin.moriyumi.core.security
 
 import com.moryjin.moriyumi.core.model.tr
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -30,7 +34,9 @@ object MoriyumiSecurityEngine {
     private const val MIN_ALLOWED_ITERATIONS = 100_000
     private const val MAX_ALLOWED_ITERATIONS = 2_000_000
     const val MIN_NEW_PIN_LENGTH = 6
-    const val MAX_ENVELOPE_CHARS = 50_000_000
+    const val MAX_ENVELOPE_CHARS = 65_000_000
+    const val MAX_V4_DECOMPRESSED_BYTES = 128L * 1024L * 1024L // 128 MB GZIP-bomb guard
+    private const val MAX_HEX_PLAINTEXT_BYTES = (MAX_ENVELOPE_CHARS - 256) / 2 - 16
 
     private const val KEY_LENGTH_BITS = 256
     private const val KEY_LENGTH_BYTES = 32
@@ -97,11 +103,15 @@ object MoriyumiSecurityEngine {
         lockoutUntilElapsedMs: Long,
         nowWallMs: Long,
         nowElapsedMs: Long,
+        storedBootCount: Int = -1,
+        currentBootCount: Int = -1,
     ): Long {
         val maxForAttempts = computeLockoutDurationMs(failedAttempts)
         if (maxForAttempts <= 0L) return 0L
+        val bootCountKnown = storedBootCount >= 0 && currentBootCount >= 0
+        val sameBoot = if (bootCountKnown) storedBootCount == currentBootCount else true
         val startedElapsed = (lockoutUntilElapsedMs - maxForAttempts).coerceAtLeast(0L)
-        if (lockoutUntilElapsedMs > 0L && nowElapsedMs >= startedElapsed) {
+        if (sameBoot && lockoutUntilElapsedMs > 0L && nowElapsedMs >= startedElapsed) {
             return (lockoutUntilElapsedMs - nowElapsedMs).coerceIn(0L, maxForAttempts)
         }
         return (lockoutUntilWallMs - nowWallMs).coerceIn(0L, maxForAttempts)
@@ -174,9 +184,14 @@ object MoriyumiSecurityEngine {
      * Authenticated MYV3 backup encryption:
      * - Domain-separated PBKDF2-HMAC-SHA256 (600,000 iterations), never reusing hashPin directly.
      * - Header `MYV3:<iters>:<saltHex>` authenticated as GCM AAD.
+     * - Enforces exact envelope parity with [MAX_ENVELOPE_CHARS] so exported backups are always restorable.
      */
     fun encryptAesGcmHex(plaintext: String, passphrase: String): String {
         require(passphrase.isNotBlank()) { "Passphrase must not be blank" }
+        val plainBytes = plaintext.toByteArray(Charsets.UTF_8)
+        require(plainBytes.size <= MAX_HEX_PLAINTEXT_BYTES) {
+            tr("حجم النسخة الاحتياطية يتجاوز الحد الآمن للتشفير غير المضغوط")
+        }
         val saltHex = generateSaltHex(16)
         val keyBytes = derivePbkdf2Bytes("MYV3-BACKUP:$passphrase", saltHex, PBKDF2_ITERATIONS_V3)
         return try {
@@ -185,22 +200,85 @@ object MoriyumiSecurityEngine {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
-            val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-            "$aad:${iv.toHex()}:${ciphertext.toHex()}"
+            val ciphertext = cipher.doFinal(plainBytes)
+            val result = "$aad:${iv.toHex()}:${ciphertext.toHex()}"
+            require(result.length <= MAX_ENVELOPE_CHARS) { tr("حجم النسخة المشفّرة يتجاوز الحد الآمن") }
+            result
         } finally {
             wipe(keyBytes)
         }
     }
 
     /**
-     * Decrypts both MYV3 (AAD-bound, explicit KDF params) and legacy MYV2 backups.
-     * Strictly validates envelope length, salt length, IV == 12 bytes, and ciphertext >= 16 bytes.
+     * Compact authenticated MYV4 backup encryption (GZIP + AES-256-GCM + Base64):
+     * - Compresses vault JSON before encryption (typically 5x-10x smaller than MYV3 hex),
+     *   eliminating the ~25 MB unrestorable-backup ceiling and memory spikes.
+     * - Domain-separated PBKDF2-HMAC-SHA256 (600,000 iterations) with `MYV4:<iters>:<saltHex>` GCM AAD.
+     * - 100% Android API 24 compatible (pure-Kotlin RFC 4648 Base64).
+     */
+    fun encryptBackupV4(plaintext: String, passphrase: String): String {
+        require(passphrase.isNotBlank()) { "Passphrase must not be blank" }
+        val rawBytes = plaintext.toByteArray(Charsets.UTF_8)
+        require(rawBytes.size.toLong() <= MAX_V4_DECOMPRESSED_BYTES) {
+            tr("حجم النسخة الاحتياطية يتجاوز الحد الآمن للاستعادة")
+        }
+        val gzBytes = ByteArrayOutputStream().use { baos ->
+            GZIPOutputStream(baos).use { gz -> gz.write(rawBytes) }
+            baos.toByteArray()
+        }
+        val saltHex = generateSaltHex(16)
+        val keyBytes = derivePbkdf2Bytes("MYV4-BACKUP:$passphrase", saltHex, PBKDF2_ITERATIONS_V3)
+        return try {
+            val iv = ByteArray(GCM_IV_LEN).also { secureRandom.nextBytes(it) }
+            val aad = "MYV4:$PBKDF2_ITERATIONS_V3:$saltHex"
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
+            val ciphertext = cipher.doFinal(gzBytes)
+            val result = "$aad:${iv.toHex()}:${encodeBase64Std(ciphertext)}"
+            require(result.length <= MAX_ENVELOPE_CHARS) { tr("حجم النسخة المشفّرة يتجاوز الحد الآمن") }
+            result
+        } finally {
+            wipe(keyBytes)
+        }
+    }
+
+    /**
+     * Decrypts MYV4 (GZIP + Base64 + AAD), MYV3 (hex + AAD), and legacy MYV2 backups.
+     * Strictly validates envelope length, salt length, IV == 12 bytes, ciphertext >= 16 bytes,
+     * and bounded GZIP inflation for MYV4.
      */
     fun decryptAesGcmHex(envelope: String, passphrase: String): Result<String> = runCatching {
         val trimmed = envelope.trim()
         require(trimmed.length <= MAX_ENVELOPE_CHARS) { tr("حجم النسخة المشفّرة يتجاوز الحد الآمن") }
         val parts = trimmed.split(":")
         when {
+            parts.size == 5 && parts[0] == "MYV4" -> {
+                val iters = parts[1].toIntOrNull()
+                    ?: error(tr("معامل اشتقاق المفتاح غير صالح"))
+                require(iters in MIN_ALLOWED_ITERATIONS..MAX_ALLOWED_ITERATIONS) {
+                    tr("عدد دورات KDF خارج النطاق الآمن")
+                }
+                val saltHex = parts[2]
+                val saltBytes = saltHex.hexToBytes()
+                require(saltBytes.size in 16..64) { tr("طول الملح غير صالح") }
+                val iv = parts[3].hexToBytes()
+                require(iv.size == GCM_IV_LEN) { tr("طول IV غير صالح") }
+                val ciphertext = decodeBase64Std(parts[4])
+                require(ciphertext.size >= GCM_MIN_CIPHERTEXT_BYTES) { tr("النص المشفر تالف أو ناقص") }
+
+                val keyBytes = derivePbkdf2Bytes("MYV4-BACKUP:$passphrase", saltHex, iters)
+                try {
+                    val aad = "MYV4:$iters:$saltHex"
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+                    cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
+                    val gzBytes = cipher.doFinal(ciphertext)
+                    gunzipBounded(gzBytes, MAX_V4_DECOMPRESSED_BYTES)
+                } finally {
+                    wipe(keyBytes)
+                }
+            }
             parts.size == 5 && parts[0] == "MYV3" -> {
                 val iters = parts[1].toIntOrNull()
                     ?: error(tr("معامل اشتقاق المفتاح غير صالح"))
@@ -435,13 +513,109 @@ object MoriyumiSecurityEngine {
         }
     }
 
-    fun ByteArray.toHex(): String = joinToString("") { java.lang.String.format(java.util.Locale.US, "%02x", it) }
+    private val HEX_CHARS = "0123456789abcdef".toCharArray()
+    private const val B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    private val B64_DECODE = IntArray(128) { -1 }.apply {
+        for (i in B64_ALPHABET.indices) this[B64_ALPHABET[i].code] = i
+    }
+
+    fun ByteArray.toHex(): String {
+        val out = CharArray(size * 2)
+        for (i in indices) {
+            val v = this[i].toInt() and 0xFF
+            out[i * 2] = HEX_CHARS[v ushr 4]
+            out[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return String(out)
+    }
+
+    private fun hexNibble(ch: Char): Int = when (ch) {
+        in '0'..'9' -> ch.code - '0'.code
+        in 'a'..'f' -> ch.code - 'a'.code + 10
+        in 'A'..'F' -> ch.code - 'A'.code + 10
+        else -> throw IllegalArgumentException("Invalid hex character")
+    }
 
     fun String.hexToBytes(): ByteArray {
         val clean = trim()
         require(clean.length % 2 == 0) { "Invalid hex length" }
-        return ByteArray(clean.length / 2) { i ->
-            clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        val out = ByteArray(clean.length / 2)
+        var i = 0
+        while (i < out.size) {
+            val hi = hexNibble(clean[i * 2])
+            val lo = hexNibble(clean[i * 2 + 1])
+            out[i] = ((hi shl 4) or lo).toByte()
+            i++
         }
+        return out
+    }
+
+    private fun encodeBase64Std(input: ByteArray): String {
+        if (input.isEmpty()) return ""
+        val out = StringBuilder(((input.size + 2) / 3) * 4)
+        var i = 0
+        while (i < input.size) {
+            val b0 = input[i].toInt() and 0xFF
+            val has1 = i + 1 < input.size
+            val has2 = i + 2 < input.size
+            val b1 = if (has1) input[i + 1].toInt() and 0xFF else 0
+            val b2 = if (has2) input[i + 2].toInt() and 0xFF else 0
+            val triple = (b0 shl 16) or (b1 shl 8) or b2
+            out.append(B64_ALPHABET[(triple ushr 18) and 0x3F])
+            out.append(B64_ALPHABET[(triple ushr 12) and 0x3F])
+            out.append(if (has1) B64_ALPHABET[(triple ushr 6) and 0x3F] else '=')
+            out.append(if (has2) B64_ALPHABET[triple and 0x3F] else '=')
+            i += 3
+        }
+        return out.toString()
+    }
+
+    private fun decodeBase64Std(input: String): ByteArray {
+        val cleaned = buildString(input.length) {
+            for (ch in input) {
+                if (!ch.isWhitespace()) append(ch)
+            }
+        }.trimEnd('=')
+        if (cleaned.isEmpty()) return ByteArray(0)
+        require(cleaned.length % 4 != 1) { "Invalid Base64 length" }
+        val out = ByteArrayOutputStream((cleaned.length * 3) / 4)
+        var i = 0
+        while (i < cleaned.length) {
+            val c0 = decodeB64Char(cleaned[i])
+            val c1 = decodeB64Char(cleaned[i + 1])
+            val has2 = i + 2 < cleaned.length
+            val has3 = i + 3 < cleaned.length
+            val c2 = if (has2) decodeB64Char(cleaned[i + 2]) else 0
+            val c3 = if (has3) decodeB64Char(cleaned[i + 3]) else 0
+            val triple = (c0 shl 18) or (c1 shl 12) or (c2 shl 6) or c3
+            out.write((triple ushr 16) and 0xFF)
+            if (has2) out.write((triple ushr 8) and 0xFF)
+            if (has3) out.write(triple and 0xFF)
+            i += 4
+        }
+        return out.toByteArray()
+    }
+
+    private fun decodeB64Char(ch: Char): Int {
+        val code = ch.code
+        val v = if (code in 0..127) B64_DECODE[code] else -1
+        require(v >= 0) { "Illegal Base64 character" }
+        return v
+    }
+
+    private fun gunzipBounded(gzBytes: ByteArray, maxBytes: Long): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        GZIPInputStream(ByteArrayInputStream(gzBytes)).use { gz ->
+            while (true) {
+                val n = gz.read(buf)
+                if (n <= 0) break
+                total += n
+                require(total <= maxBytes) { tr("حجم النسخة المشفّرة يتجاوز الحد الآمن") }
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 }

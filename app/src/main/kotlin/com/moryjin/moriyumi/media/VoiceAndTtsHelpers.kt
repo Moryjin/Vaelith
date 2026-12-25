@@ -4,6 +4,9 @@ import com.moryjin.moriyumi.core.model.tr
 import com.moryjin.moriyumi.core.model.trf
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.PlaybackParams
@@ -25,11 +28,56 @@ data class VoiceRecordingResult(
 
 class VoiceNoteRecorderPlayer(context: Context) {
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val voiceDir = File(appContext.filesDir, "moriyumi_voice").apply { mkdirs() }
     private var recorder: MediaRecorder? = null
     private var activeFile: File? = null
     private var startedAtMs: Long = 0L
     private var player: MediaPlayer? = null
+    @Volatile private var isPrepared: Boolean = false
+    private var activeFocusRequest: AudioFocusRequest? = null
+
+    private val speechAudioAttrs: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            stopPlayback()
+        }
+    }
+
+    private fun requestTransientFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            abandonTransientFocus()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(speechAudioAttrs)
+                .setOnAudioFocusChangeListener(focusListener)
+                .build()
+            activeFocusRequest = req
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        }
+    }
+
+    private fun abandonTransientFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            activeFocusRequest?.let { req -> runCatching { am.abandonAudioFocusRequest(req) } }
+            activeFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.abandonAudioFocus(focusListener) }
+        }
+    }
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -40,12 +88,21 @@ class VoiceNoteRecorderPlayer(context: Context) {
     private val _playbackSpeed = MutableStateFlow(1.0f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
 
-    fun currentPositionMs(): Int = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0).coerceAtLeast(0)
+    fun currentPositionMs(): Int {
+        val active = player ?: return 0
+        if (!isPrepared) return 0
+        return runCatching { active.currentPosition }.getOrDefault(0).coerceAtLeast(0)
+    }
 
-    fun totalDurationMs(): Int = runCatching { player?.duration ?: 0 }.getOrDefault(0).coerceAtLeast(0)
+    fun totalDurationMs(): Int {
+        val active = player ?: return 0
+        if (!isPrepared) return 0
+        return runCatching { active.duration }.getOrDefault(0).coerceAtLeast(0)
+    }
 
     fun seekToMs(targetMs: Int) {
         val active = player ?: return
+        if (!isPrepared) return
         runCatching {
             val dur = active.duration.coerceAtLeast(0)
             val safe = targetMs.coerceIn(0, (dur - 50).coerceAtLeast(0))
@@ -57,6 +114,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
         val clamped = speed.coerceIn(0.5f, 2.5f)
         _playbackSpeed.value = clamped
         val active = player ?: return
+        if (!isPrepared) return
         applySpeedToPlayer(active, clamped)
     }
 
@@ -89,7 +147,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
         if (!isSafeAudioSource(pathOrUri)) return
         val targetMs = secondsToSeekMs(targetSeconds)
         val activePlayer = player
-        if (_playingUri.value == pathOrUri && activePlayer != null) {
+        if (_playingUri.value == pathOrUri && activePlayer != null && isPrepared) {
             runCatching {
                 val safeTarget = targetMs.coerceAtMost((activePlayer.duration - 100).coerceAtLeast(0))
                 activePlayer.seekTo(safeTarget)
@@ -100,8 +158,10 @@ class VoiceNoteRecorderPlayer(context: Context) {
         stopPlayback()
         var created: MediaPlayer? = null
         runCatching {
+            requestTransientFocus()
             val mp = MediaPlayer()
             created = mp
+            mp.setAudioAttributes(speechAudioAttrs)
             if (pathOrUri.startsWith("content://")) {
                 mp.setDataSource(appContext, android.net.Uri.parse(pathOrUri))
             } else {
@@ -112,6 +172,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
                     runCatching { ready.release() }
                     return@setOnPreparedListener
                 }
+                isPrepared = true
                 applySpeedToPlayer(ready, _playbackSpeed.value)
                 if (targetMs > 0 && targetMs < ready.duration) ready.seekTo(targetMs)
                 ready.start()
@@ -121,13 +182,16 @@ class VoiceNoteRecorderPlayer(context: Context) {
                 true
             }
             mp.setOnCompletionListener { stopPlayback() }
-            mp.prepareAsync()
+            isPrepared = false
             player = mp
             _playingUri.value = pathOrUri
+            mp.prepareAsync()
         }.onFailure {
             runCatching { created?.release() }
+            isPrepared = false
             player = null
             _playingUri.value = null
+            abandonTransientFocus()
         }
     }
 
@@ -143,6 +207,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
             activeFile = null
             _isRecording.value = false
         }
+        requestTransientFocus()
         val out = File(voiceDir, "memo_${System.currentTimeMillis()}.m4a")
         @Suppress("DEPRECATION")
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(appContext) else MediaRecorder()
@@ -166,6 +231,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
             recorder = null
             activeFile = null
             _isRecording.value = false
+            abandonTransientFocus()
             throw t
         }
     }
@@ -179,6 +245,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
         recorder = null
         activeFile = null
         _isRecording.value = false
+        abandonTransientFocus()
         if (stopResult.isFailure || !out.exists() || out.length() <= 0L) {
             runCatching { out.delete() }
             stopResult.exceptionOrNull()?.let { throw it }
@@ -201,8 +268,10 @@ class VoiceNoteRecorderPlayer(context: Context) {
         stopPlayback()
         var created: MediaPlayer? = null
         runCatching {
+            requestTransientFocus()
             val mp = MediaPlayer()
             created = mp
+            mp.setAudioAttributes(speechAudioAttrs)
             if (pathOrUri.startsWith("content://")) {
                 mp.setDataSource(appContext, android.net.Uri.parse(pathOrUri))
             } else {
@@ -213,6 +282,7 @@ class VoiceNoteRecorderPlayer(context: Context) {
                     runCatching { ready.release() }
                     return@setOnPreparedListener
                 }
+                isPrepared = true
                 applySpeedToPlayer(ready, _playbackSpeed.value)
                 ready.start()
             }
@@ -221,21 +291,30 @@ class VoiceNoteRecorderPlayer(context: Context) {
                 true
             }
             mp.setOnCompletionListener { stopPlayback() }
-            mp.prepareAsync()
+            isPrepared = false
             player = mp
             _playingUri.value = pathOrUri
+            mp.prepareAsync()
         }.onFailure {
             runCatching { created?.release() }
+            isPrepared = false
             player = null
             _playingUri.value = null
+            abandonTransientFocus()
         }
     }
 
     fun stopPlayback() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
+        val wasPrepared = isPrepared
+        isPrepared = false
+        val active = player
         player = null
         _playingUri.value = null
+        if (active != null) {
+            if (wasPrepared) runCatching { active.stop() }
+            runCatching { active.release() }
+        }
+        if (!_isRecording.value) abandonTransientFocus()
     }
 
     fun deleteVoiceFile(pathOrUri: String) {
@@ -253,9 +332,17 @@ class VoiceNoteRecorderPlayer(context: Context) {
     }
 
     fun release() {
-        runCatching { recorder?.release() }
+        recorder?.let { rec ->
+            runCatching { rec.stop() }
+            runCatching { rec.reset() }
+            runCatching { rec.release() }
+        }
         recorder = null
+        activeFile?.let { runCatching { it.delete() } }
+        activeFile = null
+        _isRecording.value = false
         stopPlayback()
+        abandonTransientFocus()
     }
 
     companion object {
@@ -294,13 +381,61 @@ class VoiceNoteRecorderPlayer(context: Context) {
 }
 
 class MoriyumiTtsEngine(context: Context) {
-    private var ready = false
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    @Volatile private var ready = false
+    @Volatile private var released = false
+    @Volatile private var pendingText: String? = null
+    private var ttsFocusRequest: AudioFocusRequest? = null
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
-    private val tts = TextToSpeech(context.applicationContext) { status ->
+    private val ttsAttrs: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
+
+    private fun requestDuckFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            abandonDuckFocus()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(ttsAttrs)
+                .build()
+            ttsFocusRequest = req
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) }
+        }
+    }
+
+    private fun abandonDuckFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ttsFocusRequest?.let { req -> runCatching { am.abandonAudioFocusRequest(req) } }
+            ttsFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.abandonAudioFocus(null) }
+        }
+    }
+
+    private var tts: TextToSpeech? = TextToSpeech(appContext) { status ->
+        if (released) return@TextToSpeech
         ready = status == TextToSpeech.SUCCESS
+        if (ready) {
+            val queued = pendingText
+            pendingText = null
+            if (!queued.isNullOrBlank()) speakNow(queued)
+        } else {
+            pendingText = null
+            _isSpeaking.value = false
+        }
     }.apply {
+        runCatching { setAudioAttributes(ttsAttrs) }
         setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
@@ -309,42 +444,75 @@ class MoriyumiTtsEngine(context: Context) {
 
                 override fun onDone(utteranceId: String?) {
                     _isSpeaking.value = false
+                    abandonDuckFocus()
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     _isSpeaking.value = false
+                    abandonDuckFocus()
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
                     _isSpeaking.value = false
+                    abandonDuckFocus()
                 }
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
                     _isSpeaking.value = false
+                    abandonDuckFocus()
                 }
             },
         )
     }
 
-    fun speak(text: String) {
-        if (!ready || text.isBlank()) {
+    private fun speakNow(text: String) {
+        val engine = tts ?: return
+        if (released || !ready || text.isBlank()) {
             _isSpeaking.value = false
             return
         }
-        val hasArabic = text.any { it in '\u0600'..'\u06FF' }
-        tts.language = if (hasArabic) Locale("ar") else Locale.US
-        val result = tts.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "moriyumi_tts")
-        _isSpeaking.value = result == TextToSpeech.SUCCESS
+        runCatching {
+            requestDuckFocus()
+            val hasArabic = text.any { it in '\u0600'..'\u06FF' }
+            engine.language = if (hasArabic) Locale("ar") else Locale.US
+            val result = engine.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, "moriyumi_tts")
+            val ok = result == TextToSpeech.SUCCESS
+            _isSpeaking.value = ok
+            if (!ok) abandonDuckFocus()
+        }.onFailure {
+            _isSpeaking.value = false
+            abandonDuckFocus()
+        }
+    }
+
+    fun speak(text: String) {
+        if (released || text.isBlank()) {
+            _isSpeaking.value = false
+            return
+        }
+        if (!ready) {
+            pendingText = text
+            return
+        }
+        speakNow(text)
     }
 
     fun stop() {
+        pendingText = null
         _isSpeaking.value = false
-        runCatching { tts.stop() }
+        runCatching { tts?.stop() }
+        abandonDuckFocus()
     }
 
     fun release() {
+        released = true
+        ready = false
+        pendingText = null
         _isSpeaking.value = false
-        runCatching { tts.stop(); tts.shutdown() }
+        val engine = tts
+        tts = null
+        runCatching { engine?.stop(); engine?.shutdown() }
+        abandonDuckFocus()
     }
 }

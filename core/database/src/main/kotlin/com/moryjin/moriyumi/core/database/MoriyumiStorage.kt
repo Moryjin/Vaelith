@@ -4,6 +4,7 @@ import com.moryjin.moriyumi.core.model.tr
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,6 +12,9 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.withTransaction
 import com.moryjin.moriyumi.core.model.AuthorStudioWorkspace
@@ -59,6 +63,21 @@ class MoriyumiStorage(context: Context) {
     private val dataStore = appContext.moriyumiDataStore
     val secretKeyManager = AndroidSecretKeyManager(dataStore)
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val noteMutexes = ConcurrentHashMap<String, Mutex>()
+
+    private fun noteMutex(noteId: String): Mutex =
+        noteMutexes.computeIfAbsent(noteId) { Mutex() }
+
+    /** Serializes all read-modify-write operations targeting [noteId] to prevent concurrent save/lock races. */
+    suspend fun <T> withNoteLock(noteId: String, block: suspend () -> T): T =
+        noteMutex(noteId).withLock { block() }
+
+    /** Applies a [MoriyumiSettings] transform inside an already-open atomic `dataStore.edit` block. */
+    fun applySettingsTransformInPlace(p: MutablePreferences, transform: (MoriyumiSettings) -> MoriyumiSettings) {
+        val cur = decodeSettings(p)
+        val next = transform(cur)
+        writeSettingsToPrefs(p, next)
+    }
 
     @Serializable
     private data class SecretNotePayload(
@@ -100,6 +119,7 @@ class MoriyumiStorage(context: Context) {
             failedPinAttempts = (p[KEY_FAILED_PIN_ATTEMPTS] ?: 0).coerceAtLeast(0),
             pinLockoutUntilMs = (p[KEY_PIN_LOCKOUT_UNTIL] ?: 0L).coerceAtLeast(0L),
             pinLockoutUntilElapsedMs = (p[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] ?: 0L).coerceAtLeast(0L),
+            pinLockoutBootCount = p[KEY_PIN_LOCKOUT_BOOT_COUNT] ?: -1,
             pinUpgradeRecommended = p[KEY_PIN_UPGRADE_REC] ?: false,
             recoveryKeyEnabled = p[KEY_RECOVERY_ENABLED] ?: false,
             appLanguage = p[KEY_APP_LANGUAGE] ?: com.moryjin.moriyumi.core.model.VaelithLanguage.SYSTEM.tag,
@@ -277,50 +297,55 @@ class MoriyumiStorage(context: Context) {
         dataStore.edit { p ->
             val cur = decodeSettings(p)
             val next = transform(cur)
-            p[KEY_THEME] = next.themeMode.name
-            p[KEY_FONT_SIZE] = next.fontSizeSp.coerceIn(13f, 28f)
-            p[KEY_VAULT_NAME] = next.vaultName.trim().ifBlank { tr("خزنة فاليث") }
-            p[KEY_PINNED_EMBLEM] = next.pinnedEmblemId
-            p[KEY_REDUCE_MOTION] = next.reduceMotion
-            p[KEY_SEC_ENABLED] = next.securityEnabled
-            p[KEY_BIO_ENABLED] = next.biometricEnabled
-            p[KEY_AUTOLOCK_MIN] = next.autoLockMinutes.coerceIn(0, 60)
-            p[KEY_PIN_SALT] = next.pinSaltHex
-            p[KEY_PIN_HASH] = next.pinHashHex
-            p[KEY_OPEN_TABS] = json.encodeToString(next.openTabIds.distinct().take(6))
-            p[KEY_LAST_DRIVE_BACKUP] = next.lastDriveBackupAtMs
-            p[KEY_FOCUS_GRACE_MIN] = next.focusLeaveGraceMinutes.coerceIn(1, 30)
-            p[KEY_FOCUS_REPEAT_MIN] = next.focusRepeatWarningMinutes.coerceIn(1, 30)
-            p[KEY_FOCUS_CUSTOM_MSG] = next.focusCustomReturnMessage.take(240)
-            p[KEY_TOUR_COMPLETED] = next.hasCompletedOnboardingTour
-            p[KEY_QUIET_ACHIEVEMENTS] = next.quietAchievements
-            p[KEY_HOME_VIEW_MODE] = next.homeViewMode
-            p[KEY_BIONIC_READING] = next.bionicReadingEnabled
-            p[KEY_SAF_MIRROR_URI] = next.safMirrorTreeUri
-            p[KEY_FAILED_PIN_ATTEMPTS] = next.failedPinAttempts.coerceAtLeast(0)
-            p[KEY_PIN_LOCKOUT_UNTIL] = next.pinLockoutUntilMs.coerceAtLeast(0L)
-            p[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = next.pinLockoutUntilElapsedMs.coerceAtLeast(0L)
-            p[KEY_PIN_UPGRADE_REC] = next.pinUpgradeRecommended
-            p[KEY_RECOVERY_ENABLED] = next.recoveryKeyEnabled
-            p[KEY_APP_LANGUAGE] = next.appLanguage
-            p[KEY_SIMPLE_MODE] = next.simpleModeEnabled
-            p[KEY_ASK_TITLE_FIRST] = next.askTitleBeforeNewNote
-            p[KEY_COUNTER_UNIT_MODE] = next.counterUnitMode
-            p[KEY_WRITING_PAPER_TINT] = next.writingPaperTint
-            p[KEY_WRITING_LINE_SPACING] = next.writingLineSpacing
-            p[KEY_WRITING_TEXT_ALIGN] = next.writingTextAlign
-            p[KEY_PDF_FLIP_HORIZONTAL] = next.pdfFlipHorizontal
-            p[KEY_WRITING_FONT_FAMILY] = next.writingFontFamily
-            p[KEY_FOCUS_PARAGRAPH_MODE] = next.focusParagraphMode
-            p[KEY_WORKSPACE_PROFILE] = next.workspaceProfile
-            p[KEY_MOTION_PRESET] = next.motionPreset
-            p[KEY_HAPTICS_PRESET] = next.hapticsPreset
-            p[KEY_INTERACTIVE_NOTCH] = next.interactiveNotchEnabled
-            p[KEY_SOLAR_SPEED] = next.solarSpeedMultiplier.coerceIn(0.10f, 10f)
-            p[KEY_ACTIVE_CUSTOM_FONT] = next.activeCustomFontId
-            p[KEY_DECOY_PIN_SALT] = next.decoyPinSaltHex
-            p[KEY_DECOY_PIN_HASH] = next.decoyPinHashHex
+            writeSettingsToPrefs(p, next)
         }
+    }
+
+    private fun writeSettingsToPrefs(p: MutablePreferences, next: MoriyumiSettings) {
+        p[KEY_THEME] = next.themeMode.name
+        p[KEY_FONT_SIZE] = next.fontSizeSp.coerceIn(13f, 28f)
+        p[KEY_VAULT_NAME] = next.vaultName.trim().ifBlank { tr("خزنة فاليث") }
+        p[KEY_PINNED_EMBLEM] = next.pinnedEmblemId
+        p[KEY_REDUCE_MOTION] = next.reduceMotion
+        p[KEY_SEC_ENABLED] = next.securityEnabled
+        p[KEY_BIO_ENABLED] = next.biometricEnabled
+        p[KEY_AUTOLOCK_MIN] = next.autoLockMinutes.coerceIn(0, 60)
+        p[KEY_PIN_SALT] = next.pinSaltHex
+        p[KEY_PIN_HASH] = next.pinHashHex
+        p[KEY_OPEN_TABS] = json.encodeToString(next.openTabIds.distinct().take(6))
+        p[KEY_LAST_DRIVE_BACKUP] = next.lastDriveBackupAtMs
+        p[KEY_FOCUS_GRACE_MIN] = next.focusLeaveGraceMinutes.coerceIn(1, 30)
+        p[KEY_FOCUS_REPEAT_MIN] = next.focusRepeatWarningMinutes.coerceIn(1, 30)
+        p[KEY_FOCUS_CUSTOM_MSG] = next.focusCustomReturnMessage.take(240)
+        p[KEY_TOUR_COMPLETED] = next.hasCompletedOnboardingTour
+        p[KEY_QUIET_ACHIEVEMENTS] = next.quietAchievements
+        p[KEY_HOME_VIEW_MODE] = next.homeViewMode
+        p[KEY_BIONIC_READING] = next.bionicReadingEnabled
+        p[KEY_SAF_MIRROR_URI] = next.safMirrorTreeUri
+        p[KEY_FAILED_PIN_ATTEMPTS] = next.failedPinAttempts.coerceAtLeast(0)
+        p[KEY_PIN_LOCKOUT_UNTIL] = next.pinLockoutUntilMs.coerceAtLeast(0L)
+        p[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = next.pinLockoutUntilElapsedMs.coerceAtLeast(0L)
+        p[KEY_PIN_LOCKOUT_BOOT_COUNT] = next.pinLockoutBootCount
+        p[KEY_PIN_UPGRADE_REC] = next.pinUpgradeRecommended
+        p[KEY_RECOVERY_ENABLED] = next.recoveryKeyEnabled
+        p[KEY_APP_LANGUAGE] = next.appLanguage
+        p[KEY_SIMPLE_MODE] = next.simpleModeEnabled
+        p[KEY_ASK_TITLE_FIRST] = next.askTitleBeforeNewNote
+        p[KEY_COUNTER_UNIT_MODE] = next.counterUnitMode
+        p[KEY_WRITING_PAPER_TINT] = next.writingPaperTint
+        p[KEY_WRITING_LINE_SPACING] = next.writingLineSpacing
+        p[KEY_WRITING_TEXT_ALIGN] = next.writingTextAlign
+        p[KEY_PDF_FLIP_HORIZONTAL] = next.pdfFlipHorizontal
+        p[KEY_WRITING_FONT_FAMILY] = next.writingFontFamily
+        p[KEY_FOCUS_PARAGRAPH_MODE] = next.focusParagraphMode
+        p[KEY_WORKSPACE_PROFILE] = next.workspaceProfile
+        p[KEY_MOTION_PRESET] = next.motionPreset
+        p[KEY_HAPTICS_PRESET] = next.hapticsPreset
+        p[KEY_INTERACTIVE_NOTCH] = next.interactiveNotchEnabled
+        p[KEY_SOLAR_SPEED] = next.solarSpeedMultiplier.coerceIn(0.10f, 10f)
+        p[KEY_ACTIVE_CUSTOM_FONT] = next.activeCustomFontId
+        p[KEY_DECOY_PIN_SALT] = next.decoyPinSaltHex
+        p[KEY_DECOY_PIN_HASH] = next.decoyPinHashHex
     }
 
     suspend fun updateGamification(transform: (GamificationState) -> GamificationState): GamificationState {
@@ -353,7 +378,11 @@ class MoriyumiStorage(context: Context) {
         return result
     }
 
-    suspend fun saveNote(note: NoteItem) {
+    suspend fun saveNote(note: NoteItem) = withNoteLock(note.id) {
+        saveNoteUnlocked(note)
+    }
+
+    suspend fun saveNoteUnlocked(note: NoteItem) {
         if (note.isLockedContentUnavailable && !note.isSecretLocked) {
             throw IllegalStateException(
                 "Cannot clear secret lock on note '${note.id}' while content is locked/unavailable; unlock secret note first",
@@ -399,6 +428,64 @@ class MoriyumiStorage(context: Context) {
         if (note.isSecretLocked) {
             checkpointWalTruncate()
         }
+    }
+
+    /** Atomically updates trash state via SQL so secret notes never need DEK re-encryption just to trash/restore. */
+    suspend fun updateNoteTrashedState(noteId: String, isTrashed: Boolean, trashedAtMs: Long?) = withNoteLock(noteId) {
+        db.noteDao().updateTrashedState(
+            noteId = noteId,
+            isTrashed = isTrashed,
+            trashedAtMs = trashedAtMs,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    suspend fun countEncryptedSecretNotes(): Int = db.noteDao().countEncryptedSecretNotes()
+
+    suspend fun getStatusBarPinnedNotes(): List<NoteItem> =
+        db.noteDao().getStatusBarPinnedNotes().map { it.toModel() }
+
+    suspend fun clearAllStatusBarPins() = db.noteDao().clearAllStatusBarPins()
+
+    /**
+     * One-shot idempotent backfill for v6 -> v7 upgraded vaults:
+     * Populates precomputed `cachedExcerpt`, `cachedWikiLinksCount`, `cachedInlineTagsJson`,
+     * `cachedChecklistDone`, and `cachedChecklistTotal` without modifying `updatedAtMs`.
+     */
+    suspend fun backfillV7CachedSummariesIfNeeded(): Int {
+        val prefs = dataStore.data.first()
+        if (prefs[KEY_V7_SUMMARY_BACKFILLED] == true) return 0
+        val all = db.noteDao().getAllNotesOnce()
+        var updatedCount = 0
+        val nonSecret = all.filter { !it.isSecretLocked && it.encryptionVersion == 0 }
+        nonSecret.chunked(200).forEach { chunk ->
+            db.withTransaction {
+                chunk.forEach { row ->
+                    val model = row.toModel()
+                    val rebuilt = model.toEntity()
+                    val needsUpdate = row.cachedExcerpt != rebuilt.cachedExcerpt ||
+                        row.cachedWikiLinksCount != rebuilt.cachedWikiLinksCount ||
+                        row.cachedInlineTagsJson != rebuilt.cachedInlineTagsJson ||
+                        row.cachedChecklistDone != rebuilt.cachedChecklistDone ||
+                        row.cachedChecklistTotal != rebuilt.cachedChecklistTotal ||
+                        (row.cachedWordCount == 0 && rebuilt.cachedWordCount > 0)
+                    if (needsUpdate) {
+                        db.noteDao().updateCachedSummaryMeta(
+                            noteId = row.id,
+                            excerpt = rebuilt.cachedExcerpt,
+                            wordCount = rebuilt.cachedWordCount,
+                            wikiLinksCount = rebuilt.cachedWikiLinksCount,
+                            inlineTagsJson = rebuilt.cachedInlineTagsJson,
+                            checklistDone = rebuilt.cachedChecklistDone,
+                            checklistTotal = rebuilt.cachedChecklistTotal,
+                        )
+                        updatedCount++
+                    }
+                }
+            }
+        }
+        dataStore.edit { p -> p[KEY_V7_SUMMARY_BACKFILLED] = true }
+        return updatedCount
     }
 
     private fun checkpointWalTruncate() {
@@ -553,11 +640,15 @@ class MoriyumiStorage(context: Context) {
         }
     }
 
-    suspend fun deleteNoteForever(id: String) {
+    suspend fun deleteNoteForever(id: String) = withNoteLock(id) {
         val candidateFiles = mutableSetOf<String>()
         val target = db.noteDao().getById(id)
         if (target != null) {
-            val model = target.toModel()
+            val model = if (target.isSecretLocked && target.encryptionVersion >= 1 && secretKeyManager.isUnlocked()) {
+                getUnlockedNoteById(id).getOrNull() ?: target.toModel()
+            } else {
+                target.toModel()
+            }
             model.attachments.forEach { candidateFiles += it.uri }
             model.treeNodeImageUri?.let { candidateFiles += it }
         }
@@ -569,11 +660,21 @@ class MoriyumiStorage(context: Context) {
             db.noteDao().deleteForever(id)
         }
         if (candidateFiles.isNotEmpty()) {
-            val remainingRefs = db.noteDao().getAllNotesOnce().flatMap { e ->
-                val m = e.toModel()
-                m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
-            }.toSet()
-            purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+            val remainingAll = db.noteDao().getAllNotesOnce()
+            val hasUninspectableLockedSecret = remainingAll.any {
+                it.isSecretLocked && it.encryptionVersion >= 1 && !secretKeyManager.isUnlocked()
+            }
+            if (!hasUninspectableLockedSecret) {
+                val remainingRefs = remainingAll.flatMap { e ->
+                    val m = if (e.isSecretLocked && e.encryptionVersion >= 1 && secretKeyManager.isUnlocked()) {
+                        getUnlockedNoteById(e.id).getOrNull() ?: e.toModel()
+                    } else {
+                        e.toModel()
+                    }
+                    m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
+                }.toSet()
+                purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+            }
         }
         checkpointWalTruncate()
         pruneDeletedNoteIdsFromDiagrams(setOf(id))
@@ -583,14 +684,19 @@ class MoriyumiStorage(context: Context) {
     suspend fun emptyTrash(): List<String> {
         var deletedIds: List<String> = emptyList()
         val candidateFiles = mutableSetOf<String>()
+        val preTrashed = db.noteDao().getTrashedNoteIds()
+        preTrashed.forEach { id ->
+            val entity = db.noteDao().getById(id) ?: return@forEach
+            val m = if (entity.isSecretLocked && entity.encryptionVersion >= 1 && secretKeyManager.isUnlocked()) {
+                getUnlockedNoteById(id).getOrNull() ?: entity.toModel()
+            } else {
+                entity.toModel()
+            }
+            m.attachments.forEach { candidateFiles += it.uri }
+            m.treeNodeImageUri?.let { candidateFiles += it }
+        }
         db.withTransaction {
             deletedIds = db.noteDao().getTrashedNoteIds()
-            deletedIds.forEach { id ->
-                db.noteDao().getById(id)?.toModel()?.let { m ->
-                    m.attachments.forEach { candidateFiles += it.uri }
-                    m.treeNodeImageUri?.let { candidateFiles += it }
-                }
-            }
             db.noteSnapshotDao().deleteForTrashedNotes()
             db.flashcardDao().deleteForTrashedNotes()
             db.noteDao().detachChildrenOfTrashedNotes()
@@ -598,11 +704,21 @@ class MoriyumiStorage(context: Context) {
             db.noteDao().emptyTrash()
         }
         if (candidateFiles.isNotEmpty()) {
-            val remainingRefs = db.noteDao().getAllNotesOnce().flatMap { e ->
-                val m = e.toModel()
-                m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
-            }.toSet()
-            purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+            val remainingAll = db.noteDao().getAllNotesOnce()
+            val hasUninspectableLockedSecret = remainingAll.any {
+                it.isSecretLocked && it.encryptionVersion >= 1 && !secretKeyManager.isUnlocked()
+            }
+            if (!hasUninspectableLockedSecret) {
+                val remainingRefs = remainingAll.flatMap { e ->
+                    val m = if (e.isSecretLocked && e.encryptionVersion >= 1 && secretKeyManager.isUnlocked()) {
+                        getUnlockedNoteById(e.id).getOrNull() ?: e.toModel()
+                    } else {
+                        e.toModel()
+                    }
+                    m.attachments.map { it.uri } + listOfNotNull(m.treeNodeImageUri)
+                }.toSet()
+                purgeOrphanedLocalFiles(candidateFiles, remainingRefs)
+            }
         }
         if (deletedIds.isNotEmpty()) {
             checkpointWalTruncate()
@@ -648,13 +764,9 @@ class MoriyumiStorage(context: Context) {
         }
     }
 
-    /** Scrubs plaintext chapter titles/synopses & linked references when a note is secret-locked or sealed as a Time Capsule. */
+    /** Scrubs plaintext chapter titles/synopses & linked references when a note is secret-locked without destroying unrelated book review comments. */
     suspend fun scrubHiddenNoteFromAuthorStudio(noteId: String) {
         updateAuthorStudio { ws ->
-            val affectedBookIds = ws.books
-                .filter { bk -> bk.chapters.any { it.noteId == noteId } }
-                .map { it.id }
-                .toSet()
             val nextBooks = ws.books.map { bk ->
                 val filtered = bk.chapters.filterNot { it.noteId == noteId }
                 if (filtered.size == bk.chapters.size) bk
@@ -669,10 +781,8 @@ class MoriyumiStorage(context: Context) {
             val nextPins = ws.mapPins.map { pin ->
                 if (pin.linkedNoteId == noteId) pin.copy(linkedNoteId = null) else pin
             }
-            val nextComments = if (affectedBookIds.isEmpty()) {
-                ws.reviewCommentsByBookId
-            } else {
-                ws.reviewCommentsByBookId.filterKeys { it !in affectedBookIds }
+            val nextComments = ws.reviewCommentsByBookId.mapValues { (_, list) ->
+                list.filterNot { it.chapterNoteId == noteId }
             }
             ws.copy(
                 books = nextBooks,
@@ -746,9 +856,13 @@ class MoriyumiStorage(context: Context) {
     suspend fun deleteFlashcard(id: String) = db.flashcardDao().deleteById(id)
     suspend fun deleteFlashcardsForNote(noteId: String) = db.flashcardDao().deleteForNote(noteId)
     suspend fun deleteSnapshotsForNote(noteId: String) = db.noteSnapshotDao().deleteForNote(noteId)
-    suspend fun replaceFlashcardsForNote(noteId: String, cards: List<FlashcardItem>) {
+    suspend fun replaceFlashcardsForNote(noteId: String, cards: List<FlashcardItem>) = withNoteLock(noteId) {
         db.withTransaction {
             db.flashcardDao().deleteForNote(noteId)
+            val noteRow = db.noteDao().getById(noteId)
+            if (noteRow?.isSecretLocked == true) {
+                return@withTransaction
+            }
             if (cards.isNotEmpty()) {
                 db.flashcardDao().upsertAll(cards.map { it.toEntity() })
             }
@@ -794,24 +908,48 @@ class MoriyumiStorage(context: Context) {
         authorStudio: AuthorStudioWorkspace? = null,
         snapshots: List<NoteSnapshot> = emptyList(),
     ) {
+        val restoredSecretIds = mutableListOf<String>()
         db.withTransaction {
             db.folderDao().upsertAll(folders.map { FolderEntity(it.id, it.name, it.colorHex, it.createdAtMs) })
             db.tagDao().upsertAll(tags.map { TagEntity(it.id, it.name, it.colorHex) })
             val existingById = db.noteDao().getAllNotesOnce().associateBy { it.id }
+            val preOverwriteSnapshots = mutableListOf<NoteSnapshotEntity>()
             val entities = notes.mapNotNull { note ->
+                val existing = existingById[note.id]
                 if (note.isSecretLocked) {
                     if (note.isLockedContentUnavailable) {
                         // Never overwrite an intact encrypted row (or insert an empty shell) from a locked export
                         null
                     } else {
+                        restoredSecretIds += note.id
                         encryptNoteToEntity(note)
                     }
                 } else {
-                    // Never silently overwrite an intact local encrypted note with an empty locked shell
-                    val existing = existingById[note.id]
-                    if (existing != null && existing.isSecretLocked && existing.encryptionVersion >= 1 && note.content.isBlank() && note.title.isBlank()) {
+                    // Never allow a non-secret backup entry to downgrade/overwrite an existing local encrypted secret note
+                    if (existing != null && existing.isSecretLocked && existing.encryptionVersion >= 1) {
+                        null
+                    } else if (existing != null && existing.updatedAtMs > note.updatedAtMs) {
+                        // Keep newer local edits intact; preserve incoming older backup as a restorable NoteSnapshot if content differs
+                        if (note.content != existing.content || note.title != existing.title) {
+                            preOverwriteSnapshots += NoteSnapshotEntity(
+                                id = UUID.randomUUID().toString(),
+                                noteId = existing.id,
+                                title = note.title,
+                                content = note.content.take(250_000),
+                                savedAtMs = note.updatedAtMs.coerceAtLeast(1L),
+                            )
+                        }
                         null
                     } else {
+                        if (existing != null && (existing.content != note.content || existing.title != note.title) && !existing.isSecretLocked) {
+                            preOverwriteSnapshots += NoteSnapshotEntity(
+                                id = UUID.randomUUID().toString(),
+                                noteId = existing.id,
+                                title = existing.title,
+                                content = existing.content.take(250_000),
+                                savedAtMs = System.currentTimeMillis(),
+                            )
+                        }
                         note.toEntity()
                     }
                 }
@@ -824,11 +962,32 @@ class MoriyumiStorage(context: Context) {
                     db.flashcardDao().deleteForNote(sec.id)
                 }
             }
+            if (preOverwriteSnapshots.isNotEmpty()) {
+                val allSecretIds = db.noteDao().getAllNotesOnce().filter { it.isSecretLocked }.map { it.id }.toSet()
+                val safeBackupSnaps = preOverwriteSnapshots.filterNot { it.noteId in allSecretIds }
+                if (safeBackupSnaps.isNotEmpty()) {
+                    db.noteSnapshotDao().upsertAll(safeBackupSnaps)
+                }
+            }
             if (diagrams.isNotEmpty()) {
-                db.diagramDao().upsertAll(diagrams.map { it.toEntity() })
+                val existingDiagrams = db.diagramDao().getAllOnce().associateBy { it.id }
+                val newerDiagrams = diagrams.filter { inc ->
+                    val ex = existingDiagrams[inc.id]
+                    ex == null || inc.updatedAtMs >= ex.updatedAtMs
+                }
+                if (newerDiagrams.isNotEmpty()) {
+                    db.diagramDao().upsertAll(newerDiagrams.map { it.toEntity() })
+                }
             }
             if (inkNotebooks.isNotEmpty()) {
-                db.inkNotebookDao().upsertAll(inkNotebooks.map { it.toEntity() })
+                val existingNotebooks = db.inkNotebookDao().getAllOnce().associateBy { it.id }
+                val newerNotebooks = inkNotebooks.filter { inc ->
+                    val ex = existingNotebooks[inc.id]
+                    ex == null || inc.updatedAtMs >= ex.updatedAtMs
+                }
+                if (newerNotebooks.isNotEmpty()) {
+                    db.inkNotebookDao().upsertAll(newerNotebooks.map { it.toEntity() })
+                }
             }
             if (flashcards.isNotEmpty()) {
                 val allSecretNoteIds = (
@@ -852,6 +1011,10 @@ class MoriyumiStorage(context: Context) {
                     )
                 }
             }
+        }
+        if (restoredSecretIds.isNotEmpty()) {
+            checkpointWalTruncate()
+            restoredSecretIds.forEach { secId -> scrubHiddenNoteFromAuthorStudio(secId) }
         }
         // Merge gamification non-destructively so legacy/partial backups never wipe local XP, streaks, stickers, or history
         updateGamification { cur ->
@@ -1099,16 +1262,17 @@ class MoriyumiStorage(context: Context) {
     )
 
     private fun NoteItem.toEntity(): NoteEntity {
+        val isHidden = isSecretLocked || (timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
         val sampleForMeta = if (content.length > 60_000) content.substring(0, 60_000) else content
-        val linkCount = if (isSecretLocked) 0 else WIKI_LINK_REGEX.findAll(sampleForMeta).count()
-        val inlineTags = if (isSecretLocked) emptyList() else INLINE_TAG_REGEX.findAll(sampleForMeta)
+        val linkCount = if (isHidden) 0 else WIKI_LINK_REGEX.findAll(sampleForMeta).count()
+        val inlineTags = if (isHidden) emptyList() else INLINE_TAG_REGEX.findAll(sampleForMeta)
             .map { it.groupValues[1] }
             .distinct()
             .take(24)
             .toList()
-        val excerptText = if (isSecretLocked) "" else content.take(240).replace('\n', ' ').trim()
-        val chkTotal = if (isSecretLocked) 0 else checklistItems.size
-        val chkDone = if (isSecretLocked) 0 else checklistItems.count { it.isDone }
+        val excerptText = if (isHidden) "" else content.take(240).replace('\n', ' ').trim()
+        val chkTotal = if (isHidden) 0 else checklistItems.size
+        val chkDone = if (isHidden) 0 else checklistItems.count { it.isDone }
         return NoteEntity(
             id = id,
             title = title,
@@ -1203,6 +1367,8 @@ class MoriyumiStorage(context: Context) {
         private val KEY_FAILED_PIN_ATTEMPTS = intPreferencesKey("sec_failed_pin_attempts")
         private val KEY_PIN_LOCKOUT_UNTIL = longPreferencesKey("sec_pin_lockout_until_ms")
         private val KEY_PIN_LOCKOUT_UNTIL_ELAPSED = longPreferencesKey("sec_pin_lockout_until_elapsed_ms")
+        private val KEY_PIN_LOCKOUT_BOOT_COUNT = intPreferencesKey("sec_pin_lockout_boot_count")
+        private val KEY_V7_SUMMARY_BACKFILLED = booleanPreferencesKey("v7_summary_meta_backfilled_v1")
         private val KEY_PIN_UPGRADE_REC = booleanPreferencesKey("sec_pin_upgrade_recommended")
         private val KEY_RECOVERY_ENABLED = booleanPreferencesKey("sec_recovery_key_enabled")
         private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language_tag")

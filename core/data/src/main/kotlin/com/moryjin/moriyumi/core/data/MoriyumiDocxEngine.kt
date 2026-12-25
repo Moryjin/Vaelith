@@ -380,7 +380,7 @@ object MoriyumiDocxEngine {
                 val name = entry.name.orEmpty()
                 require(
                     name.isNotBlank() &&
-                        !name.contains("..") &&
+                        name.split('/', '\\').none { it == ".." } &&
                         !name.contains('\u0000') &&
                         !name.contains(':') &&
                         !name.startsWith("/") &&
@@ -458,9 +458,10 @@ object MoriyumiDocxEngine {
                 appendLine("## ${idx + 1}. ${ch.title.ifBlank { "الفصل ${idx + 1}" }}")
                 appendLine()
                 if (ch.content.isNotBlank()) appendLine(ch.content.trim())
-                if (ch.checklistItems.isNotEmpty()) {
+                val extraChecklist = filterNonDuplicateChecklistItems(ch.content, ch.checklistItems)
+                if (extraChecklist.isNotEmpty()) {
                     if (ch.content.isNotBlank()) appendLine()
-                    ch.checklistItems.forEach { item ->
+                    extraChecklist.forEach { item ->
                         appendLine(if (item.isDone) "- [x] ${item.text.trim()}" else "- [ ] ${item.text.trim()}")
                     }
                 }
@@ -480,11 +481,12 @@ object MoriyumiDocxEngine {
         output: OutputStream,
         checklistItems: List<com.moryjin.moriyumi.core.model.ChecklistItem> = emptyList(),
     ) {
+        val extraChecklist = filterNonDuplicateChecklistItems(content, checklistItems)
         val fullContent = buildString {
             if (content.isNotBlank()) append(content.trim())
-            if (checklistItems.isNotEmpty()) {
+            if (extraChecklist.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")
-                checklistItems.forEach { item ->
+                extraChecklist.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
                 }
             }
@@ -497,6 +499,19 @@ object MoriyumiDocxEngine {
             writeZipEntry(zos, "word/styles.xml", STYLES_XML)
             writeZipEntry(zos, "word/document.xml", docXml)
         }
+    }
+
+    private val existingTaskLineRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
+
+    private fun filterNonDuplicateChecklistItems(
+        content: String,
+        items: List<com.moryjin.moriyumi.core.model.ChecklistItem>,
+    ): List<com.moryjin.moriyumi.core.model.ChecklistItem> {
+        if (items.isEmpty() || content.isBlank()) return items
+        val existing = content.lines().mapNotNull { line ->
+            existingTaskLineRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+        }.toHashSet()
+        return items.filterNot { it.text.trim() in existing }
     }
 
     private fun writeZipEntry(zos: ZipOutputStream, name: String, content: String) {

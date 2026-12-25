@@ -162,9 +162,18 @@ object MoriyumiMarkdownVaultEngine {
             sb.append(trimmedContent)
             sb.append("\n")
         }
-        if (checklistItems.isNotEmpty()) {
+        val extraChecklist = if (checklistItems.isEmpty() || trimmedContent.isEmpty()) {
+            checklistItems
+        } else {
+            val taskRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
+            val existingTasks = trimmedContent.lines().mapNotNull { line ->
+                taskRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+            }.toHashSet()
+            checklistItems.filterNot { it.text.trim() in existingTasks }
+        }
+        if (extraChecklist.isNotEmpty()) {
             if (trimmedContent.isNotEmpty()) sb.append("\n")
-            checklistItems.forEach { item ->
+            extraChecklist.forEach { item ->
                 sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
             }
         }
@@ -214,19 +223,21 @@ object MoriyumiMarkdownVaultEngine {
         val lines = content.split("\n")
         val sections = mutableListOf<DocumentSection>()
         val buf = StringBuilder()
+        var hasLinesInBuf = false
         var currentLabel = tr("البداية")
 
         fun flush() {
-            if (buf.isNotEmpty() || sections.isEmpty()) {
+            if (hasLinesInBuf || sections.isEmpty()) {
                 sections.add(DocumentSection(sections.size, currentLabel, buf.toString()))
                 buf.setLength(0)
+                hasLinesInBuf = false
             }
         }
 
         for (line in lines) {
             val trimmed = line.trim()
             val isHeadingBreak = (trimmed.startsWith("# ") || trimmed.startsWith("## ")) && buf.length >= 600
-            val isSizeBreak = buf.length + line.length >= maxCharsPerSection && buf.isNotEmpty()
+            val isSizeBreak = buf.length + line.length >= maxCharsPerSection && hasLinesInBuf
             if (isHeadingBreak || isSizeBreak) {
                 flush()
                 currentLabel = if (trimmed.startsWith("#")) {
@@ -235,8 +246,9 @@ object MoriyumiMarkdownVaultEngine {
                     trf("القسم %1\$s", sections.size + 1)
                 }
             }
-            if (buf.isNotEmpty()) buf.append("\n")
+            if (hasLinesInBuf) buf.append("\n")
             buf.append(line)
+            hasLinesInBuf = true
         }
         flush()
         return sections

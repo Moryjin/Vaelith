@@ -273,9 +273,15 @@ fun SolarSystemAndEarthScreen(
         }
     }
 
-    // Filtered notes for current celestial body (Moon or Planet)
+    // Filtered notes for current celestial body (Moon or Planet) — strictly excludes secret & sealed Time Capsule notes
     val bodyNotes = remember(notes, activePlanetId, activeMoonId, stage) {
-        val active = notes.filterNot { it.isTrashed }
+        val nowMs = System.currentTimeMillis()
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                !it.isLockedContentUnavailable &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         when {
             stage == CelestialStage.ORRERY -> active.take(6)
             activeMoonId != null -> active.filter { it.planetId == activePlanetId && it.moonId == activeMoonId }
@@ -764,6 +770,9 @@ fun SolarSystemAndEarthScreen(
                             TextButton(
                                 onClick = {
                                     vm.deleteCustomPlanet(activePlanet.id)
+                                    activeMoonId = null
+                                    activePlanetId = DefaultSolarSystem.EARTH_ID
+                                    focusedEarthNoteId = null
                                     stage = CelestialStage.ORRERY
                                     showResizeDialog = false
                                 },

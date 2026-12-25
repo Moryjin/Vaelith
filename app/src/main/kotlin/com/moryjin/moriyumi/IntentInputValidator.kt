@@ -17,7 +17,7 @@ object IntentInputValidator {
     const val MAX_SHARED_TEXT_CHARS = 500_000
     const val MAX_SHARED_SUBJECT_CHARS = 512
     const val MAX_NOTE_ID_CHARS = 128
-    const val MAX_BACKUP_IMPORT_BYTES = 50L * 1024L * 1024L
+    const val MAX_BACKUP_IMPORT_BYTES = 65L * 1024L * 1024L
     private val SAFE_NOTE_ID_REGEX = Regex("^[A-Za-z0-9_\\-:.]{1,128}$")
 
     fun validateNoteId(rawId: String?): String? {
@@ -56,8 +56,9 @@ object IntentInputValidator {
         require(scheme.equals("content", ignoreCase = true)) { tr("مصدر الصورة غير مسموح (يجب أن يكون content://)") }
         val auth = authority?.trim()?.lowercase().orEmpty()
         val ownPkg = appPackageName.trim().lowercase()
-        require(auth.isNotEmpty()) { tr("مصدر URI غير مكتمل") }
-        require(auth != "$ownPkg.fileprovider" && auth != ownPkg && !auth.startsWith("$ownPkg.")) {
+        require(auth.isNotEmpty() && !auth.contains('@') && !auth.contains(':')) { tr("مصدر URI غير مكتمل") }
+        val hostAuth = auth.substringAfterLast('@').substringBefore(':')
+        require(hostAuth != "$ownPkg.fileprovider" && hostAuth != ownPkg && !hostAuth.startsWith("$ownPkg.")) {
             tr("لا يُسمح بإعادة مشاركة ملفات داخلية خاصة بالتطبيق")
         }
         if (!resolvedMime.isNullOrBlank()) {
@@ -99,9 +100,10 @@ object IntentInputValidator {
         if (lower.startsWith("content://")) {
             val afterScheme = trimmed.substring("content://".length)
             val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#').trim().lowercase()
-            if (authority.isEmpty()) return false
+            if (authority.isEmpty() || authority.contains('@') || authority.contains(':')) return false
+            val hostAuth = authority.substringAfterLast('@').substringBefore(':')
             val ownPkg = appPackageName.trim().lowercase()
-            if (ownPkg.isNotEmpty() && (authority == "$ownPkg.fileprovider" || authority == ownPkg || authority.startsWith("$ownPkg."))) {
+            if (ownPkg.isNotEmpty() && (hostAuth == "$ownPkg.fileprovider" || hostAuth == ownPkg || hostAuth.startsWith("$ownPkg."))) {
                 return false
             }
             return true

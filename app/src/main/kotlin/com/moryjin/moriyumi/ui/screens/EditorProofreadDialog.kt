@@ -46,12 +46,13 @@ import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 @Composable
 internal fun EditorProofreadDialog(
     issues: List<ProofreadIssue>,
+    isAnalyzing: Boolean = false,
     onApplyOne: (ProofreadIssue) -> Unit,
     onApplyAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val fixableCount = issues.count { it.canAutoFix }
+    val fixableCount = if (isAnalyzing) 0 else issues.count { it.canAutoFix }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -63,7 +64,18 @@ internal fun EditorProofreadDialog(
             }
         },
         text = {
-            if (issues.isEmpty()) {
+            if (isAnalyzing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = c.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            } else if (issues.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = c.success.copy(alpha = 0.12f),

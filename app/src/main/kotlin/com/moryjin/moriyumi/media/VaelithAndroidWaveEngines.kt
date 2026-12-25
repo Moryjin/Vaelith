@@ -243,9 +243,10 @@ object SelectivePdfExportEngine {
                         if (lineBottom > usableHeight && endLine > currentLine) break
                         endLine++
                     }
+                    val sliceHeight = (layout.getLineBottom(endLine - 1) - startTop).toFloat().coerceIn(1f, usableHeight)
                     canvas.save()
                     canvas.translate(MARGIN, MARGIN)
-                    canvas.clipRect(0f, 0f, contentWidth.toFloat(), usableHeight)
+                    canvas.clipRect(0f, 0f, contentWidth.toFloat(), sliceHeight)
                     canvas.translate(0f, -startTop.toFloat())
                     layout.draw(canvas)
                     canvas.restore()
@@ -266,6 +267,9 @@ object SelectivePdfExportEngine {
             }
 
             FileOutputStream(outFile).use { fos -> doc.writeTo(fos) }
+        } catch (t: Throwable) {
+            runCatching { outFile.delete() }
+            throw t
         } finally {
             doc.close()
         }
@@ -382,9 +386,60 @@ object SelectivePdfExportEngine {
 
 object OfflinePdfToolkitAndroid {
     private const val MAX_MERGE_FILES = 25
-    private const val MAX_SINGLE_PDF_BYTES = 40 * 1024 * 1024
+    private const val MAX_SINGLE_PDF_BYTES = 40L * 1024L * 1024L
     private const val MAX_TOTAL_MERGE_BYTES = 120L * 1024L * 1024L
     private const val MAX_SPLIT_PDF_PAGES = 1_000
+
+    /**
+     * Streams a content URI directly to [destFile] in bounded 8 KB chunks without buffering
+     * the entire PDF in JVM heap, validating the `%PDF-` magic header on the first bytes read.
+     */
+    private fun streamUriToTempPdf(
+        context: Context,
+        uri: Uri,
+        destFile: File,
+        maxSingleBytes: Long,
+        remainingTotalBytes: Long,
+        openErrMsg: String,
+        magicErrMsg: String,
+    ): Long {
+        val input = context.contentResolver.openInputStream(uri) ?: error(openErrMsg)
+        val buf = ByteArray(8192)
+        val header = ByteArray(5)
+        var headerFilled = 0
+        var written = 0L
+        try {
+            input.use { src ->
+                FileOutputStream(destFile).use { out ->
+                    while (true) {
+                        val read = src.read(buf)
+                        if (read <= 0) break
+                        if (headerFilled < 5) {
+                            val toCopy = minOf(read, 5 - headerFilled)
+                            System.arraycopy(buf, 0, header, headerFilled, toCopy)
+                            headerFilled += toCopy
+                            if (headerFilled == 5 && String(header, 0, 5, Charsets.US_ASCII) != "%PDF-") {
+                                error(magicErrMsg)
+                            }
+                        }
+                        written += read
+                        require(written <= maxSingleBytes) {
+                            trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", (maxSingleBytes / (1024L * 1024L)).toInt())
+                        }
+                        require(written <= remainingTotalBytes) {
+                            trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", (MAX_TOTAL_MERGE_BYTES / (1024L * 1024L)).toInt())
+                        }
+                        out.write(buf, 0, read)
+                    }
+                }
+            }
+            require(headerFilled == 5 && String(header, 0, 5, Charsets.US_ASCII) == "%PDF-") { magicErrMsg }
+            return written
+        } catch (t: Throwable) {
+            runCatching { destFile.delete() }
+            throw t
+        }
+    }
 
     fun mergePdfUris(context: Context, uris: List<Uri>): Result<File> = runCatching {
         require(uris.size in 2..MAX_MERGE_FILES) { trf("اختر ملفَّي PDF أو أكثر للدمج (الحد الأقصى %1\$d).", MAX_MERGE_FILES) }
@@ -400,17 +455,16 @@ object OfflinePdfToolkitAndroid {
             uris.forEachIndexed { idx, uri ->
                 val tmp = File(scratchDir, "tmp_merge_${idx}_${System.nanoTime()}.pdf")
                 tempFiles += tmp
-                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    VaelithCustomFontManager.readStreamBounded(input, MAX_SINGLE_PDF_BYTES)
-                } ?: error(tr("تعذّر فتح أحد ملفات PDF المحددة."))
-                cumulativeBytes += bytes.size
-                require(cumulativeBytes <= MAX_TOTAL_MERGE_BYTES) {
-                    trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", (MAX_TOTAL_MERGE_BYTES / (1024 * 1024)).toInt())
-                }
-                require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
-                    tr("أحد الملفات المختارة ليس ملف PDF صالحاً.")
-                }
-                FileOutputStream(tmp).use { output -> output.write(bytes) }
+                val copied = streamUriToTempPdf(
+                    context = context,
+                    uri = uri,
+                    destFile = tmp,
+                    maxSingleBytes = MAX_SINGLE_PDF_BYTES,
+                    remainingTotalBytes = (MAX_TOTAL_MERGE_BYTES - cumulativeBytes).coerceAtLeast(0L),
+                    openErrMsg = tr("تعذّر فتح أحد ملفات PDF المحددة."),
+                    magicErrMsg = tr("أحد الملفات المختارة ليس ملف PDF صالحاً."),
+                )
+                cumulativeBytes += copied
                 merger.addSource(tmp)
             }
             merger.mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
@@ -426,39 +480,44 @@ object OfflinePdfToolkitAndroid {
     fun splitPdfRange(context: Context, uri: Uri, fromPage: Int, toPage: Int): Result<File> = runCatching {
         PDFBoxResourceLoader.init(context.applicationContext)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val scratchDir = File(context.cacheDir, "pdf_tmp").apply { mkdirs() }
         val outFile = File(exportsDir, "Vaelith_Split_${fromPage}_to_${toPage}_${System.currentTimeMillis()}.pdf")
-        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-            VaelithCustomFontManager.readStreamBounded(stream, MAX_SINGLE_PDF_BYTES)
-        } ?: error(tr("تعذّر قراءة ملف PDF المحدد."))
-        require(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
-            tr("الملف المختار ليس ملف PDF صالحاً.")
-        }
+        val tmpSource = File(scratchDir, "tmp_split_${System.nanoTime()}.pdf")
         try {
-            java.io.ByteArrayInputStream(bytes).use { stream ->
-                PDDocument.load(stream, com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()).use { sourceDoc ->
-                    require(!sourceDoc.isEncrypted) { tr("ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه.") }
-                    val total = sourceDoc.numberOfPages
-                    require(total > 0) { tr("ملف PDF فارغ.") }
-                    require(total <= MAX_SPLIT_PDF_PAGES) { trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", MAX_SINGLE_PDF_BYTES / (1024 * 1024)) }
-                    val start = fromPage.coerceIn(1, total)
-                    val end = toPage.coerceIn(start, total)
-                    val splitter = Splitter().apply {
-                        setStartPage(start)
-                        setEndPage(end)
-                        setSplitAtPage(end - start + 1)
-                    }
-                    val parts = splitter.split(sourceDoc)
-                    require(parts.isNotEmpty()) { tr("لم يتم العثور على صفحات في النطاق المحدد.") }
-                    try {
-                        parts.first().save(outFile)
-                    } finally {
-                        parts.forEach { runCatching { it.close() } }
-                    }
+            streamUriToTempPdf(
+                context = context,
+                uri = uri,
+                destFile = tmpSource,
+                maxSingleBytes = MAX_SINGLE_PDF_BYTES,
+                remainingTotalBytes = MAX_SINGLE_PDF_BYTES,
+                openErrMsg = tr("تعذّر قراءة ملف PDF المحدد."),
+                magicErrMsg = tr("الملف المختار ليس ملف PDF صالحاً."),
+            )
+            PDDocument.load(tmpSource, com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()).use { sourceDoc ->
+                require(!sourceDoc.isEncrypted) { tr("ملف PDF محمي بكلمة مرور ولا يمكن تقسيمه.") }
+                val total = sourceDoc.numberOfPages
+                require(total > 0) { tr("ملف PDF فارغ.") }
+                require(total <= MAX_SPLIT_PDF_PAGES) { trf("حجم الملف يتجاوز الحد الآمن (%1\$d MB).", (MAX_SINGLE_PDF_BYTES / (1024L * 1024L)).toInt()) }
+                val start = fromPage.coerceIn(1, total)
+                val end = toPage.coerceIn(start, total)
+                val splitter = Splitter().apply {
+                    setStartPage(start)
+                    setEndPage(end)
+                    setSplitAtPage(end - start + 1)
+                }
+                val parts = splitter.split(sourceDoc)
+                require(parts.isNotEmpty()) { tr("لم يتم العثور على صفحات في النطاق المحدد.") }
+                try {
+                    parts.first().save(outFile)
+                } finally {
+                    parts.forEach { runCatching { it.close() } }
                 }
             }
         } catch (t: Throwable) {
             runCatching { outFile.delete() }
             throw t
+        } finally {
+            runCatching { tmpSource.delete() }
         }
         outFile
     }

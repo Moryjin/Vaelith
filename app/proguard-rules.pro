@@ -7,6 +7,15 @@
 -keepclasseswithmembers class com.moryjin.moriyumi.core.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.moryjin.moriyumi.core.data.**$$serializer { *; }
+-keepclassmembers class com.moryjin.moriyumi.core.data.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.moryjin.moriyumi.core.data.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep class com.moryjin.moriyumi.core.data.VaelithPackageManifest { *; }
+-keep class com.moryjin.moriyumi.core.data.VaelithNotePayload { *; }
 -keep class androidx.room.** { *; }
 -keep class com.moryjin.moriyumi.core.database.** { *; }
 -keep class com.moryjin.moriyumi.core.model.** { *; }

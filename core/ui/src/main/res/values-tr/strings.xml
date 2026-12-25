@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Not\n&gt; </string>
-    <string name="vx_0002"> + %1$s çıkartma</string>
-    <string name="vx_0003"> · Bir sonraki hedefin otomatik olarak %1$s kelimeye yükseltildi!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Not\n&gt; "</string>
+    <string name="vx_0002">" + %1$s çıkartma"</string>
+    <string name="vx_0003">" · Bir sonraki hedefin otomatik olarak %1$s kelimeye yükseltildi!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Görsel</string>
     <string name="vx_0005">## Bölüm %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## Sayfa </string>
+    <string name="vx_0006" formatted="false">"## Sayfa "</string>
     <string name="vx_0007" formatted="false">## Bölümler Dizini</string>
-    <string name="vx_0008" formatted="false">${h}sa ${m}dk</string>
-    <string name="vx_0009" formatted="false">${m}dk ${s}sn</string>
-    <string name="vx_0010" formatted="false">${s}sn</string>
+    <string name="vx_0008">%1$ssa %2$sdk</string>
+    <string name="vx_0009">%1$sdk %2$ssn</string>
+    <string name="vx_0010">%1$ssn</string>
     <string name="vx_0011">%1$s\nBugünkü ilerlemen: %2$s / %3$s kelime</string>
     <string name="vx_0012">%1$s (+ Oluştur)</string>
     <string name="vx_0013">%1$s / %2$s kelime · %3$s düğüm · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH «Ren»</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?</string>
     <string name="vx_0062" formatted="false">[[Bağlantı]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimai)</string>
-    <string name="vx_0064" formatted="false">v6 «Rimai»</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s dk</string>
     <string name="vx_0066" formatted="false">· Kaydediliyor…</string>
     <string name="vx_0067" formatted="false">· Otomatik kayıt</string>
@@ -391,7 +391,7 @@
     <string name="vx_0389" formatted="false">Sanat</string>
     <string name="vx_0390" formatted="false">Yan Menü</string>
     <string name="vx_0391">Bölüm %1$s</string>
-    <string name="vx_0392">Kilit etkin — PIN\'in PBKDF2 600k ve cihaz güvenlik anahtarıyla korunuyor; %1$s dk sonra otomatik kilitlenir.</string>
+    <string name="vx_0392">Kilit etkin — PIN\'in cihazın güçlü güvenlik şifrelemesiyle korunuyor; %1$s dk sonra otomatik kilitlenir.</string>
     <string name="vx_0393" formatted="false">Ay</string>
     <string name="vx_0394" formatted="false">Tümü</string>
     <string name="vx_0395" formatted="false">Tümü (100)</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">Bildirim çubuğuna sabitlenen notlar</string>
     <string name="vx_0425" formatted="false">Not bulunamadı</string>
     <string name="vx_0426" formatted="false">Dosya boş</string>
-    <string name="vx_0427" formatted="false">Dosya geçerli bir PDF belgesi değil (%PDF- üstbilgisi eksik)</string>
+    <string name="vx_0427" formatted="false">Dosya geçerli bir PDF belgesi değil (PDF üstbilgisi eksik)</string>
     <string name="vx_0428" formatted="false">Dosya geçerli bir Word (.docx) belgesi değil veya parola korumalı</string>
     <string name="vx_0429" formatted="false">Dosya metin dışı ikili veri içeriyor ve Markdown olarak içe aktarılamıyor</string>
     <string name="vx_0430" formatted="false">Ansiklopediler, kitaplar ve kapsamlı bilgi</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">İlk Adım</string>
     <string name="vx_0729" formatted="false">Şimdi atılan küçük bir adım bütün bir bölümü kurar — sayfana hemen dön.</string>
     <string name="vx_0730" formatted="false">Mürekkep ve Kâğıt Defterleri</string>
-    <string name="vx_0731" formatted="false">Mürekkep Defterleri (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Mürekkep ve Kağıt Defterler</string>
     <string name="vx_0732">Defter %1$s</string>
     <string name="vx_0733" formatted="false">Bilgi Defteri</string>
     <string name="vx_0734" formatted="false">Mürekkep Defteri</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Yaratıcılık Öncüsü</string>
     <string name="vx_0745" formatted="false">Harika</string>
     <string name="vx_0746" formatted="false">Bağlantı</string>
-    <string name="vx_0747" formatted="false">Sayfa için Flexcil bağlantısı</string>
+    <string name="vx_0747" formatted="false">Sayfayı nota bağla</string>
     <string name="vx_0748" formatted="false">Altın Bağlantı</string>
     <string name="vx_0749" formatted="false">Not Bağlantısı</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -800,7 +800,7 @@
     <string name="vx_0798" formatted="false">Kelime Ustası</string>
     <string name="vx_0799" formatted="false">Destanlar Ustası</string>
     <string name="vx_0800" formatted="false">Yaygın</string>
-    <string name="vx_0801" formatted="false">Grafik</string>
+    <string name="vx_0801" formatted="false">Izgara</string>
     <string name="vx_0802" formatted="false">2D Grafik</string>
     <string name="vx_0803" formatted="false">Fikir Grafiği</string>
     <string name="vx_0804" formatted="false">Bağlantı Ağı</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">%1$s Uydusu Notları (%2$s)</string>
     <string name="vx_1111">%1$s Günü Notları</string>
     <string name="vx_1112" formatted="false">Not</string>
-    <string name="vx_1113" formatted="false">Moriyumi Notu</string>
+    <string name="vx_1113" formatted="false">VÆLITH Notu</string>
     <string name="vx_1114" formatted="false">Günün Notu</string>
     <string name="vx_1115" formatted="false">Başlıksız Not</string>
     <string name="vx_1116" formatted="false">Yeni Not</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Başlıksız Görev</string>
     <string name="vx_1158" formatted="false">Bağlantı Mimarı</string>
     <string name="vx_1159" formatted="false">İlham Dalgası</string>
-    <string name="vx_1160" formatted="false">Mori Cam</string>
+    <string name="vx_1160" formatted="false">VÆLITH Cam</string>
     <string name="vx_1161" formatted="false">Moritanya</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">Işık Prizması</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">Temmuz</string>
     <string name="vx_1247" formatted="false">Günlük</string>
     <string name="vx_1248" formatted="false">Günlük</string>
-    <string name="vx_1249" formatted="false">Günlük </string>
+    <string name="vx_1249" formatted="false">"Günlük "</string>
     <string name="vx_1250">%1$s Günlüğü</string>
     <string name="vx_1251">%1$s Günlüğü · Hedeflerini ve fikirlerini saniyeler içinde kaydet</string>
     <string name="vx_1252" formatted="false">Günlük {{date}}</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">Geçersiz yedekleme dosyası</string>
     <string name="vx_2236">Geçersiz yedekleme biçimi</string>
     <string name="vx_2237">Bu dosya geçerli bir VÆLITH yedekleme yapısı içermiyor</string>
+    <string name="vx_2238">Açık Kaynak ve Üçüncü Taraf Lisansları</string>
+    <string name="vx_2239">Otomatik kaydedildi</string>
+    <string name="vx_2240">Klasörü sil</string>
+    <string name="vx_2241">Kasayı Şimdi Kilitle</string>
+    <string name="vx_2242">Parola gereklidir ve en az 4 karakter olmalıdır</string>
+    <string name="vx_2243">Dosyayı korumak için parola (zorunlu)</string>
+    <string name="vx_2244">Lütfen tekrar deneyin</string>
+    <string name="vx_2245">Europa (Uydu)</string>
 </resources>

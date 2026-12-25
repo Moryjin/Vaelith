@@ -14,7 +14,7 @@ object MoriyumiReleaseInfo {
     const val TAGLINE_AR: String = "ما وراء المألوف"
     const val LEGACY_NAME: String = "Moriyumi"
     const val VERSION_NAME: String = "1.2.0"
-    const val VERSION_CODE: Int = 80003
+    const val VERSION_CODE: Int = 80004
     const val CODENAME_AR: String = "نيون"
     const val CODENAME_EN: String = "Neon"
     const val DISPLAY_TAG_AR: String = "VÆLITH v1.2.0 «نيون»"
@@ -651,6 +651,7 @@ data class MoriyumiSettings(
     val failedPinAttempts: Int = 0,
     val pinLockoutUntilMs: Long = 0L,
     val pinLockoutUntilElapsedMs: Long = 0L,
+    val pinLockoutBootCount: Int = -1,
     val pinUpgradeRecommended: Boolean = false,
     val recoveryKeyEnabled: Boolean = false,
     // v1.0.1 Global Multilingual Support (12 languages + System Default)
@@ -750,8 +751,8 @@ fun formatTimeSpent(seconds: Long): String {
     val m = (safe % 3600L) / 60L
     val s = safe % 60L
     return when {
-        h > 0L -> "${h}س ${m}د"
-        m > 0L -> "${m}د ${s}ث"
-        else -> "${s}ث"
+        h > 0L -> trf("%1\$sس %2\$sد", h, m)
+        m > 0L -> trf("%1\$sد %2\$sث", m, s)
+        else -> trf("%1\$sث", s)
     }
 }

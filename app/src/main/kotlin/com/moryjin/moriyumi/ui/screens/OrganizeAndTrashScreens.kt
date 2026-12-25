@@ -116,6 +116,8 @@ fun FoldersAndTagsScreen(
     val paletteSwatches = listOf("#F2B84B", "#A882FF", "#5CD6C0", "#E87A90", "#63A4FF")
     var chosenColor by remember { mutableStateOf(paletteSwatches.first()) }
 
+    var pendingDeleteFolder by remember { mutableStateOf<com.moryjin.moriyumi.core.model.FolderItem?>(null) }
+    var pendingDeleteTag by remember { mutableStateOf<com.moryjin.moriyumi.core.model.TagItem?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         AtelierTopBar(title = tr("المجلدات والوسوم"), subtitle = trf("%1\$s مجلد · %2\$s وسم", folders.size, tags.size), onBack = onBack)
         LazyColumn(
@@ -179,7 +181,7 @@ fun FoldersAndTagsScreen(
                                 },
                             ) { Text(tr("تجميع ككتاب"), color = c.primary, style = MaterialTheme.typography.labelSmall) }
                         }
-                        IconButton(onClick = { vm.deleteFolder(f.id) }) {
+                        IconButton(onClick = { pendingDeleteFolder = f }) {
                             Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.error)
                         }
                     }
@@ -214,7 +216,7 @@ fun FoldersAndTagsScreen(
                             AtelierChip(label = "#${t.name}", containerColor = c.secondarySoft, contentColor = c.secondary)
                             Text(trf("%1\$s فصل/ملاحظة", tagUseCount), style = MaterialTheme.typography.labelSmall, color = c.muted)
                         }
-                        IconButton(onClick = { vm.deleteTag(t.id) }) {
+                        IconButton(onClick = { pendingDeleteTag = t }) {
                             Icon(Icons.Rounded.Delete, contentDescription = tr("حذف الوسم"), tint = c.error)
                         }
                     }
@@ -222,6 +224,52 @@ fun FoldersAndTagsScreen(
             }
             item { Spacer(modifier = Modifier.height(64.dp)) }
         }
+    }
+    val folderToDelete = pendingDeleteFolder
+    if (folderToDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteFolder = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف المجلد"), color = c.foreground) },
+            text = { Text(folderToDelete.name, color = c.muted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteFolder(folderToDelete.id)
+                        pendingDeleteFolder = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteFolder = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
+    }
+    val tagToDelete = pendingDeleteTag
+    if (tagToDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteTag = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف الوسم"), color = c.foreground) },
+            text = { Text("#${tagToDelete.name}", color = c.muted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteTag(tagToDelete.id)
+                        pendingDeleteTag = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteTag = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
     }
 }
 
@@ -233,7 +281,10 @@ fun TrashScreen(
     val c = MoriyumiTheme.colors
     val trashed by vm.trashedNotes.collectAsState()
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteNote by remember { mutableStateOf<com.moryjin.moriyumi.core.model.NoteItem?>(null) }
 
+    var pendingDeleteFolder by remember { mutableStateOf<com.moryjin.moriyumi.core.model.FolderItem?>(null) }
+    var pendingDeleteTag by remember { mutableStateOf<com.moryjin.moriyumi.core.model.TagItem?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         AtelierTopBar(
             title = tr("سلة المحذوفات"),
@@ -291,7 +342,7 @@ fun TrashScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(tr("استعادة"), color = c.primary)
                             }
-                            OutlinedButton(onClick = { vm.deleteForever(note.id) }, border = BorderStroke(1.dp, c.error), modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { pendingDeleteNote = note }, border = BorderStroke(1.dp, c.error), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = c.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(tr("حذف نهائي"), color = c.error)
@@ -301,6 +352,34 @@ fun TrashScreen(
                 }
             }
         }
+    }
+    val noteToPurge = pendingDeleteNote
+    if (noteToPurge != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteNote = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف نهائي"), color = c.foreground) },
+            text = {
+                Text(
+                    text = if (noteToPurge.isSecretLocked) tr("ملاحظة سرّية") else noteToPurge.title.ifBlank { tr("ملاحظة بدون عنوان") },
+                    color = c.muted,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteForever(noteToPurge.id)
+                        pendingDeleteNote = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف نهائي")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteNote = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
     }
 }
 

@@ -116,6 +116,14 @@ object VaelithDiffEngine {
             j++
         }
 
+        if (truncated) {
+            val omittedMax = maxOf(
+                (midOldFull.size - MAX_TOKENS).coerceAtLeast(0),
+                (midNewFull.size - MAX_TOKENS).coerceAtLeast(0),
+            )
+            raw.add(DiffSegment("\n… [+$omittedMax] …\n", DiffKind.EQUAL))
+        }
+
         if (suffix > 0) {
             val suffixStr = allOld.takeLast(suffix).joinToString("")
             val compactSuffix = if (suffixStr.length > 260) suffixStr.take(220) + "…" else suffixStr

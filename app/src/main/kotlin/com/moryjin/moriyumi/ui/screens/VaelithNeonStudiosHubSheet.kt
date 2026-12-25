@@ -204,8 +204,10 @@ fun VaelithNeonStudiosHubSheet(
             scope.launch {
                 val res = withContext(Dispatchers.IO) { OfflinePdfToolkitAndroid.mergePdfUris(context, uris) }
                 res.onSuccess { mergedFile ->
+                    vm.markExternalPickerOrShareInFlight()
                     MoriyumiNoteTools.shareCacheFile(context, mergedFile, "application/pdf", tr("مشاركة PDF مدمج"))
-                    statusMessage = trf("تم دمج %1\$s ملفات PDF أوفلاين بنجاح ✨", uris.size)
+                        .onSuccess { statusMessage = trf("تم دمج %1\$s ملفات PDF أوفلاين بنجاح ✨", uris.size) }
+                        .onFailure { err -> statusMessage = err.message ?: tr("تعذّر دمج ملفات PDF.") }
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("تعذّر دمج ملفات PDF.")
                 }
@@ -222,8 +224,10 @@ fun VaelithNeonStudiosHubSheet(
             scope.launch {
                 val res = withContext(Dispatchers.IO) { OfflinePdfToolkitAndroid.splitPdfRange(context, uri, from, to) }
                 res.onSuccess { splitFile ->
+                    vm.markExternalPickerOrShareInFlight()
                     MoriyumiNoteTools.shareCacheFile(context, splitFile, "application/pdf", tr("مشاركة PDF مقصوص"))
-                    statusMessage = trf("تم استخراج الصفحات (%1\$s–%2\$s) أوفلاين بنجاح ✨", from, to)
+                        .onSuccess { statusMessage = trf("تم استخراج الصفحات (%1\$s–%2\$s) أوفلاين بنجاح ✨", from, to) }
+                        .onFailure { err -> statusMessage = err.message ?: tr("تعذّر تقسيم ملف PDF.") }
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("تعذّر تقسيم ملف PDF.")
                 }
@@ -570,8 +574,9 @@ fun VaelithNeonStudiosHubSheet(
                                                 }
                                                 out to ProseRadarAnalyzer.analyze(fullNotes.first().content)
                                             }
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني")).getOrThrow()
                                             statusMessage = trf("تم تجهيز الكتاب بنجاح (%1\$s فصول · %2\$s كلمة في الفصل الأول) ✨", fullNotes.size, radar.wordCount)
-                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
                                         }.onFailure { err ->
                                             statusMessage = err.message ?: tr("تعذر حفظ ملف الكتاب")
                                         }
@@ -683,7 +688,8 @@ fun VaelithNeonStudiosHubSheet(
                                                     customFontId = selectedCustomFontId,
                                                 )
                                             }
-                                            MoriyumiNoteTools.shareCacheFile(context, pdf, "application/pdf", tr("مشاركة PDF انتقائي"))
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareCacheFile(context, pdf, "application/pdf", tr("مشاركة PDF انتقائي")).getOrThrow()
                                             statusMessage = tr("تم إنشاء PDF الانتقائي بنجاح ✨")
                                         }.onFailure { err ->
                                             statusMessage = err.message ?: tr("تعذر حفظ ملف الكتاب")
@@ -729,13 +735,19 @@ fun VaelithNeonStudiosHubSheet(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
-                                    onClick = { pdfMergeLauncher.launch(arrayOf("application/pdf")) },
+                                    onClick = {
+                                        vm.markExternalPickerOrShareInFlight()
+                                        pdfMergeLauncher.launch(arrayOf("application/pdf"))
+                                    },
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(tr("دمج ملفات PDF"))
                                 }
                                 OutlinedButton(
-                                    onClick = { pdfSplitLauncher.launch(arrayOf("application/pdf")) },
+                                    onClick = {
+                                        vm.markExternalPickerOrShareInFlight()
+                                        pdfSplitLauncher.launch(arrayOf("application/pdf"))
+                                    },
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(tr("قص نطاق PDF"))
@@ -761,7 +773,10 @@ fun VaelithNeonStudiosHubSheet(
                                 )
                             }
                             OutlinedButton(
-                                onClick = { fontPickerLauncher.launch(arrayOf("*/*")) },
+                                onClick = {
+                                    vm.markExternalPickerOrShareInFlight()
+                                    fontPickerLauncher.launch(arrayOf("*/*"))
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(tr("اختر ملف خط من الجهاز"))
@@ -837,7 +852,10 @@ fun VaelithNeonStudiosHubSheet(
                                 color = c.muted,
                             )
                             Button(
-                                onClick = { universalImportLauncher.launch(arrayOf("*/*")) },
+                                onClick = {
+                                    vm.markExternalPickerOrShareInFlight()
+                                    universalImportLauncher.launch(arrayOf("*/*"))
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {

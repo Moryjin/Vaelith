@@ -29,13 +29,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Share
@@ -175,13 +178,13 @@ fun FlashcardsStudyScreen(
                         border = BorderStroke(1.3.dp, c.primary.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(290.dp)
+                            .heightIn(min = 260.dp, max = 380.dp)
                             .clip(RoundedCornerShape(28.dp))
                             .clickable { showAnswer = !showAnswer },
                     ) {
                         AnimatedContent(targetState = showAnswer, label = "flashcard_flip") { revealed ->
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
                                 verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -190,13 +193,21 @@ fun FlashcardsStudyScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (revealed) c.secondary else c.primary,
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = if (revealed) currentCard.back else currentCard.front,
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = c.foreground,
-                                    textAlign = TextAlign.Center,
-                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 190.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (revealed) currentCard.back else currentCard.front,
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = c.foreground,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     text = trf("المراجعات: %1\$s · الفاصل القادم: %2\$s يوم", currentCard.repetitions, currentCard.intervalDays),

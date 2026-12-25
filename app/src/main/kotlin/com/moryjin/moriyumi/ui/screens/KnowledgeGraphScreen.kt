@@ -151,7 +151,6 @@ fun KnowledgeGraphScreen(
     onOpenNote: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val notes by vm.activeNotes.collectAsState()
     var viewMode by remember { mutableStateOf(MindMapViewMode.SOLAR_SYSTEM) }
     var filter by remember { mutableStateOf(GraphFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -169,6 +168,8 @@ fun KnowledgeGraphScreen(
         return
     }
 
+    val notes by vm.activeNotes.collectAsState()
+
     // PERF-05 RC1 guard: exclude secret notes and sealed Time Capsules, cap visible nodes, and build graph off the Main thread
     val eligibleNotes = remember(notes) {
         val nowMs = System.currentTimeMillis()
@@ -181,7 +182,7 @@ fun KnowledgeGraphScreen(
             MoriyumiKnowledgeEngine.buildGraph(cappedNotes, filter = filter)
         }
     }
-    val hasMoreNodes = eligibleNotes.size > nodeCap
+    val hasMoreNodes = eligibleNotes.size > nodeCap && nodeCap < MAX_GRAPH_NODE_CAP
     val selectedNote = remember(eligibleNotes, selectedNodeId) {
         eligibleNotes.firstOrNull { it.id == selectedNodeId }
     }

@@ -68,7 +68,7 @@ internal class ForestAndCosmosCoordinator(
         visualStyle: IdeaTreeVisualStyle = IdeaTreeVisualStyle.ORGANIC_TREE,
     ) {
         scope.launch {
-            if (!note.treeId.isNullOrBlank()) return@launch
+            if (!note.treeId.isNullOrBlank() || note.isSecretLocked || note.isLockedContentUnavailable) return@launch
             storage.saveNote(
                 note.copy(
                     treeId = note.id,
@@ -134,10 +134,17 @@ internal class ForestAndCosmosCoordinator(
 
     fun updateTreeVisualStyle(treeId: String, style: IdeaTreeVisualStyle) {
         scope.launch {
-            val members = activeNotesFlow.value.filter { it.treeId == treeId }
+            val now = System.currentTimeMillis()
+            val members = activeNotesFlow.value.filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    !it.isLockedContentUnavailable &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= now &&
+                    it.treeId == treeId
+            }
             val root = members.firstOrNull { it.parentNoteId == null } ?: members.firstOrNull() ?: return@launch
-            val updatedRoot = root.copy(treeVisualStyle = style.name, updatedAtMs = System.currentTimeMillis())
-            storage.saveNote(updatedRoot)
+            val updatedRoot = root.copy(treeVisualStyle = style.name, updatedAtMs = now)
+            runCatching { storage.saveNote(updatedRoot) }.onFailure { return@launch }
             val refreshedNotes = activeNotesFlow.value.map { if (it.id == updatedRoot.id) updatedRoot else it }
             MoriyumiVisualWidgets.refreshAll(
                 appContext,
@@ -182,16 +189,32 @@ internal class ForestAndCosmosCoordinator(
         scope.launch {
             val current = storage.getNoteById(noteId) ?: return@launch
             if (current.parentNoteId == null) return@launch
-            storage.saveNote(
-                current.copy(
-                    treeId = null,
-                    parentNoteId = null,
-                    treeNodeSlot = -1,
-                    treeNodePosX = null,
-                    treeNodePosY = null,
-                    updatedAtMs = System.currentTimeMillis(),
-                ),
-            )
+            val now = System.currentTimeMillis()
+            val fallbackParentId = current.parentNoteId
+            // Re-parent direct children so detaching an intermediate node does not orphan its subtree
+            val children = activeNotesFlow.value.filter {
+                it.treeId == current.treeId && it.parentNoteId == noteId && !it.isSecretLocked
+            }
+            for (child in children) {
+                val latestChild = storage.getNoteById(child.id) ?: child
+                if (!latestChild.isSecretLocked && !latestChild.isLockedContentUnavailable) {
+                    runCatching {
+                        storage.saveNote(latestChild.copy(parentNoteId = fallbackParentId, updatedAtMs = now))
+                    }
+                }
+            }
+            runCatching {
+                storage.saveNote(
+                    current.copy(
+                        treeId = null,
+                        parentNoteId = null,
+                        treeNodeSlot = -1,
+                        treeNodePosX = null,
+                        treeNodePosY = null,
+                        updatedAtMs = now,
+                    ),
+                )
+            }
         }
     }
 
@@ -251,16 +274,19 @@ internal class ForestAndCosmosCoordinator(
     ) {
         scope.launch {
             val cur = storage.getNoteById(noteId) ?: return@launch
-            storage.saveNote(
-                cur.copy(
-                    planetId = planetId.ifBlank { DefaultSolarSystem.EARTH_ID },
-                    moonId = moonId,
-                    countryCode = if (planetId == DefaultSolarSystem.EARTH_ID && moonId == null) countryCode else null,
-                    geoLat = geoLat,
-                    geoLon = geoLon,
-                    updatedAtMs = System.currentTimeMillis(),
-                ),
-            )
+            if (cur.isSecretLocked || cur.isLockedContentUnavailable) return@launch
+            runCatching {
+                storage.saveNote(
+                    cur.copy(
+                        planetId = planetId.ifBlank { DefaultSolarSystem.EARTH_ID },
+                        moonId = moonId,
+                        countryCode = if (planetId == DefaultSolarSystem.EARTH_ID && moonId == null) countryCode else null,
+                        geoLat = geoLat,
+                        geoLon = geoLon,
+                        updatedAtMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
         }
     }
 
@@ -279,8 +305,8 @@ internal class ForestAndCosmosCoordinator(
                 storage.saveCustomPlanet(
                     CustomPlanetRecord(
                         id = base.id,
-                        nameAr = tr(base.nameAr),
-                        subtitleAr = tr(base.subtitleAr),
+                        nameAr = base.nameAr,
+                        subtitleAr = base.subtitleAr,
                         primaryColorHex = base.primaryColorHex,
                         accentColorHex = base.accentColorHex,
                         atmosphereHex = base.atmosphereHex,

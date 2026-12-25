@@ -101,16 +101,19 @@ class VaelithBrandContractTest {
         val uiDirs = listOf(
             File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui"),
             File(root, "desktop/src/main/kotlin/com/moryjin/vaelith/desktop/ui"),
+            File(root, "core/ui/src/main/res"),
         )
+        val xmlExtraForbidden = listOf("PBKDF2", "Flexcil", "Jnotes", "Mori Glass", "موري غلاس")
         val leaks = mutableListOf<String>()
         uiDirs.filter { it.exists() }.forEach { uiDir ->
             uiDir.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+                .filter { it.isFile && (it.extension == "kt" || it.name == "strings.xml") }
                 .forEach { file ->
+                    val tokens = if (file.name == "strings.xml") forbiddenTokens + xmlExtraForbidden else forbiddenTokens
                     file.readLines().forEachIndexed { idx, line ->
                         val trimmed = line.trim()
                         if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
-                            forbiddenTokens.forEach { token ->
+                            tokens.forEach { token ->
                                 if (line.contains(token)) {
                                     leaks += "${file.relativeTo(root).path}:${idx + 1} ($token)"
                                 }

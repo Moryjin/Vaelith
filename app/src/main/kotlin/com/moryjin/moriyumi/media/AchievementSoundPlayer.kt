@@ -150,26 +150,6 @@ class AchievementSoundPlayer(context: Context) {
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
 
-        var focusRequest: AudioFocusRequest? = null
-        if (audioManager != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                    .setAudioAttributes(attrs)
-                    .build()
-                focusRequest = req
-                runCatching { audioManager.requestAudioFocus(req) }
-            } else {
-                @Suppress("DEPRECATION")
-                runCatching {
-                    audioManager.requestAudioFocus(
-                        null,
-                        AudioManager.STREAM_SYSTEM,
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
-                    )
-                }
-            }
-        }
-
         val track = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AudioTrack.Builder()
                 .setAudioAttributes(attrs)
@@ -187,8 +167,28 @@ class AchievementSoundPlayer(context: Context) {
                 AudioManager.AUDIO_SESSION_ID_GENERATE,
             )
         }
+        var focusRequest: AudioFocusRequest? = null
+        var focusAcquired = false
         try {
             if (track.state != AudioTrack.STATE_INITIALIZED) return
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(attrs)
+                        .build()
+                    focusRequest = req
+                    focusAcquired = runCatching { audioManager.requestAudioFocus(req) }.isSuccess
+                } else {
+                    @Suppress("DEPRECATION")
+                    focusAcquired = runCatching {
+                        audioManager.requestAudioFocus(
+                            null,
+                            AudioManager.STREAM_SYSTEM,
+                            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+                        )
+                    }.isSuccess
+                }
+            }
             val written = track.write(pcm, 0, pcm.size)
             if (written <= 0) return
             track.play()
@@ -199,7 +199,7 @@ class AchievementSoundPlayer(context: Context) {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
             }
             runCatching { track.release() }
-            if (audioManager != null) {
+            if (audioManager != null && focusAcquired) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     focusRequest?.let { req -> runCatching { audioManager.abandonAudioFocusRequest(req) } }
                 } else {

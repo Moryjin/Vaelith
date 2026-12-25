@@ -113,15 +113,19 @@ object SmartListEngine {
             return "$indent${toArabicIndicDigits(nextNum)}. "
         }
 
-        // 3. Roman numerals: "IV. item" or "iv. item"
+        // 3. Roman numerals: "IV. item", "I. item", or lowercase "i. / ii. / iv. item"
+        // Exclude single lowercase Latin letters (c, d, l, m, v, x) so Latin lists ("c. -> d.") are not hijacked as Roman.
         Regex("""^([IVXLCDM]+|[ivxlcdm]+)\.\s+(.*)$""").matchEntire(body)?.let { m ->
             val token = m.groupValues[1]
-            val parsed = romanToInt(token)
-            if (parsed != null) {
-                val content = m.groupValues[2]
-                if (content.isBlank()) return ""
-                val lower = token.first().isLowerCase()
-                return "$indent${intToRoman(parsed + 1, lowercase = lower)}. "
+            val isSingleLowerLatinLetter = token.length == 1 && token[0] in "cdlmvx"
+            if (!isSingleLowerLatinLetter) {
+                val parsed = romanToInt(token)
+                if (parsed != null) {
+                    val content = m.groupValues[2]
+                    if (content.isBlank()) return ""
+                    val lower = token.first().isLowerCase()
+                    return "$indent${intToRoman(parsed + 1, lowercase = lower)}. "
+                }
             }
         }
 
@@ -269,20 +273,21 @@ object ArabicPoetryFormatter {
  */
 object VoicePunctuationProcessor {
 
+    // ICU4C-safe boundaries (`(?<!\S)` / `(?!\S)`) — avoids variable-width lookbehind anchor issues on Android.
     private val AR_RULES: List<Pair<Regex, String>> = listOf(
-        Regex("""(?<=^|\s)فقرة جديدة(?=\s|$)""") to "\n\n",
-        Regex("""(?<=^|\s)سطر جديد(?=\s|$)""") to "\n",
-        Regex("""(?<=^|\s)علامة استفهام(?=\s|$)""") to "؟",
-        Regex("""(?<=^|\s)علامة تعجب(?=\s|$)""") to "!",
-        Regex("""(?<=^|\s)نقطتان رأسيتان(?=\s|$)""") to ":",
-        Regex("""(?<=^|\s)نقطتان(?=\s|$)""") to ":",
-        Regex("""(?<=^|\s)فاصلة منقوطة(?=\s|$)""") to "؛",
-        Regex("""(?<=^|\s)فاصلة(?=\s|$)""") to "،",
-        Regex("""(?<=^|\s)نقطة(?=\s|$)""") to ".",
-        Regex("""(?<=^|\s)افتح قوس(?=\s|$)""") to "(",
-        Regex("""(?<=^|\s)أغلق قوس(?=\s|$)""") to ")",
-        Regex("""(?<=^|\s)افتح اقتباس(?=\s|$)""") to "«",
-        Regex("""(?<=^|\s)أغلق اقتباس(?=\s|$)""") to "»",
+        Regex("""(?<!\S)فقرة جديدة(?!\S)""") to "\n\n",
+        Regex("""(?<!\S)سطر جديد(?!\S)""") to "\n",
+        Regex("""(?<!\S)علامة استفهام(?!\S)""") to "؟",
+        Regex("""(?<!\S)علامة تعجب(?!\S)""") to "!",
+        Regex("""(?<!\S)نقطتان رأسيتان(?!\S)""") to ":",
+        Regex("""(?<!\S)نقطتان(?!\S)""") to ":",
+        Regex("""(?<!\S)فاصلة منقوطة(?!\S)""") to "؛",
+        Regex("""(?<!\S)فاصلة(?!\S)""") to "،",
+        Regex("""(?<!\S)نقطة(?!\S)""") to ".",
+        Regex("""(?<!\S)افتح قوس(?!\S)""") to "(",
+        Regex("""(?<!\S)أغلق قوس(?!\S)""") to ")",
+        Regex("""(?<!\S)افتح اقتباس(?!\S)""") to "«",
+        Regex("""(?<!\S)أغلق اقتباس(?!\S)""") to "»",
     )
 
     private val EN_RULES: List<Pair<Regex, String>> = listOf(
@@ -299,6 +304,12 @@ object VoicePunctuationProcessor {
         Regex("""(?i)\bclose quote\b""") to "\"",
     )
 
+    // Precompiled ICU4C-safe cleanup regexes (no non-ASCII escape sequences like `\«` or `\»`)
+    private val CLEAN_BEFORE_CLOSE_PUNCT = Regex("""[ \t]+([.,،؛؟!:?)»])""")
+    private val CLEAN_AFTER_OPEN_PUNCT = Regex("""([(«])[ \t]+""")
+    private val CLEAN_NEWLINE_SPACES = Regex("""[ \t]*\n[ \t]*""")
+    private val CLEAN_MULTI_SPACES = Regex("""[ \t]{2,}""")
+
     fun process(rawTranscript: String): String {
         if (rawTranscript.isBlank()) return ""
         var out = rawTranscript.trim()
@@ -309,11 +320,10 @@ object VoicePunctuationProcessor {
             out = regex.replace(out, replacement)
         }
         // Tighten spaces immediately before closing punctuation marks
-        out = out
-            .replace(Regex("""[ \t]+([.,،؛؟!:?)\»])"""), "$1")
-            .replace(Regex("""([(\«])[ \t]+"""), "$1")
-            .replace(Regex("""[ \t]*\n[ \t]*"""), "\n")
-            .replace(Regex("""[ \t]{2,}"""), " ")
+        out = CLEAN_BEFORE_CLOSE_PUNCT.replace(out, "$1")
+        out = CLEAN_AFTER_OPEN_PUNCT.replace(out, "$1")
+        out = CLEAN_NEWLINE_SPACES.replace(out, "\n")
+        out = CLEAN_MULTI_SPACES.replace(out, " ")
         return out.trim()
     }
 }

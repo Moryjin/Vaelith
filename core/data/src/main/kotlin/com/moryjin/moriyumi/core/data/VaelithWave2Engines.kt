@@ -44,13 +44,16 @@ object CustomFontValidator {
     }
 
     fun sanitizeFontFileName(rawName: String, format: String): String {
-        val base = rawName.substringAfterLast('/').substringAfterLast('\\')
-            .replace(Regex("""[^\p{L}\p{N}_.\-]+"""), "_")
-            .trim('_')
-            .take(64)
-            .ifBlank { "custom_font" }
         val ext = if (format == "OTF") ".otf" else ".ttf"
-        return if (base.endsWith(".ttf", true) || base.endsWith(".otf", true)) base else "$base$ext"
+        val rawLeaf = rawName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("""[^\p{L}\p{N}_.\-]+"""), "_")
+            .trim('_', '.')
+        val rawStem = when {
+            rawLeaf.endsWith(".ttf", true) -> rawLeaf.dropLast(4)
+            rawLeaf.endsWith(".otf", true) -> rawLeaf.dropLast(4)
+            else -> rawLeaf
+        }.trim('_', '.').take(60).ifBlank { "custom_font" }
+        return "$rawStem$ext"
     }
 
     /**
@@ -77,6 +80,7 @@ object CustomFontValidator {
         require(isZip) { "الملف ليس خطاً صالحاً (.ttf / .otf) ولا أرشيف .zip" }
 
         val extracted = mutableListOf<ExtractedFontFile>()
+        val usedFileNames = HashSet<String>()
         val buf = ByteArray(8192)
         var entryCount = 0
         var totalDecompressedBytes = 0L
@@ -88,8 +92,9 @@ object CustomFontValidator {
                 entryCount++
                 require(entryCount <= maxZipEntries) { "عدد الملفات داخل حزمة الخطوط يتجاوز الحد الآمن" }
                 val name = entry.name
+                val hasTraversalSegment = name.split('/', '\\').any { it == ".." }
                 require(
-                    !name.contains("..") && !name.startsWith("/") && !name.contains(':') && !name.contains('\\'),
+                    !hasTraversalSegment && !name.startsWith("/") && !name.startsWith("\\") && !name.contains(':'),
                 ) { "مسار غير آمن داخل حزمة الخطوط: $name" }
 
                 if (!entry.isDirectory && (name.endsWith(".ttf", true) || name.endsWith(".otf", true))) {
@@ -108,8 +113,17 @@ object CustomFontValidator {
                     val fontBytes = out.toByteArray()
                     val fmt = detectValidFontFormat(fontBytes)
                     if (fmt != null) {
+                        val baseName = sanitizeFontFileName(name, fmt)
+                        var uniqueName = baseName
+                        var suffix = 2
+                        val stem = baseName.substringBeforeLast('.')
+                        val ext = baseName.substringAfterLast('.', "")
+                        while (!usedFileNames.add(uniqueName.lowercase())) {
+                            uniqueName = if (ext.isNotEmpty()) "${stem}_$suffix.$ext" else "${stem}_$suffix"
+                            suffix++
+                        }
                         extracted += ExtractedFontFile(
-                            fileName = sanitizeFontFileName(name, fmt),
+                            fileName = uniqueName,
                             format = fmt,
                             bytes = fontBytes,
                         )
@@ -183,12 +197,12 @@ object VaelithWrappedEngine {
         val (archAr, archEn) = when {
             totalWords >= 25_000 -> "روائيّ العوالم العميقة" to "Grand Novelist"
             linkedCount >= 12 -> "مهندس المعرفة المترابطة" to "Knowledge Architect"
-            summaries.size >= 40 -> "حافظ الأفكار السريع" to "Prolific Thinker"
+            publicNotes.size >= 40 -> "حافظ الأفكار السريع" to "Prolific Thinker"
             totalWords >= 3_000 -> "كاتب الأتيليه الهادئ" to "Atelier Writer"
             else -> "بداية رحلة نيون" to "Neon Explorer"
         }
         return VaelithWrappedReport(
-            totalNotes = summaries.size,
+            totalNotes = publicNotes.size,
             totalWords = totalWords,
             totalReadingMinutes = totalReadingMin,
             pinnedCount = publicNotes.count { it.isPinned },

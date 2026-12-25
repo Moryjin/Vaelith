@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Hinweis\n&gt; </string>
-    <string name="vx_0002"> + Sticker %1$s</string>
-    <string name="vx_0003"> · Dein nächstes Ziel wurde automatisch auf %1$s Wörter erhöht!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Hinweis\n&gt; "</string>
+    <string name="vx_0002">" + Sticker %1$s"</string>
+    <string name="vx_0003">" · Dein nächstes Ziel wurde automatisch auf %1$s Wörter erhöht!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Bild</string>
     <string name="vx_0005">## Kapitel %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## Seite </string>
+    <string name="vx_0006" formatted="false">"## Seite "</string>
     <string name="vx_0007" formatted="false">## Kapitelverzeichnis</string>
-    <string name="vx_0008" formatted="false">${h}h ${m}m</string>
-    <string name="vx_0009" formatted="false">${m}m ${s}s</string>
-    <string name="vx_0010" formatted="false">${s}s</string>
+    <string name="vx_0008">%1$s Std. %2$s Min.</string>
+    <string name="vx_0009">%1$s Min. %2$s Sek.</string>
+    <string name="vx_0010">%1$s Sek.</string>
     <string name="vx_0011">%1$s\nHeutiger Fortschritt: %2$s / %3$s Wörter</string>
     <string name="vx_0012">%1$s (+ Erstellen)</string>
     <string name="vx_0013">%1$s / %2$s Wörter · %3$s Knoten · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH · „Ren“</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?</string>
     <string name="vx_0062" formatted="false">[[Link]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimay)</string>
-    <string name="vx_0064" formatted="false">v6 „Rimay“</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s Min.</string>
     <string name="vx_0066" formatted="false">· Wird gespeichert…</string>
     <string name="vx_0067" formatted="false">· Auto-Speichern</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">In der Benachrichtigungsleiste angeheftete Notizen</string>
     <string name="vx_0425" formatted="false">Notiz nicht gefunden</string>
     <string name="vx_0426" formatted="false">Datei ist leer</string>
-    <string name="vx_0427" formatted="false">Ungültiges PDF-Dokument (Header %PDF- fehlt)</string>
+    <string name="vx_0427" formatted="false">Ungültiges PDF-Dokument (PDF-Header fehlt)</string>
     <string name="vx_0428" formatted="false">Ungültiges Word-Dokument (.docx) oder passwortgeschützt</string>
     <string name="vx_0429" formatted="false">Die Datei enthält binäre Daten und kann nicht als Markdown importiert werden</string>
     <string name="vx_0430" formatted="false">Enzyklopädien, Bücher und großes Wissen</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">Erster Schritt</string>
     <string name="vx_0729" formatted="false">Ein kleiner Schritt jetzt erschafft ein ganzes Kapitel — kehre sofort auf deine Seite zurück.</string>
     <string name="vx_0730" formatted="false">Tinten-Notizbücher</string>
-    <string name="vx_0731" formatted="false">Tinten-Notizbücher (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Tinten- &amp; Papier-Notizbücher</string>
     <string name="vx_0732">Notizbuch %1$s</string>
     <string name="vx_0733" formatted="false">Wissensbuch</string>
     <string name="vx_0734" formatted="false">Tinten-Notizbuch</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Pionier der Kreativität</string>
     <string name="vx_0745" formatted="false">Großartig</string>
     <string name="vx_0746" formatted="false">Link</string>
-    <string name="vx_0747" formatted="false">Flexcil-Seitenlink</string>
+    <string name="vx_0747" formatted="false">Seite mit Notiz verknüpfen</string>
     <string name="vx_0748" formatted="false">Goldene Verbindung</string>
     <string name="vx_0749" formatted="false">Notizlink</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">Notizen auf Mond %1$s (%2$s)</string>
     <string name="vx_1111">Notizen vom %1$s</string>
     <string name="vx_1112" formatted="false">Notiz</string>
-    <string name="vx_1113" formatted="false">Moriyumi-Notiz</string>
+    <string name="vx_1113" formatted="false">VÆLITH-Notiz</string>
     <string name="vx_1114" formatted="false">Heutige Notiz</string>
     <string name="vx_1115" formatted="false">Unbenannte Notiz</string>
     <string name="vx_1116" formatted="false">Neue Notiz</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Unbenannte Aufgabe</string>
     <string name="vx_1158" formatted="false">Link-Architekt</string>
     <string name="vx_1159" formatted="false">Inspirationswelle</string>
-    <string name="vx_1160" formatted="false">Mori Glas</string>
+    <string name="vx_1160" formatted="false">VÆLITH Glas</string>
     <string name="vx_1161" formatted="false">Mauretanien</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">Lichtprisma</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">Juli</string>
     <string name="vx_1247" formatted="false">Täglich</string>
     <string name="vx_1248" formatted="false">Tagebuch</string>
-    <string name="vx_1249" formatted="false">Tagebuch </string>
+    <string name="vx_1249" formatted="false">"Tagebuch "</string>
     <string name="vx_1250">Tagebuch %1$s</string>
     <string name="vx_1251">Tagebuch %1$s · Halte Ziele und Ideen in Sekunden fest</string>
     <string name="vx_1252" formatted="false">Tagesnotiz {{date}}</string>
@@ -1737,7 +1737,7 @@
     <string name="vx_1735" formatted="false">Fehler beim Export der .vaelith-Datei</string>
     <string name="vx_1736" formatted="false">Ersatz-PIN konnte nicht gespeichert werden</string>
     <string name="vx_1737" formatted="false">Datei konnte nicht geöffnet werden — Passwort prüfen</string>
-    <string name="vx_1738" formatted="false">PDF-Datei konnte nicht geteilt werden.</string>
+    <string name="vx_1738" formatted="false">PDF-Datei konnte nicht aufgeteilt werden.</string>
     <string name="vx_1739" formatted="false">PDF-Dateien konnten nicht zusammengeführt werden.</string>
     <string name="vx_1740" formatted="false">Formen glätten</string>
     <string name="vx_1741" formatted="false">Individuelles PDF erfolgreich erstellt ✨</string>
@@ -1761,7 +1761,7 @@
     <string name="vx_1759" formatted="false">Deine eigenen Schriften</string>
     <string name="vx_1760" formatted="false">Dezent</string>
     <string name="vx_1761" formatted="false">PDF-Dateien verbinden</string>
-    <string name="vx_1762" formatted="false">PDFs verbinden &amp; teilen</string>
+    <string name="vx_1762" formatted="false">PDF-Dateien zusammenführen &amp; aufteilen</string>
     <string name="vx_1763" formatted="false">PIN für Ersatzbereich (optional)</string>
     <string name="vx_1764" formatted="false">Ersatz-PIN (4 bis 12 Ziffern)</string>
     <string name="vx_1765" formatted="false">Flüssige Übergänge &amp; Haptik</string>
@@ -1790,7 +1790,7 @@
     <string name="vx_1788" formatted="false">PDF-Lernen, Tinten-Notizbücher &amp; Lernkarten</string>
     <string name="vx_1789" formatted="false">Individuelles PDF teilen</string>
     <string name="vx_1790" formatted="false">Verbundenes PDF teilen</string>
-    <string name="vx_1791" formatted="false">Geteiltes PDF teilen</string>
+    <string name="vx_1791" formatted="false">Aufgeteiltes PDF teilen</string>
     <string name="vx_1792" formatted="false">E-Book teilen</string>
     <string name="vx_1793" formatted="false">Notiz per Schnellcode teilen</string>
     <string name="vx_1794" formatted="false">Notiz als VÆLITH-Datei teilen</string>
@@ -2029,7 +2029,7 @@
     <string name="vx_2027">Eine der ausgewählten Dateien ist keine gültige PDF-Datei.</string>
     <string name="vx_2028">Die ausgewählte PDF-Datei konnte nicht gelesen werden.</string>
     <string name="vx_2029">Die ausgewählte Datei ist keine gültige PDF-Datei.</string>
-    <string name="vx_2030">Diese PDF-Datei ist passwortgeschützt und kann nicht geteilt werden.</string>
+    <string name="vx_2030">Diese PDF-Datei ist passwortgeschützt und kann nicht aufgeteilt werden.</string>
     <string name="vx_2031">PDF-Datei ist leer.</string>
     <string name="vx_2032">Im angegebenen Bereich wurden keine Seiten gefunden.</string>
     <string name="vx_2033">Sprachaufnahme konnte nicht gestartet werden</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">Ungültige Sicherungsdatei</string>
     <string name="vx_2236">Ungültiges Sicherungsformat</string>
     <string name="vx_2237">Diese Datei enthält keine gültige VÆLITH-Sicherungsstruktur</string>
+    <string name="vx_2238">Open-Source- &amp; Drittanbieter-Lizenzen</string>
+    <string name="vx_2239">Automatisch gespeichert</string>
+    <string name="vx_2240">Ordner löschen</string>
+    <string name="vx_2241">Tresor jetzt sperren</string>
+    <string name="vx_2242">Passwort erforderlich (mindestens 4 Zeichen)</string>
+    <string name="vx_2243">Passwort zum Schutz der Datei (erforderlich)</string>
+    <string name="vx_2244">Bitte erneut versuchen</string>
+    <string name="vx_2245">Europa (Mond)</string>
 </resources>

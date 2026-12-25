@@ -80,8 +80,21 @@ object VaelithNotePackageEngine {
         passphrase: String? = null,
         nowMs: Long = System.currentTimeMillis(),
     ): ByteArray {
+        // Strip private sender device paths & orphan IDs before serializing portable package
+        val portableNote = note.copy(
+            folderId = null,
+            tagIds = emptyList(),
+            attachments = emptyList(),
+            sourcePdfUri = null,
+            sourcePdfPage = null,
+            treeNodeImageUri = null,
+            reminderAtMs = null,
+            isStatusBarPinned = false,
+            isSecretLocked = false,
+            isLockedContentUnavailable = false,
+        )
         val payload = VaelithNotePayload(
-            note = note,
+            note = portableNote,
             folderName = folderName,
             tagNames = tagNames,
         )
@@ -169,10 +182,10 @@ object VaelithNotePackageEngine {
                 entryCount++
                 require(entryCount <= MAX_ZIP_ENTRIES) { "عدد الملفات داخل الحزمة يتجاوز الحد الآمن" }
                 val name = entry.name
-                // Strict Zip-Slip guard: reject absolute paths, drive letters, backslashes, or traversal
+                // Strict segment-based Zip-Slip guard: reject absolute paths, drive letters, backslashes, or `..` segments
                 require(
                     name.isNotBlank() &&
-                        !name.contains("..") &&
+                        name.split('/', '\\').none { it == ".." } &&
                         !name.contains('\\') &&
                         !name.startsWith("/") &&
                         !name.contains(':'),

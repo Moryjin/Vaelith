@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] ملاحظة\n&gt; </string>
-    <string name="vx_0002"> + ملصق %1$s</string>
-    <string name="vx_0003"> · تم ترقية هدفك القادم تلقائياً إلى %1$s كلمة!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] ملاحظة\n&gt; "</string>
+    <string name="vx_0002">" + ملصق %1$s"</string>
+    <string name="vx_0003">" · تم ترقية هدفك القادم تلقائياً إلى %1$s كلمة!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ صورة</string>
     <string name="vx_0005">## الفصل %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## صفحة </string>
+    <string name="vx_0006" formatted="false">"## صفحة "</string>
     <string name="vx_0007" formatted="false">## فهرس الفصول</string>
-    <string name="vx_0008" formatted="false">${h}س ${m}د</string>
-    <string name="vx_0009" formatted="false">${m}د ${s}ث</string>
-    <string name="vx_0010" formatted="false">${s}ث</string>
+    <string name="vx_0008">%1$sس %2$sد</string>
+    <string name="vx_0009">%1$sد %2$sث</string>
+    <string name="vx_0010">%1$sث</string>
     <string name="vx_0011">%1$s\nتقدمك اليوم: %2$s / %3$s كلمة</string>
     <string name="vx_0012">%1$s (+ إنشاء)</string>
     <string name="vx_0013">%1$s / %2$s كلمة · %3$s عقدة · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH · فاليث «رين»</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,،؛:؟</string>
     <string name="vx_0062" formatted="false">[[رابط]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 ريماي)</string>
-    <string name="vx_0064" formatted="false">v6 «ريماي»</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s د</string>
     <string name="vx_0066" formatted="false">· جارٍ الحفظ…</string>
     <string name="vx_0067" formatted="false">· حفظ تلقائي</string>
@@ -391,7 +391,7 @@
     <string name="vx_0389" formatted="false">الفن</string>
     <string name="vx_0390" formatted="false">القائمة الجانبية</string>
     <string name="vx_0391">القسم %1$s</string>
-    <string name="vx_0392">القفل مفعّل — رمزك محمي بـ PBKDF2 600k ومفتاح Keystore، والقفل التلقائي بعد %1$s دقيقة.</string>
+    <string name="vx_0392">القفل مفعّل — رمزك محمي بتشفير عتادي قوي على جهازك، والقفل التلقائي بعد %1$s دقيقة.</string>
     <string name="vx_0393" formatted="false">القمر</string>
     <string name="vx_0394" formatted="false">الكل</string>
     <string name="vx_0395" formatted="false">الكل (100)</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">الملاحظات المثبتة في شريط الإشعارات</string>
     <string name="vx_0425" formatted="false">الملاحظة غير موجودة</string>
     <string name="vx_0426" formatted="false">الملف فارغ</string>
-    <string name="vx_0427" formatted="false">الملف ليس مستند PDF صالحاً (ترويسة %PDF- مفقودة)</string>
+    <string name="vx_0427" formatted="false">الملف ليس مستند PDF صالحاً (ترويسة PDF مفقودة)</string>
     <string name="vx_0428" formatted="false">الملف ليس مستند Word (.docx) صالحاً أو أنه محمي بكلمة مرور</string>
     <string name="vx_0429" formatted="false">الملف يحتوي بيانات ثنائية غير نصية ولا يمكن استيراده كمستند Markdown</string>
     <string name="vx_0430" formatted="false">الموسوعات والكتب والمعرفة الكبرى</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">خطوة أولى</string>
     <string name="vx_0729" formatted="false">خطوة واحدة صغيرة الآن تصنع فصلاً كاملاً — ارجع لصفحتك فوراً.</string>
     <string name="vx_0730" formatted="false">دفاتر الحبر والورق</string>
-    <string name="vx_0731" formatted="false">دفاتر الحبر والورق (Jnotes)</string>
+    <string name="vx_0731" formatted="false">دفاتر الحبر والورق</string>
     <string name="vx_0732">دفتر %1$s</string>
     <string name="vx_0733" formatted="false">دفتر المعرفة</string>
     <string name="vx_0734" formatted="false">دفتر حبر</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">رائد الإبداع</string>
     <string name="vx_0745" formatted="false">رائع</string>
     <string name="vx_0746" formatted="false">رابط</string>
-    <string name="vx_0747" formatted="false">رابط Flexcil للصفحة</string>
+    <string name="vx_0747" formatted="false">ربط الصفحة بملاحظة</string>
     <string name="vx_0748" formatted="false">رابط ذهبي</string>
     <string name="vx_0749" formatted="false">رابط ملاحظة</string>
     <string name="vx_0750" formatted="false">رانيا طلحان</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">ملاحظات قمر %1$s (%2$s)</string>
     <string name="vx_1111">ملاحظات يوم %1$s</string>
     <string name="vx_1112" formatted="false">ملاحظة</string>
-    <string name="vx_1113" formatted="false">ملاحظة Moriyumi</string>
+    <string name="vx_1113" formatted="false">ملاحظة فاليث</string>
     <string name="vx_1114" formatted="false">ملاحظة اليوم</string>
     <string name="vx_1115" formatted="false">ملاحظة بدون عنوان</string>
     <string name="vx_1116" formatted="false">ملاحظة جديدة</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">مهمة بدون عنوان</string>
     <string name="vx_1158" formatted="false">مهندس الروابط</string>
     <string name="vx_1159" formatted="false">موجة إلهام</string>
-    <string name="vx_1160" formatted="false">موري غلاس</string>
+    <string name="vx_1160" formatted="false">زجاج VÆLITH</string>
     <string name="vx_1161" formatted="false">موريتانيا</string>
     <string name="vx_1162" formatted="false">موسى علي</string>
     <string name="vx_1163" formatted="false">موشور الضوء</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">يوليو</string>
     <string name="vx_1247" formatted="false">يومي</string>
     <string name="vx_1248" formatted="false">يوميات</string>
-    <string name="vx_1249" formatted="false">يوميات </string>
+    <string name="vx_1249" formatted="false">"يوميات "</string>
     <string name="vx_1250">يوميات %1$s</string>
     <string name="vx_1251">يوميات %1$s · وثّق أهدافك وأفكارك في ثانية</string>
     <string name="vx_1252" formatted="false">يوميات {{date}}</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">ملف النسخة الاحتياطية غير صالح</string>
     <string name="vx_2236">تنسيق النسخة الاحتياطية غير صالح</string>
     <string name="vx_2237">هذا الملف لا يحتوي على بنية نسخة احتياطية صالحة لـ VÆLITH</string>
+    <string name="vx_2238">التراخيص وحقوق المصادر المفتوحة</string>
+    <string name="vx_2239">تم الحفظ تلقائياً</string>
+    <string name="vx_2240">حذف المجلد</string>
+    <string name="vx_2241">قفل الخزنة الآن</string>
+    <string name="vx_2242">كلمة المرور مطلوبة وتجب أن لا تقل عن 4 أحرف</string>
+    <string name="vx_2243">كلمة مرور لحماية النسخة (إلزامي)</string>
+    <string name="vx_2244">يرجى المحاولة مرة أخرى</string>
+    <string name="vx_2245">قمر أوروبا</string>
 </resources>

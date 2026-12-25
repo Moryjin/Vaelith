@@ -224,11 +224,14 @@ interface NoteDao {
                isFavorite, isPinned,
                timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId,
                CASE WHEN isSecretLocked = 1 THEN NULL ELSE treeNodeImageUri END AS treeNodeImageUri,
-               colorHex, noteKind,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE colorHex END AS colorHex,
+               noteKind,
                CASE WHEN isSecretLocked = 1 THEN NULL ELSE moodEmoji END AS moodEmoji,
-               kanbanStatus, reminderAtMs, isStatusBarPinned,
+               CASE WHEN isSecretLocked = 1 THEN 'IDEA' ELSE kanbanStatus END AS kanbanStatus,
+               reminderAtMs, isStatusBarPinned,
                CASE WHEN isSecretLocked = 1 THEN NULL ELSE calendarDateKey END AS calendarDateKey,
-               planetId, moonId,
+               CASE WHEN isSecretLocked = 1 THEN 'earth' ELSE planetId END AS planetId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE moonId END AS moonId,
                CASE WHEN isSecretLocked = 1 THEN NULL ELSE countryCode END AS countryCode,
                isSecretLocked, timeCapsuleUnlockAtMs,
                CASE
@@ -312,6 +315,40 @@ interface NoteDao {
 
     @Query("UPDATE notes SET isStatusBarPinned = 0 WHERE id = :noteId")
     suspend fun clearStatusBarPin(noteId: String)
+
+    @Query("SELECT * FROM notes WHERE isTrashed = 0 AND isStatusBarPinned = 1")
+    suspend fun getStatusBarPinnedNotes(): List<NoteEntity>
+
+    @Query("UPDATE notes SET isStatusBarPinned = 0 WHERE isStatusBarPinned = 1")
+    suspend fun clearAllStatusBarPins()
+
+    @Query("SELECT COUNT(*) FROM notes WHERE isSecretLocked = 1 AND encryptionVersion >= 1")
+    suspend fun countEncryptedSecretNotes(): Int
+
+    @Query("UPDATE notes SET isTrashed = :isTrashed, trashedAtMs = :trashedAtMs, updatedAtMs = :updatedAtMs WHERE id = :noteId")
+    suspend fun updateTrashedState(noteId: String, isTrashed: Boolean, trashedAtMs: Long?, updatedAtMs: Long)
+
+    @Query(
+        """
+        UPDATE notes SET
+            cachedExcerpt = :excerpt,
+            cachedWordCount = :wordCount,
+            cachedWikiLinksCount = :wikiLinksCount,
+            cachedInlineTagsJson = :inlineTagsJson,
+            cachedChecklistDone = :checklistDone,
+            cachedChecklistTotal = :checklistTotal
+        WHERE id = :noteId
+        """,
+    )
+    suspend fun updateCachedSummaryMeta(
+        noteId: String,
+        excerpt: String,
+        wordCount: Int,
+        wikiLinksCount: Int,
+        inlineTagsJson: String,
+        checklistDone: Int,
+        checklistTotal: Int,
+    )
 
     @Query("UPDATE notes SET planetId = 'earth', moonId = NULL WHERE planetId = :planetId")
     suspend fun resetPlanetForDeletedCustomPlanet(planetId: String)
@@ -670,6 +707,7 @@ abstract class MoriyumiDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedInlineTagsJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedChecklistDone INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedChecklistTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DROP INDEX IF EXISTS idx_notes_country")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_active_sort ON notes (isTrashed, isPinned, updatedAtMs)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes (folderId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_tree ON notes (treeId)")

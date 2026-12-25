@@ -161,8 +161,8 @@ class MainActivity : FragmentActivity() {
             )
             screenOffReceiverRegistered = true
         }
-        if (savedInstanceState == null) {
-            handleWidgetIntent(intent)
+        if (savedInstanceState == null && intent != null) {
+            pendingColdStartIntent = Intent(intent)
         }
         enableEdgeToEdge()
         setContent {
@@ -171,6 +171,25 @@ class MainActivity : FragmentActivity() {
             val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
             val isSecurityEnabledRaw by vm.isSecurityEnabledRaw.collectAsState()
             val isSensitiveScreenActive by vm.isSensitiveScreenActive.collectAsState()
+
+            // Cold-start cross-lock security: hold incoming intents until settings & lock state are loaded
+            LaunchedEffect(isSettingsLoaded, isLocked) {
+                if (!isSettingsLoaded) return@LaunchedEffect
+                if (isLocked) {
+                    // Fail closed: drop any queued cold-start or in-flight mutating triggers while locked
+                    pendingColdStartIntent = null
+                    openNewNoteTrigger = 0
+                    openNewChecklistTrigger = 0
+                    directNoteOpenTrigger = null
+                    pendingSharedTextTrigger = null
+                    pendingSharedImageTrigger = null
+                } else {
+                    pendingColdStartIntent?.let { deferred ->
+                        pendingColdStartIntent = null
+                        handleWidgetIntent(deferred)
+                    }
+                }
+            }
 
             // Recents snapshot privacy (API 33+) without blocking user screenshots (Stage 3P contract):
             // Hide Recents preview whenever App Lock is enabled, the vault is locked,
@@ -192,8 +211,13 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
-            val effectiveLanguage = remember(settings.appLanguage) {
-                com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.applyLocale(applicationContext, settings.appLanguage)
+            val effectiveLanguage = remember(isSettingsLoaded, settings.appLanguage) {
+                val activeTag = if (isSettingsLoaded) {
+                    settings.appLanguage
+                } else {
+                    com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.readSavedLanguageTag(applicationContext)
+                }
+                com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.applyLocale(applicationContext, activeTag)
             }
 
             MoriyumiAppTheme(
@@ -284,6 +308,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private var pendingColdStartIntent: Intent? = null
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
@@ -291,9 +317,9 @@ class MainActivity : FragmentActivity() {
 
     private fun handleWidgetIntent(incoming: Intent?) {
         if (incoming == null) return
-        val action = incoming.action ?: return
-        // Cross-lock security: drop external/mutating intents when vault is actively locked so they cannot queue for auto-execution on unlock
-        val vaultCurrentlyLocked = ::vm.isInitialized && vm.isSettingsLoaded.value && vm.isLocked.value
+        val action = runCatching { incoming.action }.getOrNull() ?: return
+        // Cross-lock security: fail closed before settings load or while vault is locked
+        val vaultCurrentlyLocked = !::vm.isInitialized || !vm.isSettingsLoaded.value || vm.isLocked.value
         val isMutatingOrDirectAction = action == Intent.ACTION_SEND ||
             action == MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE ||
             action == ACTION_NEW_CHECKLIST ||
@@ -310,26 +336,40 @@ class MainActivity : FragmentActivity() {
             ACTION_OPEN_CALENDAR -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to "calendar"
             ACTION_OPEN_INK -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to "ink_notebooks"
             ACTION_OPEN_NOTE -> {
-                val targetId = IntentInputValidator.validateNoteId(incoming.getStringExtra(EXTRA_OPEN_NOTE_ID))
+                val rawNoteId = runCatching { incoming.getStringExtra(EXTRA_OPEN_NOTE_ID) }.getOrNull()
+                val targetId = IntentInputValidator.validateNoteId(rawNoteId)
                 if (targetId != null) {
                     directNoteOpenTrigger = ((directNoteOpenTrigger?.first ?: 0) + 1) to targetId
                 }
             }
             Intent.ACTION_SEND -> {
-                val mime = incoming.type.orEmpty()
+                val mime = runCatching { incoming.type }.getOrNull().orEmpty()
                 if (mime.startsWith("text/", ignoreCase = true)) {
+                    val rawText = runCatching {
+                        incoming.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                            ?: incoming.getStringExtra(Intent.EXTRA_TEXT)
+                    }.getOrNull()
+                    val rawSubject = runCatching {
+                        incoming.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+                            ?: incoming.getStringExtra(Intent.EXTRA_SUBJECT)
+                    }.getOrNull()
                     IntentInputValidator.validateSharedText(
                         mimeType = mime,
-                        rawText = incoming.getStringExtra(Intent.EXTRA_TEXT),
-                        rawSubject = incoming.getStringExtra(Intent.EXTRA_SUBJECT),
+                        rawText = rawText,
+                        rawSubject = rawSubject,
                     ).onSuccess { (safeText, safeSubject) ->
                         pendingSharedTextTrigger = ((pendingSharedTextTrigger?.first ?: 0) + 1) to (safeText to safeSubject)
                     }.onFailure { err ->
                         Toast.makeText(this, err.message ?: tr("تعذر قبول النص المشارك"), Toast.LENGTH_SHORT).show()
                     }
                 } else if (mime.startsWith("image/", ignoreCase = true)) {
-                    @Suppress("DEPRECATION")
-                    val imgUri = incoming.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+                    val imgUri = runCatching {
+                        androidx.core.content.IntentCompat.getParcelableExtra(
+                            incoming,
+                            Intent.EXTRA_STREAM,
+                            android.net.Uri::class.java,
+                        )
+                    }.getOrNull()
                     if (imgUri != null) {
                         val resolvedMime = runCatching { contentResolver.getType(imgUri) }.getOrNull()
                         IntentInputValidator.validateSharedImageUri(
@@ -368,6 +408,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (isChangingConfigurations) return
         if (::vm.isInitialized) vm.onAppMovedToBackground()
     }
 
@@ -393,6 +434,16 @@ class MainActivity : FragmentActivity() {
 
     private fun promptBiometricUnlock() {
         lifecycleScope.launch {
+            val remLockMs = vm.remainingLockoutMsNow()
+            if (remLockMs > 0L) {
+                val remSec = ((remLockMs + 999L) / 1000L).coerceAtLeast(1L)
+                Toast.makeText(
+                    this@MainActivity,
+                    trf("تم تقييد المحاولات مؤقتاً — انتظر %1\$s ثانية", remSec),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
             val decryptCipher = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 vm.storage.secretKeyManager.prepareBiometricDecryptCipher()
             }
@@ -506,6 +557,12 @@ private fun MoriyumiShell(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            shellContext.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
         scope.launch {
             Toast.makeText(shellContext, tr("جارٍ استيراد المستند..."), Toast.LENGTH_SHORT).show()
             vm.importDocumentFromUri(uri, vm.selectedFolderFilter.value)
@@ -520,6 +577,7 @@ private fun MoriyumiShell(
     }
 
     fun launchDocumentImporter() {
+        vm.markExternalPickerOrShareInFlight()
         documentImportLauncher.launch(
             arrayOf(
                 "text/markdown",

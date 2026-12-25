@@ -795,29 +795,31 @@ fun NotesStudioScreen(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
-                                                    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-                                                    val movingForward = nextStatus.ordinal > columnStatus.ordinal
-                                                    val moveArrow = if (isRtl) {
-                                                        if (movingForward) "←" else "→"
-                                                    } else {
-                                                        if (movingForward) "→" else "←"
-                                                    }
-                                                    Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = c.surfaceTint,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .clickable { vm.updateNoteKanbanStatus(note.id, nextStatus) },
-                                                    ) {
-                                                        Text(
-                                                            text = "$moveArrow ${nextStatus.badgeEmoji}",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = c.primary,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                        )
+                                            if (!note.isSecretLocked) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
+                                                        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                                                        val movingForward = nextStatus.ordinal > columnStatus.ordinal
+                                                        val moveArrow = if (isRtl) {
+                                                            if (movingForward) "←" else "→"
+                                                        } else {
+                                                            if (movingForward) "→" else "←"
+                                                        }
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = c.surfaceTint,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .clickable { vm.updateNoteKanbanStatus(note.id, nextStatus) },
+                                                        ) {
+                                                            Text(
+                                                                text = "$moveArrow ${nextStatus.badgeEmoji}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = c.primary,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1024,13 +1026,15 @@ fun NotesStudioScreen(
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            IconButton(onClick = { notePendingMoveFolder = note }, modifier = Modifier.size(30.dp)) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Folder,
-                                                    contentDescription = tr("نقل إلى مجلد"),
-                                                    tint = if (folder != null) parseHexColor(folder.colorHex, c.secondary) else c.muted,
-                                                    modifier = Modifier.size(17.dp),
-                                                )
+                                            if (!note.isSecretLocked) {
+                                                IconButton(onClick = { notePendingMoveFolder = note }, modifier = Modifier.size(30.dp)) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Folder,
+                                                        contentDescription = tr("نقل إلى مجلد"),
+                                                        tint = if (folder != null) parseHexColor(folder.colorHex, c.secondary) else c.muted,
+                                                        modifier = Modifier.size(17.dp),
+                                                    )
+                                                }
                                             }
                                             IconButton(onClick = { vm.toggleFavoriteById(note.id) }, modifier = Modifier.size(30.dp)) {
                                                 Icon(

@@ -461,24 +461,37 @@ internal fun SnapshotVisualDiffDialog(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val report = remember(snapshot.id, currentContent) {
-        VaelithDiffEngine.diffWords(oldText = snapshot.content, newText = currentContent)
+    val reportState by androidx.compose.runtime.produceState<com.moryjin.moriyumi.core.data.DiffReport?>(
+        initialValue = null,
+        key1 = snapshot.id,
+        key2 = currentContent,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            VaelithDiffEngine.diffWords(oldText = snapshot.content, newText = currentContent)
+        }
     }
     val addedBg = Color(0xFF22C55E).copy(alpha = 0.22f)
     val addedFg = Color(0xFF16A34A)
     val removedBg = Color(0xFFEF4444).copy(alpha = 0.20f)
     val removedFg = Color(0xFFDC2626)
 
-    val diffAnnotated = remember(report, c.foreground) {
-        buildAnnotatedString {
-            report.segments.forEach { seg ->
-                when (seg.kind) {
-                    DiffKind.EQUAL -> append(seg.text)
-                    DiffKind.ADDED -> withStyle(SpanStyle(background = addedBg, color = addedFg, fontWeight = FontWeight.SemiBold)) {
-                        append(seg.text)
-                    }
-                    DiffKind.REMOVED -> withStyle(SpanStyle(background = removedBg, color = removedFg, textDecoration = TextDecoration.LineThrough)) {
-                        append(seg.text)
+    val diffAnnotated by androidx.compose.runtime.produceState<AnnotatedString?>(
+        initialValue = null,
+        key1 = reportState,
+        key2 = c.foreground,
+    ) {
+        val report = reportState ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            buildAnnotatedString {
+                report.segments.forEach { seg ->
+                    when (seg.kind) {
+                        DiffKind.EQUAL -> append(seg.text)
+                        DiffKind.ADDED -> withStyle(SpanStyle(background = addedBg, color = addedFg, fontWeight = FontWeight.SemiBold)) {
+                            append(seg.text)
+                        }
+                        DiffKind.REMOVED -> withStyle(SpanStyle(background = removedBg, color = removedFg, textDecoration = TextDecoration.LineThrough)) {
+                            append(seg.text)
+                        }
                     }
                 }
             }
@@ -495,39 +508,57 @@ internal fun SnapshotVisualDiffDialog(
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = addedBg) {
-                        Text(
-                            text = trf("+%1\$s كلمة مضافة", report.addedWords),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = addedFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                    Surface(shape = RoundedCornerShape(10.dp), color = removedBg) {
-                        Text(
-                            text = trf("-%1\$s كلمة محذوفة", report.removedWords),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = removedFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = c.background.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+            val report = reportState
+            val rendered = diffAnnotated
+            if (report == null || rendered == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (diffAnnotated.isEmpty()) AnnotatedString(tr("لا توجد فروقات بين هذه اللقطة والنص الحالي.")) else diffAnnotated,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.foreground,
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-                    )
+                    androidx.compose.material3.CircularProgressIndicator(color = c.primary, modifier = Modifier.size(28.dp))
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = addedBg) {
+                            Text(
+                                text = trf("+%1\$s كلمة مضافة", report.addedWords),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = addedFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(10.dp), color = removedBg) {
+                            Text(
+                                text = trf("-%1\$s كلمة محذوفة", report.removedWords),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = removedFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (report.truncated) {
+                        Text(
+                            text = "…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.muted,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = c.background.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    ) {
+                        Text(
+                            text = if (rendered.isEmpty()) AnnotatedString(tr("لا توجد فروقات بين هذه اللقطة والنص الحالي.")) else rendered,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.foreground,
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
+                        )
+                    }
                 }
             }
         },

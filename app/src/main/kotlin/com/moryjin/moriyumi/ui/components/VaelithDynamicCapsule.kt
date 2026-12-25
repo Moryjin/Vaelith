@@ -96,7 +96,7 @@ fun VaelithDynamicCapsule(
             Surface(
                 shape = RoundedCornerShape(if (expanded) 22.dp else 999.dp),
                 color = VaelithPrimitives.Obsidian950.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.52f)),
+                border = BorderStroke(1.dp, VaelithPrimitives.Violet300.copy(alpha = 0.55f)),
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(if (expanded) 22.dp else 999.dp))
@@ -122,7 +122,7 @@ fun VaelithDynamicCapsule(
                         Icon(
                             imageVector = if (current.isSoundscapeActive) Icons.Rounded.GraphicEq else Icons.Rounded.Timer,
                             contentDescription = null,
-                            tint = c.primary,
+                            tint = VaelithPrimitives.Violet300,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -166,8 +166,8 @@ fun VaelithDynamicCapsule(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = c.primary.copy(alpha = 0.20f),
-                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
+                                color = VaelithPrimitives.Violet300.copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, VaelithPrimitives.Violet300.copy(alpha = 0.48f)),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
@@ -178,15 +178,15 @@ fun VaelithDynamicCapsule(
                                 Text(
                                     text = if (current.isSoundscapeActive) tr("فتح خلاط الأصوات") else tr("فتح جلسة التركيز"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = c.primary,
+                                    color = VaelithPrimitives.Ivory100,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                             if (current.isSoundscapeActive && current.isTimerActive) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = c.secondary.copy(alpha = 0.20f),
-                                    border = BorderStroke(1.dp, c.secondary.copy(alpha = 0.45f)),
+                                    color = VaelithPrimitives.Violet300.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, VaelithPrimitives.Violet300.copy(alpha = 0.40f)),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {

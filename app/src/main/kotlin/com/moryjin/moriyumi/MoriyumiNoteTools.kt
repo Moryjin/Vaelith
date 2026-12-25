@@ -232,9 +232,27 @@ object MoriyumiNoteTools {
                 gx += 48f
             }
 
-            val cx = w / 2f
-            val cy = h / 2f
-            val scale = 1.45f
+            val halfW = 136f
+            val halfH = 48f
+            val (scale, originX, originY) = if (diagram.nodes.isEmpty()) {
+                Triple(1.45f, w / 2f, h / 2f)
+            } else {
+                val minX = diagram.nodes.minOf { it.x } - 120f
+                val maxX = diagram.nodes.maxOf { it.x } + 120f
+                val minY = diagram.nodes.minOf { it.y } - 80f
+                val maxY = diagram.nodes.maxOf { it.y } + 80f
+                val spanW = (maxX - minX).coerceAtLeast(360f)
+                val spanH = (maxY - minY).coerceAtLeast(240f)
+                val padX = 96f
+                val padTop = 80f
+                val padBottom = 110f
+                val fitScale = minOf((w - padX * 2f) / spanW, (h - padTop - padBottom) / spanH).coerceIn(0.35f, 1.65f)
+                val midX = (minX + maxX) * 0.5f
+                val midY = (minY + maxY) * 0.5f
+                Triple(fitScale, w / 2f - midX * fitScale, (padTop + (h - padTop - padBottom) / 2f) - midY * fitScale)
+            }
+            val cx = originX
+            val cy = originY
             val nodeById = diagram.nodes.associateBy { it.id }
 
             val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

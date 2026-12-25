@@ -281,12 +281,23 @@ fun InkNotebookEditorView(
 ) {
     val c = MoriyumiTheme.colors
     var currentNb by remember(notebook.id) { mutableStateOf(notebook) }
-    var currentPageIndex by remember(notebook.id) { mutableIntStateOf(notebook.lastPageIndex.coerceAtLeast(0)) }
+    val maxExistingPageIdx = (notebook.pages.maxOfOrNull { it.pageIndex } ?: 0).coerceAtLeast(0)
+    var currentPageIndex by remember(notebook.id) {
+        mutableIntStateOf(notebook.lastPageIndex.coerceIn(0, maxExistingPageIdx))
+    }
     var activePreset by remember { mutableStateOf(notebook.penPresets.firstOrNull() ?: DefaultPenCase.PRESETS.first()) }
     var activeTool by remember { mutableStateOf(InkToolType.FOUNTAIN_PEN) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
     // Opt-in Smart Shapes so Arabic handwriting & diacritics are never snapped unexpectedly
     var smartShapesEnabled by remember { mutableStateOf(false) }
+
+    val latestNb by androidx.compose.runtime.rememberUpdatedState(currentNb)
+    val latestPageIdx by androidx.compose.runtime.rememberUpdatedState(currentPageIndex)
+    androidx.compose.runtime.DisposableEffect(notebook.id) {
+        onDispose {
+            onSave(latestNb.copy(lastPageIndex = latestPageIdx))
+        }
+    }
 
     val pageData = currentNb.pages.firstOrNull { it.pageIndex == currentPageIndex } ?: InkPage(currentPageIndex)
     val isBookmarked = currentPageIndex in currentNb.bookmarkedPages
@@ -448,8 +459,10 @@ fun InkNotebookEditorView(
                     val updated = InkNotebookEngine.eraseStrokesNear(currentNb, currentPageIndex, nx, ny)
                     if (updated !== currentNb) {
                         currentNb = updated
-                        onSave(updated)
                     }
+                },
+                onEraseFinished = {
+                    onSave(currentNb.copy(lastPageIndex = currentPageIndex))
                 },
                 onAddStudyTape = { strip ->
                     val updated = InkNotebookEngine.addStudyTape(currentNb, currentPageIndex, strip)
@@ -472,7 +485,14 @@ fun InkNotebookEditorView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = { if (currentPageIndex > 0) currentPageIndex -= 1 },
+                onClick = {
+                    if (currentPageIndex > 0) {
+                        currentPageIndex -= 1
+                        val updated = currentNb.copy(lastPageIndex = currentPageIndex)
+                        currentNb = updated
+                        onSave(updated)
+                    }
+                },
                 enabled = currentPageIndex > 0,
             ) {
                 Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = tr("السابقة"), tint = c.primary)
@@ -487,6 +507,9 @@ fun InkNotebookEditorView(
                 onClick = {
                     if (currentPageIndex < currentNb.pages.lastIndex) {
                         currentPageIndex += 1
+                        val updated = currentNb.copy(lastPageIndex = currentPageIndex)
+                        currentNb = updated
+                        onSave(updated)
                     } else {
                         val (updated, nextIdx) = InkNotebookEngine.addNewPage(currentNb)
                         currentNb = updated
@@ -537,6 +560,7 @@ fun InkAnnotationCanvasOverlay(
     modifier: Modifier = Modifier,
     smartShapesEnabled: Boolean = false,
     readOnly: Boolean = false,
+    onEraseFinished: () -> Unit = {},
 ) {
     val livePoints = remember { mutableStateListOf<InkPoint>() }
     val laserTrail = remember { mutableStateListOf<Offset>() }
@@ -546,6 +570,7 @@ fun InkAnnotationCanvasOverlay(
     val currentPage by androidx.compose.runtime.rememberUpdatedState(page)
     val currentOnStrokeCommitted by androidx.compose.runtime.rememberUpdatedState(onStrokeCommitted)
     val currentOnEraseAt by androidx.compose.runtime.rememberUpdatedState(onEraseAt)
+    val currentOnEraseFinished by androidx.compose.runtime.rememberUpdatedState(onEraseFinished)
     val currentOnAddStudyTape by androidx.compose.runtime.rememberUpdatedState(onAddStudyTape)
     val currentOnToggleStudyTapeAt by androidx.compose.runtime.rememberUpdatedState(onToggleStudyTapeAt)
 
@@ -578,14 +603,15 @@ fun InkAnnotationCanvasOverlay(
             awaitPointerEventScope {
                 while (true) {
                     val downEvent = awaitPointerEvent()
-                    // Stylus-Only Palm Rejection: scan ALL active pointers so resting palm at changes[0]
-                    // never blocks a stylus touching down at changes[1]!
+                    // Require a fresh pointer-down transition (!previousPressed && pressed) so multi-touch
+                    // or already-resting palms never trigger phantom strokes.
                     val firstChange = if (stylusOnlyLock) {
                         downEvent.changes.firstOrNull { ch ->
-                            ch.pressed && (ch.type == PointerType.Stylus || ch.type == PointerType.Eraser)
+                            !ch.previousPressed && ch.pressed && !ch.isConsumed &&
+                                (ch.type == PointerType.Stylus || ch.type == PointerType.Eraser)
                         }
                     } else {
-                        downEvent.changes.firstOrNull { it.pressed }
+                        downEvent.changes.firstOrNull { ch -> !ch.previousPressed && ch.pressed && !ch.isConsumed }
                     } ?: continue
 
                     val trackedPointerId = firstChange.id
@@ -605,6 +631,7 @@ fun InkAnnotationCanvasOverlay(
                                 ch.consume()
                                 currentOnEraseAt((ch.position.x / w).coerceIn(0f, 1f), (ch.position.y / h).coerceIn(0f, 1f))
                             }
+                            currentOnEraseFinished()
                         }
                         InkToolType.LASER_POINTER -> {
                             laserTrail.add(startPos)
@@ -655,9 +682,18 @@ fun InkAnnotationCanvasOverlay(
                             livePoints.clear()
                             livePoints.add(InkPoint(startNx, startNy, firstChange.pressure.coerceIn(0.4f, 1.8f)))
                             var moved = false
+                            var gestureCancelled = false
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId }
+                                if (ch == null) {
+                                    gestureCancelled = true
+                                    break
+                                }
+                                if (ch.isConsumed) {
+                                    gestureCancelled = true
+                                    break
+                                }
                                 if (!ch.pressed) break
                                 ch.consume()
                                 moved = true
@@ -669,7 +705,9 @@ fun InkAnnotationCanvasOverlay(
                                     ),
                                 )
                             }
-                            if (!moved) {
+                            if (gestureCancelled) {
+                                livePoints.clear()
+                            } else if (!moved) {
                                 // Only intercept tap for Study Tape if a tape actually sits under the tap;
                                 // otherwise commit a crisp ink dot so Arabic dotted letters (ب ت ث ن ي ق) write naturally!
                                 val hitTape = currentPage.studyTapes.any { strip ->

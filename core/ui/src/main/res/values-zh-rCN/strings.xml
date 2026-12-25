@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] 提示\n&gt; </string>
-    <string name="vx_0002"> + 贴纸 %1$s</string>
-    <string name="vx_0003"> · 您的下一个目标已自动升级为 %1$s 字！</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] 提示\n&gt; "</string>
+    <string name="vx_0002">" + 贴纸 %1$s"</string>
+    <string name="vx_0003">" · 您的下一个目标已自动升级为 %1$s 字！"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ 图片</string>
     <string name="vx_0005">## 第 %1$s 章：%2$s</string>
-    <string name="vx_0006" formatted="false">## 页面 </string>
+    <string name="vx_0006" formatted="false">"## 页面 "</string>
     <string name="vx_0007" formatted="false">## 章节目录</string>
-    <string name="vx_0008" formatted="false">${h}时 ${m}分</string>
-    <string name="vx_0009" formatted="false">${m}分 ${s}秒</string>
-    <string name="vx_0010" formatted="false">${s}秒</string>
+    <string name="vx_0008">%1$s小时 %2$s分钟</string>
+    <string name="vx_0009">%1$s分 %2$s秒</string>
+    <string name="vx_0010">%1$s秒</string>
     <string name="vx_0011">%1$s\n今日进度：%2$s / %3$s 字</string>
     <string name="vx_0012">%1$s（+ 新建）</string>
     <string name="vx_0013">%1$s / %2$s 字 · %3$s 个节点 · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH ·「Ren」</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,，；：？！。</string>
     <string name="vx_0062" formatted="false">[[链接]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimai)</string>
-    <string name="vx_0064" formatted="false">v6「Rimai」</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· 约 %1$s 分钟</string>
     <string name="vx_0066" formatted="false">· 正在保存…</string>
     <string name="vx_0067" formatted="false">· 自动保存</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">已固定在通知栏的笔记</string>
     <string name="vx_0425" formatted="false">未找到该笔记</string>
     <string name="vx_0426" formatted="false">文件为空</string>
-    <string name="vx_0427" formatted="false">该文件不是有效的 PDF 文档（缺少 %PDF- 文件头）</string>
+    <string name="vx_0427" formatted="false">该文件不是有效的 PDF 文档（缺少 PDF 文件头）</string>
     <string name="vx_0428" formatted="false">该文件不是有效的 Word (.docx) 文档，或已受密码保护</string>
     <string name="vx_0429" formatted="false">文件包含非文本二进制数据，无法作为 Markdown 导入</string>
     <string name="vx_0430" formatted="false">百科、典籍与宏大知识体系</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">第一步</string>
     <string name="vx_0729" formatted="false">此刻的一小步，就能成就一整章——快回到稿纸上吧。</string>
     <string name="vx_0730" formatted="false">墨水与纸张笔记本</string>
-    <string name="vx_0731" formatted="false">墨水笔记本 (Jnotes)</string>
+    <string name="vx_0731" formatted="false">墨水与纸质笔记本</string>
     <string name="vx_0732">笔记本 %1$s</string>
     <string name="vx_0733" formatted="false">知识手账</string>
     <string name="vx_0734" formatted="false">墨水笔记本</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">创意先锋</string>
     <string name="vx_0745" formatted="false">极佳</string>
     <string name="vx_0746" formatted="false">链接</string>
-    <string name="vx_0747" formatted="false">Flexcil 页面链接</string>
+    <string name="vx_0747" formatted="false">将页面链接到笔记</string>
     <string name="vx_0748" formatted="false">黄金纽带</string>
     <string name="vx_0749" formatted="false">笔记链接</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -903,7 +903,7 @@
     <string name="vx_0901" formatted="false">打开根节点</string>
     <string name="vx_0902" formatted="false">解锁知识库</string>
     <string name="vx_0903" formatted="false">打开笔记</string>
-    <string name="vx_0904" formatted="false">指纹解锁</string>
+    <string name="vx_0904" formatted="false">生物识别解锁</string>
     <string name="vx_0905" formatted="false">解锁 VÆLITH 知识库</string>
     <string name="vx_0906" formatted="false">打开 3D 思维导图星球</string>
     <string name="vx_0907" formatted="false">立即提前开启</string>
@@ -964,7 +964,7 @@
     <string name="vx_0962" formatted="false">已封存的时间胶囊——将在预定日期开启</string>
     <string name="vx_0963" formatted="false">自由写作，支持 [[双向链接]]、闪卡与表格</string>
     <string name="vx_0964" formatted="false">3D 球体</string>
-    <string name="vx_0965" formatted="false">每</string>
+    <string name="vx_0965" formatted="false">全部</string>
     <string name="vx_0966">每 %1$s 分钟</string>
     <string name="vx_0967">每完成 %1$s 天</string>
     <string name="vx_0968" formatted="false">每 1 分钟</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">卫星 %1$s 的笔记（%2$s）</string>
     <string name="vx_1111">%1$s 的笔记</string>
     <string name="vx_1112" formatted="false">笔记</string>
-    <string name="vx_1113" formatted="false">Moriyumi 笔记</string>
+    <string name="vx_1113" formatted="false">VÆLITH 笔记</string>
     <string name="vx_1114" formatted="false">今日笔记</string>
     <string name="vx_1115" formatted="false">无标题笔记</string>
     <string name="vx_1116" formatted="false">新建笔记</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">无标题任务</string>
     <string name="vx_1158" formatted="false">链接架构师</string>
     <string name="vx_1159" formatted="false">灵感浪潮</string>
-    <string name="vx_1160" formatted="false">Mori 琉璃</string>
+    <string name="vx_1160" formatted="false">VÆLITH 琉璃</string>
     <string name="vx_1161" formatted="false">毛里塔尼亚</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">光学棱镜</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">七月</string>
     <string name="vx_1247" formatted="false">每日</string>
     <string name="vx_1248" formatted="false">日记</string>
-    <string name="vx_1249" formatted="false">日记 </string>
+    <string name="vx_1249" formatted="false">"日记 "</string>
     <string name="vx_1250">%1$s 日记</string>
     <string name="vx_1251">%1$s 日记 · 一秒记下今日目标与灵感</string>
     <string name="vx_1252" formatted="false">日记 {{date}}</string>
@@ -1687,7 +1687,7 @@
     <string name="vx_1685" formatted="false">专注白噪音</string>
     <string name="vx_1686" formatted="false">请至少创建一篇笔记以导出书籍。</string>
     <string name="vx_1687" formatted="false">移除</string>
-    <string name="vx_1688" formatted="false">去除音符标记</string>
+    <string name="vx_1688" formatted="false">去除变音符号</string>
     <string name="vx_1689" formatted="false">页面边框：</string>
     <string name="vx_1690" formatted="false">结束页</string>
     <string name="vx_1691" formatted="false">停止播放</string>
@@ -1703,7 +1703,7 @@
     <string name="vx_1701" formatted="false">输入数学公式</string>
     <string name="vx_1702" formatted="false">导入与分享</string>
     <string name="vx_1703" formatted="false">数据</string>
-    <string name="vx_1704" formatted="false">音符、对话标点与对偶诗排版</string>
+    <string name="vx_1704" formatted="false">变音符号、对话破折号与双半句古典诗</string>
     <string name="vx_1705" formatted="false">格式</string>
     <string name="vx_1706" formatted="false">计算器与公式</string>
     <string name="vx_1707" formatted="false">分享码无效。</string>
@@ -1751,7 +1751,7 @@
     <string name="vx_1749" formatted="false">备用密码已保存</string>
     <string name="vx_1750">已离线成功合并 %1$s 个 PDF 文件 ✨</string>
     <string name="vx_1751" formatted="false">已复制分享码 ✨</string>
-    <string name="vx_1752" formatted="false">已移除文本中的音符标记</string>
+    <string name="vx_1752" formatted="false">已从文本中去除变音符号</string>
     <string name="vx_1753" formatted="false">已移除备用密码</string>
     <string name="vx_1754" formatted="false">开启全部 VÆLITH 工具与空间</string>
     <string name="vx_1755" formatted="false">动效</string>
@@ -2061,7 +2061,7 @@
     <string name="vx_2059">确认</string>
     <string name="vx_2060">无法保存私密锁定状态，请重试</string>
     <string name="vx_2061">VÆLITH 写作会话正在进行中。</string>
-    <string name="vx_2062">/book</string>
+    <string name="vx_2062">/书</string>
     <string name="vx_2063">未找到笔记或已被删除</string>
     <string name="vx_2064">确认 PIN 码以恢复私密笔记</string>
     <string name="vx_2065">在 %2$s 篇笔记中找到 %1$s 处匹配</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">无效的备份文件</string>
     <string name="vx_2236">无效的备份格式</string>
     <string name="vx_2237">此文件不包含有效的 VÆLITH 备份结构</string>
+    <string name="vx_2238">开源与第三方许可证</string>
+    <string name="vx_2239">已自动保存</string>
+    <string name="vx_2240">删除文件夹</string>
+    <string name="vx_2241">立即锁定保险库</string>
+    <string name="vx_2242">必须设置密码，且至少为 4 个字符</string>
+    <string name="vx_2243">用于保护文件的密码（必填）</string>
+    <string name="vx_2244">请重试</string>
+    <string name="vx_2245">木卫二 (欧罗巴)</string>
 </resources>

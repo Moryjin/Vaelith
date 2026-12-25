@@ -421,42 +421,46 @@ fun VaelithFastScrubberOverlay(
     ) {
         val trackHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val thumbHeightPx = with(density) { thumbHeight.toPx() }
+        val latestTrackHeightPx by rememberUpdatedState(trackHeightPx)
         val latestThumbHeightPx by rememberUpdatedState(thumbHeightPx)
         val maxTravelPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
-        val thumbOffsetY = (displayFraction * maxTravelPx).roundToInt()
+        val safeFraction = if (displayFraction.isFinite()) displayFraction.coerceIn(0f, 1f) else 0f
+        val thumbOffsetY = (safeFraction * maxTravelPx).roundToInt()
 
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(28.dp)
-                .pointerInput(trackHeightPx) {
+                .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragStart = { startOffset ->
                             isDragging = true
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = startOffset.y,
-                                trackHeightPx = trackHeightPx,
+                                trackHeightPx = latestTrackHeightPx,
                                 thumbHeightPx = latestThumbHeightPx,
                             )
-                            dragFraction = f
-                            lastHapticBucket = (f * 10f).roundToInt()
+                            val safeF = if (f.isFinite()) f.coerceIn(0f, 1f) else 0f
+                            dragFraction = safeF
+                            lastHapticBucket = (safeF * 10f).roundToInt()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            latestOnScrub(f)
+                            latestOnScrub(safeF)
                         },
                         onVerticalDrag = { change, _ ->
                             change.consume()
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = change.position.y,
-                                trackHeightPx = trackHeightPx,
+                                trackHeightPx = latestTrackHeightPx,
                                 thumbHeightPx = latestThumbHeightPx,
                             )
-                            dragFraction = f
-                            val bucket = (f * 10f).roundToInt()
+                            val safeF = if (f.isFinite()) f.coerceIn(0f, 1f) else 0f
+                            dragFraction = safeF
+                            val bucket = (safeF * 10f).roundToInt()
                             if (bucket != lastHapticBucket) {
                                 lastHapticBucket = bucket
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            latestOnScrub(f)
+                            latestOnScrub(safeF)
                         },
                         onDragEnd = {
                             isDragging = false

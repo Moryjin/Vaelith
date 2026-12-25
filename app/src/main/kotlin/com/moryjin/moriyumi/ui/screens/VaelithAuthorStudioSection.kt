@@ -1223,35 +1223,44 @@ internal fun VaelithAuthorStudioSection(
                     // ==================== SUB-TAB 4: ATTICUS PRINT TYPESETTING + OFFLINE DOCX REVIEW ====================
                     else -> {
                         val cfg = activeBook.typesetting
-                        var dedicationDraft by remember(activeBook.id) { mutableStateOf(cfg.dedicationText) }
-                        var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
-                        val latestDedication by rememberUpdatedState(dedicationDraft)
-                        val latestAbout by rememberUpdatedState(aboutDraft)
-                        val latestCfg by rememberUpdatedState(cfg)
                         val flushBookId = activeBook.id
-                        LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
-                            if (dedicationDraft == cfg.dedicationText && aboutDraft == cfg.aboutAuthorText) return@LaunchedEffect
+                        // Per-book mutable ref holder prevents book-switch recomposition from overwriting
+                        // the previous book's pending edits before DisposableEffect.onDispose runs!
+                        val draftHolder = remember(flushBookId) { arrayOf(cfg.dedicationText, cfg.aboutAuthorText) }
+                        val savedSnapshot = remember(flushBookId) { arrayOf(cfg.dedicationText, cfg.aboutAuthorText) }
+                        var dedicationDraft by remember(flushBookId) { mutableStateOf(cfg.dedicationText) }
+                        var aboutDraft by remember(flushBookId) { mutableStateOf(cfg.aboutAuthorText) }
+                        LaunchedEffect(flushBookId, dedicationDraft, aboutDraft) {
+                            if (dedicationDraft == savedSnapshot[0] && aboutDraft == savedSnapshot[1]) return@LaunchedEffect
                             kotlinx.coroutines.delay(400L)
+                            val ded = draftHolder[0]
+                            val abt = draftHolder[1]
+                            savedSnapshot[0] = ded
+                            savedSnapshot[1] = abt
                             updateActiveBook { bk ->
                                 bk.copy(
                                     typesetting = bk.typesetting.copy(
-                                        dedicationText = dedicationDraft,
-                                        aboutAuthorText = aboutDraft,
+                                        dedicationText = ded,
+                                        aboutAuthorText = abt,
                                     ),
                                 )
                             }
                         }
                         DisposableEffect(flushBookId) {
                             onDispose {
-                                if (!isDecoySession && (latestDedication != latestCfg.dedicationText || latestAbout != latestCfg.aboutAuthorText)) {
+                                val ded = draftHolder[0]
+                                val abt = draftHolder[1]
+                                if (!isDecoySession && (ded != savedSnapshot[0] || abt != savedSnapshot[1])) {
+                                    savedSnapshot[0] = ded
+                                    savedSnapshot[1] = abt
                                     vm.updateAuthorStudio { ws ->
                                         ws.copy(
                                             books = ws.books.map { bk ->
                                                 if (bk.id == flushBookId) {
                                                     bk.copy(
                                                         typesetting = bk.typesetting.copy(
-                                                            dedicationText = latestDedication,
-                                                            aboutAuthorText = latestAbout,
+                                                            dedicationText = ded,
+                                                            aboutAuthorText = abt,
                                                         ),
                                                     )
                                                 } else {
@@ -1318,14 +1327,20 @@ internal fun VaelithAuthorStudioSection(
 
                         OutlinedTextField(
                             value = dedicationDraft,
-                            onValueChange = { dedicationDraft = it },
+                            onValueChange = {
+                                dedicationDraft = it
+                                draftHolder[0] = it
+                            },
                             label = { Text(tr("نص الإهداء (اختياري)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = aboutDraft,
-                            onValueChange = { aboutDraft = it },
+                            onValueChange = {
+                                aboutDraft = it
+                                draftHolder[1] = it
+                            },
                             label = { Text(tr("نبذة عن المؤلف في آخر الكتاب (اختياري)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -1355,8 +1370,9 @@ internal fun VaelithAuthorStudioSection(
                                                 out.outputStream().use { MoriyumiPdfEngine.exportTypesetBookPdf(exportBook, chNotes, it) }
                                                 out
                                             }
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/pdf", tr("مشاركة كتاب PDF للطباعة")).getOrThrow()
                                             onStatusMessage(trf("تم إخراج كتاب PDF للطباعة (%1\$s · %2\$s فصول) ✨", tr(cfg.trimSize.labelAr), chNotes.size))
-                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/pdf", tr("مشاركة كتاب PDF للطباعة"))
                                         }.onFailure { err -> onStatusMessage(err.message ?: tr("تعذر إخراج كتاب PDF.")) }
                                     }
                                 },
@@ -1388,8 +1404,9 @@ internal fun VaelithAuthorStudioSection(
                                                 val dir = File(context.cacheDir, "exports").apply { mkdirs() }
                                                 File(dir, "Vaelith_Book_${System.currentTimeMillis()}.epub").apply { writeBytes(epubBytes) }
                                             }
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني")).getOrThrow()
                                             onStatusMessage(trf("تم تصدير EPUB 3 المنسّق (%1\$s فصول) ✨", chNotes.size))
-                                            MoriyumiNoteTools.shareCacheFile(context, file, "application/epub+zip", tr("مشاركة الكتاب الإلكتروني"))
                                         }.onFailure { err -> onStatusMessage(err.message ?: tr("تعذر حفظ ملف الكتاب")) }
                                     }
                                 },
@@ -1423,13 +1440,14 @@ internal fun VaelithAuthorStudioSection(
                                                 }
                                                 out
                                             }
-                                            onStatusMessage(tr("تم تجهيز نسخة المراجعة (.docx) لمشاركتها مع المحرّر ✨"))
+                                            vm.markExternalPickerOrShareInFlight()
                                             MoriyumiNoteTools.shareCacheFile(
                                                 context,
                                                 file,
                                                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                                 tr("مشاركة نسخة المراجعة"),
-                                            )
+                                            ).getOrThrow()
+                                            onStatusMessage(tr("تم تجهيز نسخة المراجعة (.docx) لمشاركتها مع المحرّر ✨"))
                                         }.onFailure { err -> onStatusMessage(err.message ?: tr("تعذر التصدير")) }
                                     }
                                 },
@@ -1441,6 +1459,7 @@ internal fun VaelithAuthorStudioSection(
                             }
                             OutlinedButton(
                                 onClick = {
+                                    vm.markExternalPickerOrShareInFlight()
                                     docxReviewImportLauncher.launch(
                                         arrayOf(
                                             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

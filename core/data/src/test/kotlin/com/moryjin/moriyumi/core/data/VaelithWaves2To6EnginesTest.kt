@@ -73,7 +73,8 @@ class VaelithWaves2To6EnginesTest {
             sampleSummary("3", "الفصل الثاني", words = 800, tags = listOf("رواية"), created = now),
         )
         val wrapped = VaelithWrappedEngine.buildReport(summaries)
-        assertEquals(3, wrapped.totalNotes)
+        // B5-05: Secret notes must be excluded from totalNotes so wrapped stats never leak hidden vault counts
+        assertEquals(2, wrapped.totalNotes)
         assertEquals(1, wrapped.pinnedCount)
         assertEquals(1, wrapped.favoriteCount)
         assertEquals("رواية", wrapped.topTag)

@@ -196,7 +196,7 @@ fun PdfViewerDialogScreen(
         val nb = vm.getOrCreatePdfAnnotationNotebook(uriString, title)
         annotationNotebook = nb
         if (initialPage == null && nb.lastPageIndex > 0) {
-            currentPage = nb.lastPageIndex
+            currentPage = if (pageCount > 0) nb.lastPageIndex.coerceIn(0, pageCount - 1) else nb.lastPageIndex
         }
     }
 
@@ -291,16 +291,22 @@ fun PdfViewerDialogScreen(
         return bmp
     }
 
-    LaunchedEffect(rendererHolder) {
+    LaunchedEffect(rendererHolder, annotationNotebook?.id) {
         val total = withContext(Dispatchers.IO) { safePageCount(rendererHolder?.second) }
         pageCount = total
-        if (total > 0 && currentPage >= total) currentPage = total - 1
+        if (total > 0 && currentPage !in 0 until total) {
+            currentPage = currentPage.coerceIn(0, total - 1)
+        }
     }
 
     LaunchedEffect(rendererHolder, currentPage, isHorizontalBookMode) {
         val renderer = rendererHolder?.second ?: return@LaunchedEffect
         val total = withContext(Dispatchers.IO) { safePageCount(renderer) }
-        if (currentPage !in 0 until total) return@LaunchedEffect
+        if (total <= 0) return@LaunchedEffect
+        if (currentPage !in 0 until total) {
+            currentPage = currentPage.coerceIn(0, total - 1)
+            return@LaunchedEffect
+        }
         renderPageIfNeeded(currentPage)
         // Prefetch next page in Book Mode for instant crisp page turns
         if (isHorizontalBookMode && currentPage + 1 < total) {
@@ -503,7 +509,7 @@ fun PdfViewerDialogScreen(
                         }
                     },
                 ) {
-                    Icon(Icons.Rounded.Link, contentDescription = tr("رابط Flexcil للصفحة"), tint = c.primary)
+                    Icon(Icons.Rounded.Link, contentDescription = tr("ربط الصفحة بملاحظة"), tint = c.primary)
                 }
                 IconButton(
                     onClick = {
@@ -516,9 +522,18 @@ fun PdfViewerDialogScreen(
                                 }
                             }
                             if (exported != null) {
+                                val (outFile, wasTruncated) = exported
+                                if (wasTruncated) {
+                                    Toast.makeText(
+                                        context,
+                                        trf("صفحة %1\$s / %2\$s", 250, pageCount),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                vm.markExternalPickerOrShareInFlight()
                                 com.moryjin.moriyumi.MoriyumiNoteTools.shareCacheFile(
                                     context = context,
-                                    file = exported,
+                                    file = outFile,
                                     mimeType = "application/pdf",
                                     chooserTitle = tr("تصدير PDF المعلَّق"),
                                 ).onFailure {
@@ -1011,10 +1026,7 @@ fun PdfViewerDialogScreen(
                                         },
                                         onAddStudyTape = { strip ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.addStudyTape(cur, pageIdx, strip) }
                                         },
                                         onToggleStudyTapeAt = { nx, ny ->
                                             val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
@@ -1136,19 +1148,32 @@ private fun exportAnnotatedPdfFile(
     renderer: PdfRenderer,
     notebook: InkNotebook?,
     title: String,
-): File? = runCatching {
+): Pair<File, Boolean>? = runCatching {
     val doc = PdfDocument()
     var activeOutPage: PdfDocument.Page? = null
     try {
-        val total = renderer.pageCount.coerceAtMost(250)
+        val rawTotal = renderer.pageCount
+        val total = rawTotal.coerceAtMost(250)
+        val wasTruncated = rawTotal > total
+        // Adaptive resolution & RGB_565 (50% lower native RAM) to prevent OOM on long 100–250 page PDFs
+        val maxW = when {
+            total > 120 -> 720f
+            total > 50 -> 960f
+            else -> 1200f
+        }
+        val maxH = when {
+            total > 120 -> 960f
+            total > 50 -> 1280f
+            else -> 1600f
+        }
         for (i in 0 until total) {
             renderer.openPage(i).use { srcPage ->
                 val pw = srcPage.width.coerceAtLeast(1).toFloat()
                 val ph = srcPage.height.coerceAtLeast(1).toFloat()
-                val scale = minOf(1.5f, 1200f / pw, 1600f / ph).coerceAtLeast(0.5f)
-                val w = (pw * scale).toInt().coerceIn(300, 1200)
-                val h = (ph * scale).toInt().coerceIn(300, 1600)
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val scale = minOf(1.5f, maxW / pw, maxH / ph).coerceAtLeast(0.45f)
+                val w = (pw * scale).toInt().coerceIn(280, maxW.toInt())
+                val h = (ph * scale).toInt().coerceIn(280, maxH.toInt())
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
                 try {
                     bmp.eraseColor(AndroidColor.WHITE)
                     srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
@@ -1216,7 +1241,7 @@ private fun exportAnnotatedPdfFile(
         val exportDir = File(cacheDir, "exports").apply { mkdirs() }
         val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
         outFile.outputStream().use { doc.writeTo(it) }
-        outFile
+        outFile to wasTruncated
     } finally {
         activeOutPage?.let { p -> runCatching { doc.finishPage(p) } }
         runCatching { doc.close() }

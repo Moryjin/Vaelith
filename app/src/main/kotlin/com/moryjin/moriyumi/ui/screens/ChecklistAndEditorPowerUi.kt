@@ -374,12 +374,19 @@ fun CollapsibleBionicReadingPanel(
     lineHeightMultiplier: Float = 1.65f,
 ) {
     val c = MoriyumiTheme.colors
-    val sections = remember(content) { NoteTextPowerEngine.splitCollapsibleSections(content) }
+    val sections by androidx.compose.runtime.produceState(
+        initialValue = emptyList<com.moryjin.moriyumi.core.data.CollapsibleSectionBlock>(),
+        key1 = content,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            NoteTextPowerEngine.splitCollapsibleSections(content)
+        }
+    }
     val lineHeightSp = (fontSizeSp * lineHeightMultiplier.coerceIn(1.25f, 2.2f)).sp
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        sections.forEach { block ->
-            var expanded by remember(block.title) { mutableStateOf(true) }
+        sections.forEachIndexed { secIdx, block ->
+            var expanded by remember(secIdx, block.title) { mutableStateOf(true) }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = c.surface.copy(alpha = 0.85f),
@@ -410,41 +417,51 @@ fun CollapsibleBionicReadingPanel(
                         )
                     }
                     AnimatedVisibility(visible = expanded && block.body.isNotBlank()) {
-                        val rendered = remember(block.body, bionicEnabled, c.foreground, c.primary) {
-                            if (!bionicEnabled) buildAnnotatedString { append(block.body) }
-                            else buildAnnotatedString {
-                                val tokens = Regex("""(\S+|\s+)""").findAll(block.body)
-                                var wordIdx = 0
-                                tokens.forEach { m ->
-                                    val tok = m.value
-                                    if (tok.isBlank()) {
-                                        append(tok)
-                                    } else if (NoteTextPowerEngine.isCursiveScript(tok)) {
-                                        // Never split FontWeight mid-word on Arabic/cursive scripts (preserves HarfBuzz joining, `لا`, & Harakaat)
-                                        val highlightWord = (wordIdx % 2 == 0) && tok.length >= 3
-                                        withStyle(
-                                            SpanStyle(
-                                                color = if (highlightWord) c.foreground else c.foreground.copy(alpha = 0.78f),
-                                                fontWeight = if (highlightWord) FontWeight.SemiBold else FontWeight.Normal,
-                                            ),
-                                        ) {
+                        val rendered by androidx.compose.runtime.produceState(
+                            initialValue = buildAnnotatedString { append(block.body) },
+                            key1 = block.body,
+                            key2 = bionicEnabled,
+                            key3 = c.foreground,
+                        ) {
+                            if (!bionicEnabled) {
+                                value = buildAnnotatedString { append(block.body) }
+                                return@produceState
+                            }
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                buildAnnotatedString {
+                                    val tokens = Regex("""(\S+|\s+)""").findAll(block.body)
+                                    var wordIdx = 0
+                                    tokens.forEach { m ->
+                                        val tok = m.value
+                                        if (tok.isBlank()) {
                                             append(tok)
-                                        }
-                                        wordIdx++
-                                    } else {
-                                        val range = NoteTextPowerEngine.bionicSplitRange(tok)
-                                        if (range == null) {
-                                            append(tok)
+                                        } else if (NoteTextPowerEngine.isCursiveScript(tok)) {
+                                            // Never split FontWeight mid-word on Arabic/cursive scripts (preserves HarfBuzz joining, `لا`, & Harakaat)
+                                            val highlightWord = (wordIdx % 2 == 0) && tok.length >= 3
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = if (highlightWord) c.foreground else c.foreground.copy(alpha = 0.78f),
+                                                    fontWeight = if (highlightWord) FontWeight.SemiBold else FontWeight.Normal,
+                                                ),
+                                            ) {
+                                                append(tok)
+                                            }
+                                            wordIdx++
                                         } else {
-                                            if (range.first > 0) append(tok.substring(0, range.first))
-                                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.foreground)) {
-                                                append(tok.substring(range.first, range.last + 1))
+                                            val range = NoteTextPowerEngine.bionicSplitRange(tok)
+                                            if (range == null) {
+                                                append(tok)
+                                            } else {
+                                                if (range.first > 0) append(tok.substring(0, range.first))
+                                                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.foreground)) {
+                                                    append(tok.substring(range.first, range.last + 1))
+                                                }
+                                                if (range.last + 1 < tok.length) {
+                                                    append(tok.substring(range.last + 1))
+                                                }
                                             }
-                                            if (range.last + 1 < tok.length) {
-                                                append(tok.substring(range.last + 1))
-                                            }
+                                            wordIdx++
                                         }
-                                        wordIdx++
                                     }
                                 }
                             }

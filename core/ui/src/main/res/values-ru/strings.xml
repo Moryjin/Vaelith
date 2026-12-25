@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Заметка\n&gt; </string>
-    <string name="vx_0002"> + стикер «%1$s»</string>
-    <string name="vx_0003"> · Ваша следующая цель автоматически повышена до %1$s сл.!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Заметка\n&gt; "</string>
+    <string name="vx_0002">" + стикер «%1$s»"</string>
+    <string name="vx_0003">" · Ваша следующая цель автоматически повышена до %1$s сл.!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Фото</string>
     <string name="vx_0005">## Глава %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## Страница </string>
+    <string name="vx_0006" formatted="false">"## Страница "</string>
     <string name="vx_0007" formatted="false">## Оглавление</string>
-    <string name="vx_0008" formatted="false">${h}ч ${m}м</string>
-    <string name="vx_0009" formatted="false">${m}м ${s}с</string>
-    <string name="vx_0010" formatted="false">${s}с</string>
+    <string name="vx_0008">%1$s ч %2$s мин</string>
+    <string name="vx_0009">%1$s мин %2$s с</string>
+    <string name="vx_0010">%1$s с</string>
     <string name="vx_0011">%1$s\nПрогресс за сегодня: %2$s / %3$s сл.</string>
     <string name="vx_0012">%1$s (+ создать)</string>
     <string name="vx_0013">%1$s / %2$s сл. · %3$s узл. · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH «Рэн»</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?«»—</string>
     <string name="vx_0062" formatted="false">[[ссылка]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Римай)</string>
-    <string name="vx_0064" formatted="false">v6 «Римай»</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s мин</string>
     <string name="vx_0066" formatted="false">· Сохранение…</string>
     <string name="vx_0067" formatted="false">· Автосохранение</string>
@@ -391,7 +391,7 @@
     <string name="vx_0389" formatted="false">Искусство</string>
     <string name="vx_0390" formatted="false">Боковое меню</string>
     <string name="vx_0391">Раздел %1$s</string>
-    <string name="vx_0392">Блокировка активна — PIN защищён PBKDF2 600k и аппаратным ключом устройства; автоблокировка через %1$s мин.</string>
+    <string name="vx_0392">Блокировка активна — ваш PIN защищён усиленным аппаратным шифрованием устройства; автоблокировка через %1$s мин.</string>
     <string name="vx_0393" formatted="false">Луна</string>
     <string name="vx_0394" formatted="false">Все</string>
     <string name="vx_0395" formatted="false">Все (100)</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">Заметки, закреплённые в панели уведомлений</string>
     <string name="vx_0425" formatted="false">Заметка не найдена</string>
     <string name="vx_0426" formatted="false">Файл пуст</string>
-    <string name="vx_0427" formatted="false">Файл не является корректным PDF (отсутствует заголовок %PDF-)</string>
+    <string name="vx_0427" formatted="false">Файл не является корректным PDF (отсутствует заголовок PDF)</string>
     <string name="vx_0428" formatted="false">Файл не является корректным документом Word (.docx) или защищён паролем</string>
     <string name="vx_0429" formatted="false">Файл содержит двоичные данные и не может быть импортирован как Markdown</string>
     <string name="vx_0430" formatted="false">Энциклопедии, книги и фундаментальные знания</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">Первый шаг</string>
     <string name="vx_0729" formatted="false">Один маленький шаг сейчас складывается в целую главу — вернитесь к своей странице.</string>
     <string name="vx_0730" formatted="false">Чернильные блокноты</string>
-    <string name="vx_0731" formatted="false">Чернильные блокноты (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Чернильные и бумажные блокноты</string>
     <string name="vx_0732">Блокнот %1$s</string>
     <string name="vx_0733" formatted="false">Блокнот знаний</string>
     <string name="vx_0734" formatted="false">Чернильный блокнот</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Пионер творчества</string>
     <string name="vx_0745" formatted="false">Отлично</string>
     <string name="vx_0746" formatted="false">Ссылка</string>
-    <string name="vx_0747" formatted="false">Ссылка Flexcil на страницу</string>
+    <string name="vx_0747" formatted="false">Связать страницу с заметкой</string>
     <string name="vx_0748" formatted="false">Золотая связь</string>
     <string name="vx_0749" formatted="false">Ссылка на заметку</string>
     <string name="vx_0750" formatted="false">Рания Тальхан</string>
@@ -800,7 +800,7 @@
     <string name="vx_0798" formatted="false">Повелитель слов</string>
     <string name="vx_0799" formatted="false">Мастер эпосов</string>
     <string name="vx_0800" formatted="false">Обычный</string>
-    <string name="vx_0801" formatted="false">Граф</string>
+    <string name="vx_0801" formatted="false">Сетка</string>
     <string name="vx_0802" formatted="false">2D-граф</string>
     <string name="vx_0803" formatted="false">Сеть идей</string>
     <string name="vx_0804" formatted="false">Граф связей</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">Заметки спутника %1$s (%2$s)</string>
     <string name="vx_1111">Заметки за %1$s</string>
     <string name="vx_1112" formatted="false">Заметка</string>
-    <string name="vx_1113" formatted="false">Заметка Moriyumi</string>
+    <string name="vx_1113" formatted="false">Заметка VÆLITH</string>
     <string name="vx_1114" formatted="false">Заметка дня</string>
     <string name="vx_1115" formatted="false">Заметка без названия</string>
     <string name="vx_1116" formatted="false">Новая заметка</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Задача без названия</string>
     <string name="vx_1158" formatted="false">Архитектор связей</string>
     <string name="vx_1159" formatted="false">Волна вдохновения</string>
-    <string name="vx_1160" formatted="false">Мори Гласс</string>
+    <string name="vx_1160" formatted="false">Стекло VÆLITH</string>
     <string name="vx_1161" formatted="false">Мавритания</string>
     <string name="vx_1162" formatted="false">Муса Али</string>
     <string name="vx_1163" formatted="false">Призма света</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">Июль</string>
     <string name="vx_1247" formatted="false">Ежедневно</string>
     <string name="vx_1248" formatted="false">Дневник</string>
-    <string name="vx_1249" formatted="false">Дневник </string>
+    <string name="vx_1249" formatted="false">"Дневник "</string>
     <string name="vx_1250">Дневник %1$s</string>
     <string name="vx_1251">Дневник %1$s · запишите цели и мысли за секунду</string>
     <string name="vx_1252" formatted="false">Дневник {{date}}</string>
@@ -1707,7 +1707,7 @@
     <string name="vx_1705" formatted="false">Форматирование</string>
     <string name="vx_1706" formatted="false">Калькулятор и формулы</string>
     <string name="vx_1707" formatted="false">Неверный код.</string>
-    <string name="vx_1708">Прозрачность: %1$s%%</string>
+    <string name="vx_1708">Непрозрачность: %1$s%%</string>
     <string name="vx_1709" formatted="false">Вставьте код обмена сюда</string>
     <string name="vx_1710" formatted="false">Печать и шрифты</string>
     <string name="vx_1711" formatted="false">Заголовок</string>
@@ -1742,7 +1742,7 @@
     <string name="vx_1740" formatted="false">Умные фигуры</string>
     <string name="vx_1741" formatted="false">PDF успешно создан ✨</string>
     <string name="vx_1742">Страницы (%1$s–%2$s) успешно извлечены офлайн ✨</string>
-    <string name="vx_1743">Импортирован шрифт (%1$s) и активирован в редакторе и PDF ✨</string>
+    <string name="vx_1743">Импортировано шрифтов: %1$s (активировано для редактора и PDF) ✨</string>
     <string name="vx_1744">Успешно импортировано заметок: %1$s (%2$s) ✨</string>
     <string name="vx_1745" formatted="false">Заметка успешно импортирована</string>
     <string name="vx_1746" formatted="false">Заметка успешно импортирована ✨</string>
@@ -2000,7 +2000,7 @@
     <string name="vx_1998">Поделиться копией</string>
     <string name="vx_1999">Ошибка экспорта</string>
     <string name="vx_2000">Экспорт рецензии</string>
-    <string name="vx_2001">Импорт заметок</string>
+    <string name="vx_2001">Импорт комментариев</string>
     <string name="vx_2002">Импортированные комментарии (%1$s):</string>
     <string name="vx_2003">Рецензент</string>
     <string name="vx_2004">Копия рецензии VÆLITH</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">Недопустимый файл резервной копии</string>
     <string name="vx_2236">Недопустимый формат резервной копии</string>
     <string name="vx_2237">Этот файл не содержит корректную структуру резервной копии VÆLITH</string>
+    <string name="vx_2238">Лицензии открытого ПО и сторонних компонентов</string>
+    <string name="vx_2239">Сохранено автоматически</string>
+    <string name="vx_2240">Удалить папку</string>
+    <string name="vx_2241">Заблокировать хранилище сейчас</string>
+    <string name="vx_2242">Требуется пароль не короче 4 символов</string>
+    <string name="vx_2243">Пароль для защиты файла (обязательно)</string>
+    <string name="vx_2244">Пожалуйста, попробуйте ещё раз</string>
+    <string name="vx_2245">Европа (спутник)</string>
 </resources>

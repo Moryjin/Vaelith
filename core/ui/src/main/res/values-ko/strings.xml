@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] 메모\n&gt; </string>
-    <string name="vx_0002"> + %1$s 스티커</string>
-    <string name="vx_0003"> · 다음 목표가 %1$s단어로 자동 상향되었습니다!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] 메모\n&gt; "</string>
+    <string name="vx_0002">" + %1$s 스티커"</string>
+    <string name="vx_0003">" · 다음 목표가 %1$s단어로 자동 상향되었습니다!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ 이미지</string>
     <string name="vx_0005">## 제%1$s장: %2$s</string>
-    <string name="vx_0006" formatted="false">## 페이지 </string>
+    <string name="vx_0006" formatted="false">"## 페이지 "</string>
     <string name="vx_0007" formatted="false">## 목차</string>
-    <string name="vx_0008" formatted="false">${h}시간 ${m}분</string>
-    <string name="vx_0009" formatted="false">${m}분 ${s}초</string>
-    <string name="vx_0010" formatted="false">${s}초</string>
+    <string name="vx_0008">%1$s시간 %2$s분</string>
+    <string name="vx_0009">%1$s분 %2$s초</string>
+    <string name="vx_0010">%1$s초</string>
     <string name="vx_0011">%1$s\n오늘의 진행률: %2$s / %3$s단어</string>
     <string name="vx_0012">%1$s (+ 만들기)</string>
     <string name="vx_0013">%1$s / %2$s단어 · 노드 %3$s개 · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH «렌»</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?</string>
     <string name="vx_0062" formatted="false">[[링크]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 리마이)</string>
-    <string name="vx_0064" formatted="false">v6 «리마이»</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· 약 %1$s분</string>
     <string name="vx_0066" formatted="false">· 저장 중…</string>
     <string name="vx_0067" formatted="false">· 자동 저장</string>
@@ -77,7 +77,7 @@
     <string name="vx_0075" formatted="false">이미지 크기가 올바르지 않거나 파일이 손상되었습니다</string>
     <string name="vx_0076" formatted="false">새 PIN은 6자리 이상 입력하세요</string>
     <string name="vx_0077" formatted="false">계속하려면 PIN을 입력하거나 생체 인증을 사용하세요</string>
-    <string name="vx_0078" formatted="false">잠금을 해제하려면 현재 PIN을 입력하세요</string>
+    <string name="vx_0078" formatted="false">잠금을 비활성화하려면 현재 PIN을 입력하세요</string>
     <string name="vx_0079" formatted="false">복구 키와 새 PIN(6자리 이상)을 입력하세요</string>
     <string name="vx_0080" formatted="false">Word 아카이브에 안전 기준을 초과하는 항목이 포함되어 있습니다</string>
     <string name="vx_0081" formatted="false">미드나이트 블루</string>
@@ -342,7 +342,7 @@
     <string name="vx_0340" formatted="false">비전, 단계 및 잠재적 위험</string>
     <string name="vx_0341" formatted="false">여정</string>
     <string name="vx_0342" formatted="false">새 PIN은 6자리 이상이어야 합니다</string>
-    <string name="vx_0343" formatted="false">해제하려면 현재 PIN이 필요합니다</string>
+    <string name="vx_0343" formatted="false">잠금을 비활성화하려면 현재 PIN이 필요합니다</string>
     <string name="vx_0344" formatted="false">PIN</string>
     <string name="vx_0345" formatted="false">새 PIN (6자리 이상)</string>
     <string name="vx_0346">새 PIN은 %1$s자리 이상이어야 합니다</string>
@@ -391,7 +391,7 @@
     <string name="vx_0389" formatted="false">예술</string>
     <string name="vx_0390" formatted="false">사이드 메뉴</string>
     <string name="vx_0391">섹션 %1$s</string>
-    <string name="vx_0392">잠금 활성화됨 — PIN이 PBKDF2 600k 및 기기 보안 키로 보호되며 %1$s분 후 자동 잠금됩니다.</string>
+    <string name="vx_0392">잠금 활성화됨 — PIN이 기기의 강력한 보안 암호화로 보호되며 %1$s분 후 자동 잠금됩니다.</string>
     <string name="vx_0393" formatted="false">달</string>
     <string name="vx_0394" formatted="false">전체</string>
     <string name="vx_0395" formatted="false">전체 (100)</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">알림 표시줄에 고정된 노트</string>
     <string name="vx_0425" formatted="false">노트를 찾을 수 없습니다</string>
     <string name="vx_0426" formatted="false">파일이 비어 있습니다</string>
-    <string name="vx_0427" formatted="false">유효한 PDF 문서가 아닙니다(%PDF- 헤더 누락)</string>
+    <string name="vx_0427" formatted="false">유효한 PDF 문서가 아닙니다(PDF 헤더 누락)</string>
     <string name="vx_0428" formatted="false">유효한 Word(.docx) 문서가 아니거나 비밀번호로 보호되어 있습니다</string>
     <string name="vx_0429" formatted="false">텍스트가 아닌 바이너리 데이터가 포함되어 Markdown으로 가져올 수 없습니다</string>
     <string name="vx_0430" formatted="false">백과사전, 도서 및 방대한 지식</string>
@@ -583,7 +583,7 @@
     <string name="vx_0581" formatted="false">비밀 잠금이 해제되었습니다</string>
     <string name="vx_0582" formatted="false">폴더가 생성되었습니다</string>
     <string name="vx_0583">%1$s페이지와 연결된 노트를 만들었습니다</string>
-    <string name="vx_0584" formatted="false">잠금이 해제되었습니다</string>
+    <string name="vx_0584" formatted="false">잠금이 비활성화되었습니다</string>
     <string name="vx_0585" formatted="false">글쓰기 타이머가 중지되었습니다</string>
     <string name="vx_0586">%1$s곳을 바꾸었습니다</string>
     <string name="vx_0587" formatted="false">노트를 TXT 형식으로 내보냈습니다!</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">첫걸음</string>
     <string name="vx_0729" formatted="false">지금의 작은 한 걸음이 온전한 한 장을 만듭니다 — 지금 바로 페이지로 돌아오세요.</string>
     <string name="vx_0730" formatted="false">잉크 및 종이 노트북</string>
-    <string name="vx_0731" formatted="false">잉크 노트북 (Jnotes)</string>
+    <string name="vx_0731" formatted="false">잉크 &amp; 종이 노트북</string>
     <string name="vx_0732">노트북 %1$s</string>
     <string name="vx_0733" formatted="false">지식 노트북</string>
     <string name="vx_0734" formatted="false">잉크 노트북</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">창작의 선구자</string>
     <string name="vx_0745" formatted="false">훌륭함</string>
     <string name="vx_0746" formatted="false">링크</string>
-    <string name="vx_0747" formatted="false">Flexcil 페이지 링크</string>
+    <string name="vx_0747" formatted="false">페이지를 노트에 연결</string>
     <string name="vx_0748" formatted="false">황금 링크</string>
     <string name="vx_0749" formatted="false">노트 링크</string>
     <string name="vx_0750" formatted="false">라니아 탈한 (Rania Talhan)</string>
@@ -964,7 +964,7 @@
     <string name="vx_0962" formatted="false">봉인된 타임캡슐 — 지정된 날짜에 열립니다</string>
     <string name="vx_0963" formatted="false">[[...]] 링크, 플래시카드, 표를 지원하는 자유 글쓰기</string>
     <string name="vx_0964" formatted="false">3D 구체</string>
-    <string name="vx_0965" formatted="false">매</string>
+    <string name="vx_0965" formatted="false">전체</string>
     <string name="vx_0966">%1$s분마다</string>
     <string name="vx_0967">달성 %1$s일마다</string>
     <string name="vx_0968" formatted="false">1분마다</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">위성 %1$s 노트 (%2$s)</string>
     <string name="vx_1111">%1$s 노트</string>
     <string name="vx_1112" formatted="false">노트</string>
-    <string name="vx_1113" formatted="false">Moriyumi 노트</string>
+    <string name="vx_1113" formatted="false">VÆLITH 노트</string>
     <string name="vx_1114" formatted="false">오늘의 노트</string>
     <string name="vx_1115" formatted="false">제목 없는 노트</string>
     <string name="vx_1116" formatted="false">새 노트</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">제목 없는 작업</string>
     <string name="vx_1158" formatted="false">링크 아키텍트</string>
     <string name="vx_1159" formatted="false">영감의 물결</string>
-    <string name="vx_1160" formatted="false">모리 글래스</string>
+    <string name="vx_1160" formatted="false">VÆLITH 글래스</string>
     <string name="vx_1161" formatted="false">모리타니</string>
     <string name="vx_1162" formatted="false">무사 알리 (Mousa Ali)</string>
     <string name="vx_1163" formatted="false">빛의 프리즘</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">7월</string>
     <string name="vx_1247" formatted="false">매일</string>
     <string name="vx_1248" formatted="false">일기</string>
-    <string name="vx_1249" formatted="false">일기 </string>
+    <string name="vx_1249" formatted="false">"일기 "</string>
     <string name="vx_1250">%1$s 일기</string>
     <string name="vx_1251">%1$s 일기 · 목표와 생각을 1초 만에 기록하세요</string>
     <string name="vx_1252" formatted="false">일기 {{date}}</string>
@@ -1855,7 +1855,7 @@
     <string name="vx_1853" formatted="false">일치하는 설정이 없습니다</string>
     <string name="vx_1854" formatted="false">100% 로컬</string>
     <string name="vx_1855" formatted="false">폴더 동기화</string>
-    <string name="vx_1856" formatted="false">계속</string>
+    <string name="vx_1856" formatted="false">연속 재생</string>
     <string name="vx_1857" formatted="false">검색 지우기</string>
     <string name="vx_1858" formatted="false">테마 외관 색상 다크 라이트 글래스 워드 아이보리 theme</string>
     <string name="vx_1859" formatted="false">활성화됨</string>
@@ -2061,7 +2061,7 @@
     <string name="vx_2059">확인</string>
     <string name="vx_2060">비밀 잠금 상태를 저장할 수 없습니다. 다시 시도하세요</string>
     <string name="vx_2061">VÆLITH에서 글쓰기 세션이 활성화되어 있습니다.</string>
-    <string name="vx_2062">/book</string>
+    <string name="vx_2062">/책</string>
     <string name="vx_2063">노트를 찾을 수 없거나 삭제되었습니다</string>
     <string name="vx_2064">비밀 노트를 복원하려면 PIN을 확인하세요</string>
     <string name="vx_2065">%2$s개 노트에서 %1$s개 일치</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">유효하지 않은 백업 파일입니다</string>
     <string name="vx_2236">유효하지 않은 백업 형식입니다</string>
     <string name="vx_2237">이 파일에는 유효한 VÆLITH 백업 구조가 포함되어 있지 않습니다</string>
+    <string name="vx_2238">오픈소스 및 서드파티 라이선스</string>
+    <string name="vx_2239">자동 저장되었습니다</string>
+    <string name="vx_2240">폴더 삭제</string>
+    <string name="vx_2241">지금 보관함 잠그기</string>
+    <string name="vx_2242">비밀번호는 최소 4자 이상 입력해야 합니다</string>
+    <string name="vx_2243">파일 보호용 비밀번호 (필수)</string>
+    <string name="vx_2244">다시 시도해 주세요</string>
+    <string name="vx_2245">유로파</string>
 </resources>

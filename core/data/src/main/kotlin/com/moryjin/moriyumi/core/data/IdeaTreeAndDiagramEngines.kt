@@ -183,15 +183,21 @@ object IdeaTreeGrowthEngine {
                 }
             }
         }
-        // Any orphaned node in the tree attaches to depth 1
+        // Any orphaned node in the tree attaches to depth 1 and re-parents cleanly to root
+        val memberIds = members.map { it.id }.toSet()
         members.forEach { m -> if (m.id !in depthMap) depthMap[m.id] = 1 }
 
         val branchNodes = members.map { n ->
             val nodeText = extractNoteText(n)
+            val safeParentId = if (n.id == root.id) {
+                null
+            } else {
+                n.parentNoteId?.takeIf { it in memberIds } ?: root.id
+            }
             IdeaTreeBranchNode(
                 noteId = n.id,
                 displayTitle = deriveDisplayTitle(n.title, n.content),
-                parentNoteId = if (n.id == root.id) null else (n.parentNoteId ?: root.id),
+                parentNoteId = safeParentId,
                 depth = depthMap[n.id] ?: 1,
                 substantiveWords = countSubstantiveWords(nodeText),
                 rawWords = n.wordCount,

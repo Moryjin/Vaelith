@@ -157,7 +157,10 @@ fun rememberTreeNodeBitmaps(nodes: List<IdeaTreeBranchNode>): Map<String, ImageB
     val uris = remember(nodes) { nodes.mapNotNull { n -> n.imageUri?.takeIf { it.isNotBlank() }?.let { n.noteId to it } } }
 
     LaunchedEffect(uris) {
-        uris.forEach { (noteId, uriStr) ->
+        val activeKeys = uris.map { (noteId, uriStr) -> "$noteId|$uriStr" }.toSet()
+        // Evict stale thumbnails no longer referenced by the current tree
+        cache.keys.filter { it !in activeKeys }.forEach { cache.remove(it) }
+        uris.take(48).forEach { (noteId, uriStr) ->
             val key = "$noteId|$uriStr"
             if (key !in cache) {
                 val bmp = withContext(Dispatchers.IO) { decodeThumbnailSafe(context, uriStr, 180) }
@@ -227,13 +230,15 @@ fun InteractiveIdeaTreeCanvas(
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
     val bitmaps = rememberTreeNodeBitmaps(tree.nodes)
+    val currentOnSelectNode by androidx.compose.runtime.rememberUpdatedState(onSelectNode)
+    val currentOnDragCommitPosition by androidx.compose.runtime.rememberUpdatedState(onDragCommitPosition)
 
     val animGrowthState = animateFloatAsState(
         targetValue = tree.overallProgress.coerceAtLeast(0.16f),
         animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 200f),
         label = "v6TreeGrowth",
     )
-    val swayState = if (reduceMotion) {
+    val swayState = if (reduceMotion || tree.visualStyle != IdeaTreeVisualStyle.ORGANIC_TREE) {
         remember { mutableFloatStateOf(0f) }
     } else {
         val infinite = rememberInfiniteTransition(label = "v6TreeAmbient")
@@ -303,7 +308,7 @@ fun InteractiveIdeaTreeCanvas(
                         .sortedByDescending { it.depthZ }
                         .firstOrNull { hypot(tap.x - it.center.x, tap.y - it.center.y) <= (it.radius + 22f) }
                     if (hit != null) {
-                        onSelectNode(hit.node.noteId)
+                        currentOnSelectNode(hit.node.noteId)
                     }
                 }
             }
@@ -317,7 +322,7 @@ fun InteractiveIdeaTreeCanvas(
                             if (hit != null) {
                                 draggingNodeId = hit.node.noteId
                                 dragPreviewPos = hit.center
-                                onSelectNode(hit.node.noteId)
+                                currentOnSelectNode(hit.node.noteId)
                             }
                         },
                         onDrag = { change, dragAmount ->
@@ -338,7 +343,7 @@ fun InteractiveIdeaTreeCanvas(
                             if (id != null && pos != null && sz.width > 1f && sz.height > 1f) {
                                 val nx = ((pos.x - panOffset.x - sz.width / 2f) / zoom + sz.width / 2f) / sz.width
                                 val ny = ((pos.y - panOffset.y - sz.height / 2f) / zoom + sz.height / 2f) / sz.height
-                                onDragCommitPosition(id, nx.coerceIn(0.06f, 0.94f), ny.coerceIn(0.08f, 0.92f))
+                                currentOnDragCommitPosition(id, nx.coerceIn(0.06f, 0.94f), ny.coerceIn(0.08f, 0.92f))
                             }
                             draggingNodeId = null
                             dragPreviewPos = null

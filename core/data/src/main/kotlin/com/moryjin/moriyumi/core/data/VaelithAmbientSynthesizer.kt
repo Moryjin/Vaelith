@@ -67,6 +67,8 @@ class VaelithAmbientSynthesizer(
     // Pool of smooth acoustic event voices (droplets, wood snaps, cup chimes)
     private val drops = Array(8) { AcousticDropletVoice() }
     private var nextDropIdx = 0
+    private var lastDropL = 0.0
+    private var lastDropR = 0.0
 
     // Distant rolling thunder state
     private var thunderEnv = 0.0
@@ -161,9 +163,9 @@ class VaelithAmbientSynthesizer(
                             pan = rng.nextDouble(-0.85, 0.85),
                         )
                     }
-                    val (dL, dR) = mixDroplets(dt)
-                    outL = (curtainL * 0.72 + roofL) * swell + dL
-                    outR = (curtainR * 0.72 + roofR) * swell + dR
+                    mixDroplets(dt)
+                    outL = (curtainL * 0.72 + roofL) * swell + lastDropL
+                    outR = (curtainR * 0.72 + roofR) * swell + lastDropR
                 }
 
                 AmbientSoundKind.OCEAN_WAVES -> {
@@ -230,7 +232,9 @@ class VaelithAmbientSynthesizer(
                             pan = rng.nextDouble(-0.9, 0.9),
                         )
                     }
-                    val (dL, dR) = mixDroplets(dt)
+                    mixDroplets(dt)
+                    val dL = lastDropL
+                    val dR = lastDropR
 
                     // Distant rolling thunder every 7–13 seconds
                     thunderCooldownSec -= dt
@@ -321,9 +325,9 @@ class VaelithAmbientSynthesizer(
                             pan = rng.nextDouble(-0.75, 0.75),
                         )
                     }
-                    val (kL, kR) = mixDroplets(dt)
-                    outL = roomL + kL
-                    outR = roomR + kR
+                    mixDroplets(dt)
+                    outL = roomL + lastDropL
+                    outR = roomR + lastDropR
                 }
 
                 AmbientSoundKind.MEDITATION_DRONE -> {
@@ -441,9 +445,9 @@ class VaelithAmbientSynthesizer(
                             pan = 0.25,
                         )
                     }
-                    val (kL, kR) = mixDroplets(dt)
-                    outL = roomL + kL
-                    outR = roomR + kR
+                    mixDroplets(dt)
+                    outL = roomL + lastDropL
+                    outR = roomR + lastDropR
                 }
 
                 AmbientSoundKind.OFF -> {
@@ -496,7 +500,7 @@ class VaelithAmbientSynthesizer(
         v.trigger(freqHz, pitchGlide, decaySec, amp, pan)
     }
 
-    private fun mixDroplets(dt: Double): Pair<Double, Double> {
+    private fun mixDroplets(dt: Double) {
         var l = 0.0
         var r = 0.0
         for (d in drops) {
@@ -505,7 +509,8 @@ class VaelithAmbientSynthesizer(
             l += s * d.gainL
             r += s * d.gainR
         }
-        return l to r
+        lastDropL = l
+        lastDropR = r
     }
 
     private class PinkNoiseGen {
@@ -620,6 +625,7 @@ class VaelithSoundscapeMixer(
 ) {
     private val synthByKind = LinkedHashMap<AmbientSoundKind, VaelithAmbientSynthesizer>()
     private var scratch = ShortArray(0)
+    private var accum = DoubleArray(0)
 
     fun fillMixedStereoPcm16(
         layers: List<SoundscapeLayer>,
@@ -644,7 +650,11 @@ class VaelithSoundscapeMixer(
         if (scratch.size < totalSamples) {
             scratch = ShortArray(totalSamples)
         }
-        val accum = DoubleArray(totalSamples)
+        if (accum.size < totalSamples) {
+            accum = DoubleArray(totalSamples)
+        } else {
+            java.util.Arrays.fill(accum, 0, totalSamples, 0.0)
+        }
 
         // Normalize multi-track gain gently so 3 layered tracks stay warm without clipping
         val layerScale = when (effectiveLayers.size) {

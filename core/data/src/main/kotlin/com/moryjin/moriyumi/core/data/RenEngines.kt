@@ -392,27 +392,55 @@ data class CollapsibleSectionBlock(
  * Visual Markdown Table Builder, and Bionic Reading word anchor splitter.
  */
 object NoteTextPowerEngine {
-    private val NESTED_TAG_REGEX = Regex("""#([\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*)""")
+    private val NESTED_TAG_REGEX = Regex("""(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*)""")
+
+    private fun isHexColorToken(tag: String): Boolean {
+        if (tag.contains('/')) return false
+        if (tag.length != 3 && tag.length != 6 && tag.length != 8) return false
+        return tag.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
 
     fun extractTocHeadings(content: String): List<TocHeading> {
         val headings = mutableListOf<TocHeading>()
         var offset = 0
-        content.lines().forEachIndexed { idx, line ->
+        var lineIdx = 0
+        var inCodeFence = false
+        val n = content.length
+        while (offset <= n) {
+            var lineEnd = offset
+            while (lineEnd < n && content[lineEnd] != '\n' && content[lineEnd] != '\r') {
+                lineEnd++
+            }
+            val line = content.substring(offset, lineEnd)
             val trimmed = line.trimStart()
-            val hashes = trimmed.takeWhile { it == '#' }.length
-            if (hashes in 1..3 && trimmed.length > hashes && trimmed[hashes] == ' ') {
-                val title = trimmed.substring(hashes + 1).trim()
-                if (title.isNotEmpty()) {
-                    headings += TocHeading(level = hashes, title = title, lineIndex = idx, charOffset = offset)
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+            } else if (!inCodeFence) {
+                val hashes = trimmed.takeWhile { it == '#' }.length
+                if (hashes in 1..6 && trimmed.length > hashes && trimmed[hashes] == ' ') {
+                    val title = trimmed.substring(hashes + 1).trim()
+                    if (title.isNotEmpty()) {
+                        headings += TocHeading(level = hashes, title = title, lineIndex = lineIdx, charOffset = offset)
+                    }
                 }
             }
-            offset += line.length + 1
+            if (lineEnd >= n) break
+            offset = if (content[lineEnd] == '\r' && lineEnd + 1 < n && content[lineEnd + 1] == '\n') {
+                lineEnd + 2
+            } else {
+                lineEnd + 1
+            }
+            lineIdx++
         }
         return headings
     }
 
     fun extractNestedTags(content: String): List<String> =
-        NESTED_TAG_REGEX.findAll(content).map { it.groupValues[1] }.distinct().toList()
+        NESTED_TAG_REGEX.findAll(content)
+            .map { it.groupValues[1] }
+            .filter { tag -> tag.any { !it.isDigit() } && !isHexColorToken(tag) }
+            .distinct()
+            .toList()
 
     fun groupNestedTagsByRoot(tags: List<String>): Map<String, List<String>> =
         tags.groupBy { it.substringBefore('/') }
@@ -422,6 +450,7 @@ object NoteTextPowerEngine {
         var currentTitle = ""
         var currentLevel = 0
         val currentBody = StringBuilder()
+        var inCodeFence = false
 
         fun flush() {
             val bodyStr = currentBody.toString().trim()
@@ -437,8 +466,13 @@ object NoteTextPowerEngine {
 
         content.lines().forEach { line ->
             val trimmed = line.trimStart()
-            val hashes = trimmed.takeWhile { it == '#' }.length
-            if (hashes in 1..3 && trimmed.length > hashes && trimmed[hashes] == ' ') {
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+                currentBody.appendLine(line)
+                return@forEach
+            }
+            val hashes = if (!inCodeFence) trimmed.takeWhile { it == '#' }.length else 0
+            if (hashes in 1..6 && trimmed.length > hashes && trimmed[hashes] == ' ') {
                 flush()
                 currentTitle = trimmed.substring(hashes + 1).trim()
                 currentLevel = hashes
@@ -450,14 +484,17 @@ object NoteTextPowerEngine {
         return blocks
     }
 
+    private fun escapeTableCell(raw: String): String =
+        raw.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ').replace("|", "\\|").trim()
+
     fun buildMarkdownTable(headers: List<String>, rows: List<List<String>>): String {
-        val safeHeaders = headers.map { it.trim().ifBlank { tr("عمود") } }
+        val safeHeaders = headers.map { escapeTableCell(it).ifBlank { tr("عمود") } }
         if (safeHeaders.isEmpty()) return ""
         val sb = StringBuilder()
         sb.appendLine("| " + safeHeaders.joinToString(" | ") + " |")
         sb.appendLine("| " + safeHeaders.joinToString(" | ") { "---" } + " |")
         rows.forEach { row ->
-            val padded = safeHeaders.indices.map { i -> row.getOrNull(i)?.trim().orEmpty() }
+            val padded = safeHeaders.indices.map { i -> escapeTableCell(row.getOrNull(i).orEmpty()) }
             sb.appendLine("| " + padded.joinToString(" | ") + " |")
         }
         return sb.toString().trimEnd()
@@ -615,16 +652,28 @@ object SolarWorldKeplerEngine {
         }
     }
 
-    fun groupNoteCountsByPlanet(notes: List<NoteItem>): Map<String, Int> =
-        notes.filterNot { it.isTrashed }.groupingBy { it.planetId.ifBlank { DefaultSolarSystem.EARTH_ID } }.eachCount()
+    private fun isPublicCosmosNote(note: NoteItem, nowMs: Long): Boolean =
+        !note.isTrashed &&
+            !note.isSecretLocked &&
+            !note.isLockedContentUnavailable &&
+            (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
 
-    fun groupNoteCountsByMoon(notes: List<NoteItem>, planetId: String): Map<String, Int> =
-        notes.filter { !it.isTrashed && it.planetId == planetId && !it.moonId.isNullOrBlank() }
+    fun groupNoteCountsByPlanet(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): Map<String, Int> =
+        notes.filter { isPublicCosmosNote(it, nowMs) }
+            .groupingBy { it.planetId.ifBlank { DefaultSolarSystem.EARTH_ID } }
+            .eachCount()
+
+    fun groupNoteCountsByMoon(
+        notes: List<NoteItem>,
+        planetId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<String, Int> =
+        notes.filter { isPublicCosmosNote(it, nowMs) && it.planetId == planetId && !it.moonId.isNullOrBlank() }
             .groupingBy { it.moonId.orEmpty() }
             .eachCount()
 
-    fun groupNotesByCountry(notes: List<NoteItem>): Map<String, List<NoteItem>> =
-        notes.filter { !it.isTrashed && !it.countryCode.isNullOrBlank() }
+    fun groupNotesByCountry(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): Map<String, List<NoteItem>> =
+        notes.filter { isPublicCosmosNote(it, nowMs) && !it.countryCode.isNullOrBlank() }
             .groupBy { it.countryCode.orEmpty().uppercase() }
 
     /**
@@ -737,6 +786,25 @@ object SolarWorldKeplerEngine {
             )
         }
         val sinOmega = sin(omega)
+        if (kotlin.math.abs(sinOmega) < 1e-6) {
+            // Antipodal guard: pick a deterministic orthogonal unit vector to trace a valid great circle
+            var ox = -y1
+            var oy = x1
+            var oz = 0.0
+            val oLen = hypot(ox, oy)
+            if (oLen < 1e-6) {
+                ox = 0.0; oy = -z1; oz = y1
+            } else {
+                ox /= oLen; oy /= oLen
+            }
+            val angle = clamped * PI
+            val x = cos(angle) * x1 + sin(angle) * ox
+            val y = cos(angle) * y1 + sin(angle) * oy
+            val z = cos(angle) * z1 + sin(angle) * oz
+            val lat = atan2(z, hypot(x, y)) * RAD_TO_DEG
+            val lon = atan2(y, x) * RAD_TO_DEG
+            return GeoPoint(lat.toFloat(), lon.toFloat())
+        }
         val w1 = sin((1.0 - clamped) * omega) / sinOmega
         val w2 = sin(clamped * omega) / sinOmega
 

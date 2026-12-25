@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Note\n&gt; </string>
-    <string name="vx_0002"> + %1$s sticker</string>
-    <string name="vx_0003"> · Your next goal has been automatically upgraded to %1$s words!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Note\n&gt; "</string>
+    <string name="vx_0002">" + %1$s sticker"</string>
+    <string name="vx_0003">" · Your next goal has been automatically upgraded to %1$s words!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Image</string>
     <string name="vx_0005">## Chapter %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## Page </string>
+    <string name="vx_0006" formatted="false">"## Page "</string>
     <string name="vx_0007" formatted="false">## Table of Contents</string>
-    <string name="vx_0008" formatted="false">${h}h ${m}m</string>
-    <string name="vx_0009" formatted="false">${m}m ${s}s</string>
-    <string name="vx_0010" formatted="false">${s}s</string>
+    <string name="vx_0008">%1$sh %2$sm</string>
+    <string name="vx_0009">%1$sm %2$ss</string>
+    <string name="vx_0010">%1$ss</string>
     <string name="vx_0011">%1$s\nToday\'s progress: %2$s / %3$s words</string>
     <string name="vx_0012">%1$s (+ Create)</string>
     <string name="vx_0013">%1$s / %2$s words · %3$s nodes · %4$s</string>
@@ -62,8 +62,8 @@
     <string name="vx_0060" formatted="false">VÆLITH \"Ren\"</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?</string>
     <string name="vx_0062" formatted="false">[[Link]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimai)</string>
-    <string name="vx_0064" formatted="false">v6 \"Rimai\"</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s min</string>
     <string name="vx_0066" formatted="false">· Saving…</string>
     <string name="vx_0067" formatted="false">· Auto-save</string>
@@ -134,7 +134,7 @@
     <string name="vx_0132" formatted="false">Frosted obsidian with platinum edges and a royal violet glow</string>
     <string name="vx_0133" formatted="false">Uranus</string>
     <string name="vx_0134" formatted="false">Orchestra of Silence</string>
-    <string name="vx_0135" formatted="false">Europa</string>
+    <string name="vx_0135" formatted="false">Europe</string>
     <string name="vx_0136" formatted="false">Uzbekistan</string>
     <string name="vx_0137" formatted="false">Oceania</string>
     <string name="vx_0138" formatted="false">Ukraine</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">First Step</string>
     <string name="vx_0729" formatted="false">One small step now builds a whole chapter — jump back to your page!</string>
     <string name="vx_0730" formatted="false">Ink &amp; Paper Notebooks</string>
-    <string name="vx_0731" formatted="false">Ink &amp; Paper Notebooks (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Ink &amp; Paper Notebooks</string>
     <string name="vx_0732">Notebook %1$s</string>
     <string name="vx_0733" formatted="false">Knowledge Notebook</string>
     <string name="vx_0734" formatted="false">Ink Notebook</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Creative Pioneer</string>
     <string name="vx_0745" formatted="false">Awesome</string>
     <string name="vx_0746" formatted="false">Link</string>
-    <string name="vx_0747" formatted="false">Flexcil Page Link</string>
+    <string name="vx_0747" formatted="false">Link Page to Note</string>
     <string name="vx_0748" formatted="false">Golden Link</string>
     <string name="vx_0749" formatted="false">Note Link</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">Moon %1$s Notes (%2$s)</string>
     <string name="vx_1111">Notes for %1$s</string>
     <string name="vx_1112" formatted="false">Note</string>
-    <string name="vx_1113" formatted="false">Moriyumi Note</string>
+    <string name="vx_1113" formatted="false">VÆLITH Note</string>
     <string name="vx_1114" formatted="false">Today\'s Note</string>
     <string name="vx_1115" formatted="false">Untitled Note</string>
     <string name="vx_1116" formatted="false">New Note</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Untitled Task</string>
     <string name="vx_1158" formatted="false">Link Architect</string>
     <string name="vx_1159" formatted="false">Wave of Inspiration</string>
-    <string name="vx_1160" formatted="false">Mori Glass</string>
+    <string name="vx_1160" formatted="false">VÆLITH Glass</string>
     <string name="vx_1161" formatted="false">Mauritania</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">Light Prism</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">July</string>
     <string name="vx_1247" formatted="false">Daily</string>
     <string name="vx_1248" formatted="false">Journal</string>
-    <string name="vx_1249" formatted="false">Journal </string>
+    <string name="vx_1249" formatted="false">"Journal "</string>
     <string name="vx_1250">Journal %1$s</string>
     <string name="vx_1251">Journal %1$s · Capture your goals and thoughts in a second</string>
     <string name="vx_1252" formatted="false">Journal {{date}}</string>
@@ -2237,4 +2237,12 @@
     <string name="vx_2235">Invalid backup file</string>
     <string name="vx_2236">Invalid backup format</string>
     <string name="vx_2237">This file does not contain a valid VÆLITH backup structure</string>
+    <string name="vx_2238">Open Source &amp; Third-Party Licenses</string>
+    <string name="vx_2239">Saved automatically</string>
+    <string name="vx_2240">Delete Folder</string>
+    <string name="vx_2241">Lock Vault Now</string>
+    <string name="vx_2242">Passphrase is required and must be at least 4 characters</string>
+    <string name="vx_2243">Passphrase to protect file (required)</string>
+    <string name="vx_2244">Please try again</string>
+    <string name="vx_2245">Europa (Moon)</string>
 </resources>

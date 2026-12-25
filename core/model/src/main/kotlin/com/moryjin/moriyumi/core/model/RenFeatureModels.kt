@@ -188,7 +188,7 @@ data class FlashcardItem(
 
 @Serializable
 enum class QuoteCardStyle(val labelAr: String, val bgTopHex: String, val bgBottomHex: String, val accentHex: String, val textHex: String) {
-    MORI_GLASS("موري غلاس", "#081426", "#0D2440", "#7BE3FF", "#F8FAFC"),
+    MORI_GLASS("زجاج VÆLITH", "#081426", "#0D2440", "#7BE3FF", "#F8FAFC"),
     AMBER_ATELIER("حبر العنبر", "#120F0B", "#261B0D", "#F5C469", "#FEF3C7"),
     EMERALD_NIGHT("ليل الزمرد", "#061914", "#0C2F26", "#66E6B0", "#ECFDF5"),
     PAPER_STUDIO("ورق الاستوديو", "#F8F5EE", "#EDE6D8", "#B57414", "#1F2937"),

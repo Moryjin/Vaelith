@@ -22,13 +22,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
@@ -152,6 +156,8 @@ fun SettingsScreen(
     var backupFeedback by remember { mutableStateOf("") }
     var pendingExportPayload by remember { mutableStateOf<String?>(null) }
     var pendingRestoreRaw by remember { mutableStateOf<String?>(null) }
+    var pendingVaultUnlockAction by remember { mutableStateOf<String?>(null) }
+    var showNoticesDialog by remember { mutableStateOf(false) }
     var restoreUnlockPinInput by remember { mutableStateOf("") }
     var restoreUnlockBusy by remember { mutableStateOf(false) }
     var settingsSearchQuery by remember { mutableStateOf("") }
@@ -169,6 +175,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
         if (treeUri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
         scope.launch {
             vm.mirrorVaultMarkdownToSafFolder(treeUri)
                 .onSuccess { cnt ->
@@ -207,11 +219,14 @@ fun SettingsScreen(
         val prebuilt = pendingExportPayload
         pendingExportPayload = null
         if (uri == null) return@rememberLauncherForActivityResult
+        if (prebuilt == null) {
+            backupFeedback = trf("تعذر حفظ النسخة: %1\$s", tr("يرجى المحاولة مرة أخرى"))
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             runCatching {
-                val payload = prebuilt ?: vm.exportBackupJson(backupPass.ifBlank { null })
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(prebuilt.toByteArray(Charsets.UTF_8)) }
                         ?: error(tr("تعذر فتح الملف للحفظ"))
                 }
                 backupFeedback = if (backupPass.isNotBlank()) tr("تم حفظ النسخة الاحتياطية المشفّرة بنجاح.") else tr("تم حفظ ملف النسخة الاحتياطية بنجاح.")
@@ -389,6 +404,11 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             showRecoveryConfirmDialog = false
+                            if (settings.securityEnabled && !vm.storage.secretKeyManager.isUnlocked()) {
+                                pendingVaultUnlockAction = "RECOVERY"
+                                restoreUnlockPinInput = ""
+                                return@Button
+                            }
                             scope.launch {
                                 vm.enableRecoveryKey()
                                     .onSuccess { key -> generatedRecoveryKey = key }
@@ -927,6 +947,11 @@ fun SettingsScreen(
                             subtitle = tr("عند تفعيل القفل تُخفى معاينة التطبيق في قائمة التطبيقات الأخيرة على أندرويد 13+ مع إبقاء لقطات الشاشة مسموحة."),
                             checked = bioToggle,
                             onCheckedChange = { checked ->
+                                if (settings.securityEnabled && checked && !vm.storage.secretKeyManager.isUnlocked()) {
+                                    pendingVaultUnlockAction = "BIOMETRIC_ON"
+                                    restoreUnlockPinInput = ""
+                                    return@SettingsSwitchRow
+                                }
                                 bioToggle = checked
                                 if (settings.securityEnabled) {
                                     scope.launch {
@@ -939,6 +964,18 @@ fun SettingsScreen(
                                 }
                             },
                         )
+                        if (settings.securityEnabled) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { vm.lockNow() },
+                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = c.primary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(tr("قفل الخزنة الآن"), color = c.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(0 to tr("فوري"), 1 to tr("١ د"), 5 to tr("٥ د"), 15 to tr("١٥ د")).forEach { (m, lbl) ->
@@ -1158,9 +1195,15 @@ fun SettingsScreen(
                                         }.onSuccess { payload ->
                                             pendingExportPayload = payload
                                             val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                            vm.markExternalPickerOrShareInFlight()
                                             exportFileLauncher.launch("vaelith-backup-$stamp.json")
                                         }.onFailure { err ->
-                                            backupFeedback = trf("تعذر حفظ النسخة: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                            if (err is com.moryjin.moriyumi.viewmodel.VaultLockedForRestoreException && settings.securityEnabled) {
+                                                pendingVaultUnlockAction = "EXPORT_FILE"
+                                                restoreUnlockPinInput = ""
+                                            } else {
+                                                backupFeedback = trf("تعذر حفظ النسخة: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                            }
                                         }
                                     }
                                 },
@@ -1168,7 +1211,10 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                             ) { Text(tr("حفظ نسخة")) }
                             OutlinedButton(
-                                onClick = { importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                onClick = {
+                                    vm.markExternalPickerOrShareInFlight()
+                                    importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
                                 border = BorderStroke(1.dp, c.border),
                                 modifier = Modifier.weight(1f),
                             ) { Text(tr("استعادة نسخة"), color = c.foreground) }
@@ -1176,7 +1222,10 @@ fun SettingsScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
-                            onClick = { importVaelithPackageLauncher.launch(arrayOf("*/*")) },
+                            onClick = {
+                                vm.markExternalPickerOrShareInFlight()
+                                importVaelithPackageLauncher.launch(arrayOf("*/*"))
+                            },
                             border = BorderStroke(1.dp, c.primary.copy(alpha = 0.55f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -1225,6 +1274,7 @@ fun SettingsScreen(
                                                             writeText(exported, Charsets.UTF_8)
                                                         }
                                                     }
+                                                    vm.markExternalPickerOrShareInFlight()
                                                     val usedDrive = MoriyumiNoteTools.shareBackupFileToGoogleDrive(context, file).getOrThrow()
                                                     vm.recordDriveBackupSuccess()
                                                     backupFeedback = if (usedDrive) {
@@ -1233,7 +1283,12 @@ fun SettingsScreen(
                                                         tr("تم فتح نافذة المشاركة — اختر Google Drive أو أي خدمة سحابية لحفظ نسختك.")
                                                     }
                                                 }.onFailure { err ->
-                                                    backupFeedback = trf("تعذر تجهيز النسخة لـ Drive: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                                    if (err is com.moryjin.moriyumi.viewmodel.VaultLockedForRestoreException && settings.securityEnabled) {
+                                                        pendingVaultUnlockAction = "EXPORT_DRIVE"
+                                                        restoreUnlockPinInput = ""
+                                                    } else {
+                                                        backupFeedback = trf("تعذر تجهيز النسخة لـ Drive: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                                    }
                                                 }
                                             }
                                         },
@@ -1241,7 +1296,10 @@ fun SettingsScreen(
                                         modifier = Modifier.weight(1f),
                                     ) { Text(tr("نسخ إلى Drive"), style = MaterialTheme.typography.labelMedium) }
                                     OutlinedButton(
-                                        onClick = { importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                        onClick = {
+                                            vm.markExternalPickerOrShareInFlight()
+                                            importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                        },
                                         border = BorderStroke(1.dp, c.secondary),
                                         modifier = Modifier.weight(1f),
                                     ) { Text(tr("استعادة من Drive"), style = MaterialTheme.typography.labelMedium, color = c.secondary) }
@@ -1254,13 +1312,17 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = {
                                     val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                    vm.markExternalPickerOrShareInFlight()
                                     obsidianZipLauncher.launch("vaelith-vault-$stamp.zip")
                                 },
                                 border = BorderStroke(1.dp, c.secondary),
                                 modifier = Modifier.weight(1f),
                             ) { Text(tr("تصدير ZIP"), style = MaterialTheme.typography.labelMedium, color = c.secondary) }
                             OutlinedButton(
-                                onClick = { safMirrorLauncher.launch(null) },
+                                onClick = {
+                                    vm.markExternalPickerOrShareInFlight()
+                                    safMirrorLauncher.launch(null)
+                                },
                                 border = BorderStroke(1.dp, c.primary),
                                 modifier = Modifier.weight(1f),
                             ) { Text(tr("مزامنة مجلد"), style = MaterialTheme.typography.labelMedium, color = c.primary) }
@@ -1278,6 +1340,7 @@ fun SettingsScreen(
                                                 writeText(exported, Charsets.UTF_8)
                                             }
                                         }
+                                        vm.markExternalPickerOrShareInFlight()
                                         MoriyumiNoteTools.shareCacheFile(
                                             context = context,
                                             file = outFile,
@@ -1285,7 +1348,12 @@ fun SettingsScreen(
                                             chooserTitle = tr("مشاركة ملف النسخة الاحتياطية"),
                                         ).getOrThrow()
                                     }.onFailure { err ->
-                                        backupFeedback = trf("تعذرت مشاركة النسخة: %1\$s", err.message)
+                                        if (err is com.moryjin.moriyumi.viewmodel.VaultLockedForRestoreException && settings.securityEnabled) {
+                                            pendingVaultUnlockAction = "EXPORT_SHARE"
+                                            restoreUnlockPinInput = ""
+                                        } else {
+                                            backupFeedback = trf("تعذرت مشاركة النسخة: %1\$s", err.message)
+                                        }
                                     }
                                 }
                             },
@@ -1399,12 +1467,169 @@ fun SettingsScreen(
                             AtelierChip(label = tr("محمد أمين"), containerColor = c.secondary.copy(alpha = 0.18f), contentColor = c.secondary)
                             AtelierChip(label = tr("موسى علي"), containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary)
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { showNoticesDialog = true },
+                            border = BorderStroke(1.dp, c.border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(tr("التراخيص وحقوق المصادر المفتوحة"), color = c.foreground, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
 
             item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
         }
+    }
+
+    val unlockAction = pendingVaultUnlockAction
+    if (unlockAction != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!restoreUnlockBusy) {
+                    pendingVaultUnlockAction = null
+                    restoreUnlockPinInput = ""
+                }
+            },
+            containerColor = c.surface,
+            title = { Text(tr("الرمز السري الحالي (مطلوب للتعديل أو الإيقاف)"), color = c.foreground) },
+            text = {
+                OutlinedTextField(
+                    value = restoreUnlockPinInput,
+                    onValueChange = { restoreUnlockPinInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = restoreUnlockPinInput.length >= 4 && !restoreUnlockBusy,
+                    onClick = {
+                        restoreUnlockBusy = true
+                        scope.launch {
+                            val verifyRes = vm.verifySecretNoteAccess(restoreUnlockPinInput)
+                            if (verifyRes.success) {
+                                val actionToRun = unlockAction
+                                pendingVaultUnlockAction = null
+                                restoreUnlockPinInput = ""
+                                when (actionToRun) {
+                                    "RECOVERY" -> {
+                                        vm.enableRecoveryKey()
+                                            .onSuccess { key -> generatedRecoveryKey = key }
+                                            .onFailure { err ->
+                                                Toast.makeText(context, err.message ?: tr("افتح الخزنة بالرمز السري أولاً"), Toast.LENGTH_LONG).show()
+                                            }
+                                    }
+                                    "BIOMETRIC_ON" -> {
+                                        val ok = vm.setBiometricEnabledDirect(true)
+                                        bioToggle = if (ok) true else settings.biometricEnabled
+                                        if (!ok) {
+                                            Toast.makeText(context, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                    "EXPORT_FILE" -> {
+                                        runCatching { vm.exportBackupJson(backupPass.ifBlank { null }) }
+                                            .onSuccess { payload ->
+                                                pendingExportPayload = payload
+                                                val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                                vm.markExternalPickerOrShareInFlight()
+                                                exportFileLauncher.launch("vaelith-backup-$stamp.json")
+                                            }
+                                            .onFailure { err ->
+                                                backupFeedback = trf("تعذر حفظ النسخة: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                            }
+                                    }
+                                    "EXPORT_DRIVE" -> {
+                                        runCatching {
+                                            val exported = vm.exportBackupJson(backupPass.ifBlank { null })
+                                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                            val file = withContext(Dispatchers.IO) {
+                                                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                                File(dir, "vaelith-drive-backup-$stamp.json").apply { writeText(exported, Charsets.UTF_8) }
+                                            }
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareBackupFileToGoogleDrive(context, file).getOrThrow()
+                                            vm.recordDriveBackupSuccess()
+                                            backupFeedback = tr("تم فتح Google Drive — اضغط «حفظ» لإكمال رفع نسختك المشفّرة.")
+                                        }.onFailure { err ->
+                                            backupFeedback = trf("تعذر تجهيز النسخة لـ Drive: %1\$s", err.message ?: tr("خطأ غير متوقع"))
+                                        }
+                                    }
+                                    "EXPORT_SHARE" -> {
+                                        runCatching {
+                                            val exported = vm.exportBackupJson(backupPass.ifBlank { null })
+                                            val outFile = withContext(Dispatchers.IO) {
+                                                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                                File(exportDir, "vaelith_backup_${System.currentTimeMillis()}.json").apply { writeText(exported, Charsets.UTF_8) }
+                                            }
+                                            vm.markExternalPickerOrShareInFlight()
+                                            MoriyumiNoteTools.shareCacheFile(
+                                                context = context,
+                                                file = outFile,
+                                                mimeType = "application/json",
+                                                chooserTitle = tr("مشاركة ملف النسخة الاحتياطية"),
+                                            ).getOrThrow()
+                                        }.onFailure { err ->
+                                            backupFeedback = trf("تعذرت مشاركة النسخة: %1\$s", err.message)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Toast.makeText(context, verifyRes.errorMessage ?: tr("الرمز السري غير صحيح"), Toast.LENGTH_SHORT).show()
+                            }
+                            restoreUnlockBusy = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                ) { Text(tr("تأكيد")) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !restoreUnlockBusy,
+                    onClick = {
+                        pendingVaultUnlockAction = null
+                        restoreUnlockPinInput = ""
+                    },
+                ) { Text(tr("إلغاء"), color = c.muted) }
+            },
+        )
+    }
+
+    if (showNoticesDialog) {
+        val noticesText by androidx.compose.runtime.produceState(initialValue = "", key1 = showNoticesDialog) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.assets.open("notices.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }.getOrDefault("VÆLITH Third-Party Notices — Apache 2.0, SIL OFL 1.1, MIT, CC-BY.")
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showNoticesDialog = false },
+            containerColor = c.surface,
+            title = { Text(tr("التراخيص وحقوق المصادر المفتوحة"), color = c.foreground) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = noticesText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNoticesDialog = false }) {
+                    Text(tr("إغلاق"), color = c.primary)
+                }
+            },
+        )
     }
 
     val rawToRestore = pendingRestoreRaw

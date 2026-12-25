@@ -118,9 +118,10 @@ class AmbientFocusSoundEngine(
         }
     }
 
-    private fun acquireAudioFocusAndNoisyReceiver(appCtx: Context) {
-        synchronized(lock) {
+    private fun acquireAudioFocusAndNoisyReceiver(appCtx: Context): Boolean {
+        return synchronized(lock) {
             audioFocusDuckMultiplier = 1.0f
+            var focusGranted = true
             val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (am != null) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -134,14 +135,24 @@ class AmbientFocusSoundEngine(
                             )
                             .setOnAudioFocusChangeListener(audioFocusListener)
                             .build()
-                        audioFocusRequest = req
-                        runCatching { am.requestAudioFocus(req) }
+                        val res = runCatching { am.requestAudioFocus(req) }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                        if (res == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+                            focusGranted = false
+                        } else {
+                            audioFocusRequest = req
+                        }
                     }
                 } else {
                     @Suppress("DEPRECATION")
-                    runCatching { am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) }
+                    val res = runCatching {
+                        am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                    }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                    if (res == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+                        focusGranted = false
+                    }
                 }
             }
+            if (!focusGranted) return@synchronized false
             if (!noisyReceiverRegistered) {
                 runCatching {
                     val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -153,6 +164,7 @@ class AmbientFocusSoundEngine(
                     noisyReceiverRegistered = true
                 }
             }
+            true
         }
     }
 
@@ -234,7 +246,10 @@ class AmbientFocusSoundEngine(
 
         val appCtx = context?.applicationContext
         if (appCtx != null && effective.all { presetForKind(it.kind)?.rawResId != null }) {
-            acquireAudioFocusAndNoisyReceiver(appCtx)
+            if (!acquireAudioFocusAndNoisyReceiver(appCtx)) {
+                stop()
+                return
+            }
             // Prepare & release MediaPlayers on Dispatchers.IO so tapping soundscapes never janks the Main thread
             scope.launch(Dispatchers.IO) {
                 val ok = applyRealMediaPlayerMix(scope, appCtx, effective, masterVolume, sleepTimerMinutes, updateSleepTimer, callGeneration)
@@ -442,8 +457,14 @@ class AmbientFocusSoundEngine(
         sleepTimerMinutes: Int?,
     ) {
         stop()
-        _activeMixLayers.value = effective
-        _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
+        val appCtx = context?.applicationContext
+        if (appCtx != null && !acquireAudioFocusAndNoisyReceiver(appCtx)) {
+            return
+        }
+        synchronized(lock) {
+            _activeMixLayers.value = effective
+            _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
+        }
         val sleepTotalSec = sleepTimerMinutes?.takeIf { it > 0 }?.times(60)
         _sleepRemainingSec.value = sleepTotalSec
 
@@ -510,7 +531,7 @@ class AmbientFocusSoundEngine(
                             out = stereoBuf,
                             frameCount = framesPerBlock,
                             masterVolume = masterVolume,
-                            fadeMultiplier = fade,
+                            fadeMultiplier = fade * audioFocusDuckMultiplier,
                         )
                         val written = runCatching {
                             audioTrack.write(stereoBuf, 0, stereoBuf.size, AudioTrack.WRITE_BLOCKING)
@@ -592,12 +613,6 @@ class AmbientFocusSoundEngine(
     }
 
     fun stop() {
-        _activePreset.value = AmbientSoundPreset.OFF
-        _activeMixLayers.value = emptyList()
-        _sleepRemainingSec.value = null
-        _sleepPresetMinutes.value = null
-        releaseAudioFocusAndNoisyReceiver()
-
         val playersToRelease: List<MediaPlayer>
         val jobsToCancel: List<Job>
         val timerToCancel: Job?
@@ -605,6 +620,10 @@ class AmbientFocusSoundEngine(
         val trackToStop: AudioTrack?
         synchronized(lock) {
             mixGeneration += 1L
+            _activePreset.value = AmbientSoundPreset.OFF
+            _activeMixLayers.value = emptyList()
+            _sleepRemainingSec.value = null
+            _sleepPresetMinutes.value = null
             playersToRelease = activePlayers.values.toList()
             activePlayers.clear()
             jobsToCancel = fadeJobs.values.toList()
@@ -617,10 +636,17 @@ class AmbientFocusSoundEngine(
             synthTrack = null
             currentSleepFadeMultiplier = 1.0f
         }
+        releaseAudioFocusAndNoisyReceiver()
         timerToCancel?.cancel()
         jobsToCancel.forEach { it.cancel() }
         synthJobToCancel?.cancel()
-        playersToRelease.forEach { releaseMediaPlayerSafely(it) }
+        if (playersToRelease.isNotEmpty() && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                playersToRelease.forEach { releaseMediaPlayerSafely(it) }
+            }
+        } else {
+            playersToRelease.forEach { releaseMediaPlayerSafely(it) }
+        }
         runCatching { trackToStop?.pause() }
         runCatching { trackToStop?.flush() }
         runCatching { trackToStop?.stop() }

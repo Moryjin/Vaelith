@@ -65,8 +65,8 @@ class MoriyumiAppUnitTest {
     @Test
     fun neonV12ReleaseMetadataMoriGlassAndTreeVisualStylesAreConsistent() {
         assertEquals("VÆLITH", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME)
-        assertEquals("1.2.0", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
-        assertEquals(80003, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
+        assertEquals(BuildConfig.VERSION_NAME, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
+        assertEquals(BuildConfig.VERSION_CODE, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
         assertEquals("نيون", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_AR)
         assertEquals("Neon", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN)
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DEVELOPER_AR.contains("عبدالعظيم الشريقي"))

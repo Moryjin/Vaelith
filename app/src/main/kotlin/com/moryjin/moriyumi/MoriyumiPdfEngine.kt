@@ -87,7 +87,6 @@ object MoriyumiPdfEngine {
             val n = stream.read(buf, total, buf.size - total)
             if (n <= 0) break
             total += n
-            if (total >= 16) break
         }
         return total
     }
@@ -646,9 +645,18 @@ object MoriyumiPdfEngine {
 
                 val combinedChapter = buildString {
                     if (ch.content.isNotBlank()) append(ch.content)
-                    if (ch.checklistItems.isNotEmpty()) {
+                    val existingTasks = if (ch.content.isBlank()) {
+                        emptySet()
+                    } else {
+                        val taskRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
+                        ch.content.lines().mapNotNull { line ->
+                            taskRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+                        }.toHashSet()
+                    }
+                    val extraTasks = ch.checklistItems.filterNot { it.text.trim() in existingTasks }
+                    if (extraTasks.isNotEmpty()) {
                         if (isNotEmpty()) append("\n\n")
-                        ch.checklistItems.forEach { item ->
+                        extraTasks.forEach { item ->
                             append(if (item.isDone) "☑ " else "☐ ").append(item.text.trim()).append('\n')
                         }
                     }

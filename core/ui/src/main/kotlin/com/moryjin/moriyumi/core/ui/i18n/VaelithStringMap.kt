@@ -30,9 +30,9 @@ object VaelithStringMap {
         m["## الفصل %1\$s: %2\$s"] = R.string.vx_0005
         m["## صفحة "] = R.string.vx_0006
         m["## فهرس الفصول"] = R.string.vx_0007
-        m["\${h}س \${m}د"] = R.string.vx_0008
-        m["\${m}د \${s}ث"] = R.string.vx_0009
-        m["\${s}ث"] = R.string.vx_0010
+        m["%1\$sس %2\$sد"] = R.string.vx_0008
+        m["%1\$sد %2\$sث"] = R.string.vx_0009
+        m["%1\$sث"] = R.string.vx_0010
         m["%1\$s\nتقدمك اليوم: %2\$s / %3\$s كلمة"] = R.string.vx_0011
         m["%1\$s (+ إنشاء)"] = R.string.vx_0012
         m["%1\$s / %2\$s كلمة · %3\$s عقدة · %4\$s"] = R.string.vx_0013
@@ -778,7 +778,7 @@ object VaelithStringMap {
         m["رائد الإبداع"] = R.string.vx_0744
         m["رائع"] = R.string.vx_0745
         m["رابط"] = R.string.vx_0746
-        m["رابط Flexcil للصفحة"] = R.string.vx_0747
+        m["ربط الصفحة بملاحظة"] = R.string.vx_0747
         m["رابط ذهبي"] = R.string.vx_0748
         m["رابط ملاحظة"] = R.string.vx_0749
         m["رانيا طلحان"] = R.string.vx_0750
@@ -2282,6 +2282,14 @@ object VaelithStringMap {
         m["ملف النسخة الاحتياطية غير صالح"] = R.string.vx_2235
         m["تنسيق النسخة الاحتياطية غير صالح"] = R.string.vx_2236
         m["هذا الملف لا يحتوي على بنية نسخة احتياطية صالحة لـ VÆLITH"] = R.string.vx_2237
+        m["التراخيص وحقوق المصادر المفتوحة"] = R.string.vx_2238
+        m["تم الحفظ تلقائياً"] = R.string.vx_2239
+        m["حذف المجلد"] = R.string.vx_2240
+        m["قفل الخزنة الآن"] = R.string.vx_2241
+        m["كلمة المرور مطلوبة وتجب أن لا تقل عن 4 أحرف"] = R.string.vx_2242
+        m["كلمة مرور لحماية النسخة (إلزامي)"] = R.string.vx_2243
+        m["يرجى المحاولة مرة أخرى"] = R.string.vx_2244
+        m["قمر أوروبا"] = R.string.vx_2245
     }
 
 }

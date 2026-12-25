@@ -205,6 +205,7 @@ data class EditorialReviewComment(
     val quotedSnippet: String = "",
     val commentText: String,
     val resolved: Boolean = false,
+    val chapterNoteId: String? = null,
 )
 
 @Serializable
