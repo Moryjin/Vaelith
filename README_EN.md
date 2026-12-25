@@ -12,7 +12,7 @@
 <br />
 
 <p>
-  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-3_Days_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
+  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-2_Days_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
   <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/Current_Release-v1.1.1-E8E2D8?style=for-the-badge&labelColor=171B31" alt="Latest Release" /></a>
   <a href="https://groups.google.com/g/vlith-vlith"><img src="https://img.shields.io/badge/Google_Play-Closed_Beta-5AD9A8?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=101019" alt="Google Play Closed Beta" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET_Permission-38BDF8?style=for-the-badge&labelColor=101019" alt="Zero Internet Permission" /></a>
