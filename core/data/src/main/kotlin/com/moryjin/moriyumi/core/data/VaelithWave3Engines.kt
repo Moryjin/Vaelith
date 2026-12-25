@@ -75,6 +75,29 @@ data class ProjectReplaceResult(
 )
 
 object ProjectFindReplaceEngine {
+    /** Count-only preview across eligible notes without allocating replaced content strings. */
+    fun previewAcrossNotes(
+        notes: List<NoteItem>,
+        query: String,
+        ignoreCase: Boolean = true,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Pair<Int, Int> {
+        if (query.isEmpty()) return 0 to 0
+        var totalHits = 0
+        var affectedNotes = 0
+        val regex = Regex(Regex.escape(query), if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+        for (note in notes) {
+            if (note.isTrashed || note.isSecretLocked || note.isLockedContentUnavailable) continue
+            if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) continue
+            val hits = regex.findAll(note.content).count()
+            if (hits > 0) {
+                totalHits += hits
+                affectedNotes++
+            }
+        }
+        return totalHits to affectedNotes
+    }
+
     fun replaceAcrossNotes(
         notes: List<NoteItem>,
         query: String,
@@ -87,15 +110,18 @@ object ProjectFindReplaceEngine {
         var totalHits = 0
         val nowMs = System.currentTimeMillis()
         val regex = Regex(Regex.escape(query), if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+        val escapedReplacement = Regex.escapeReplacement(replacement)
         for (note in notes) {
             if (note.isTrashed || note.isSecretLocked || note.isLockedContentUnavailable) continue
             if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) continue
             val hits = regex.findAll(note.content).count()
             if (hits > 0) {
+                val replacedContent = regex.replace(note.content, escapedReplacement)
+                if (replacedContent == note.content) continue
                 totalHits += hits
                 affectedIds += note.id
                 updated += note.copy(
-                    content = regex.replace(note.content, Regex.escapeReplacement(replacement)),
+                    content = replacedContent,
                     updatedAtMs = System.currentTimeMillis(),
                 )
             }
@@ -151,17 +177,37 @@ object VaelithEpub3Compiler {
     private fun hasRtlScript(text: String): Boolean =
         text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
 
+    private fun hasLatinScript(text: String): Boolean =
+        text.any { it in 'A'..'Z' || it in 'a'..'z' }
+
+    private fun formatInlineMarkdownXhtml(line: String): String {
+        val escaped = escapeXml(line)
+        val bolded = Regex("""\*\*(.+?)\*\*""").replace(escaped) { "<strong>${it.groupValues[1]}</strong>" }
+        return Regex("""(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)""").replace(bolded) { "<em>${it.groupValues[1]}</em>" }
+    }
+
     fun compileToBytes(
         book: BookProjectRecord,
         chapterNotes: List<NoteItem>,
     ): ByteArray {
-        val hasArabicTitle = hasRtlScript(book.title) || chapterNotes.firstOrNull()?.let { hasRtlScript(it.title) || hasRtlScript(it.content.take(200)) } == true
-        val safeLang = book.languageTag.trim().ifBlank { if (hasArabicTitle) "ar" else "en" }
-        val isRtl = hasArabicTitle ||
-            safeLang.startsWith("ar", ignoreCase = true) ||
-            safeLang.startsWith("fa", ignoreCase = true) ||
-            safeLang.startsWith("ur", ignoreCase = true) ||
-            safeLang.startsWith("he", ignoreCase = true)
+        val hasRtlText = hasRtlScript(book.title) || chapterNotes.any {
+            hasRtlScript(it.title) || hasRtlScript(it.content.take(400)) || it.checklistItems.any { c -> hasRtlScript(c.text) }
+        }
+        val hasLatinText = hasLatinScript(book.title) || chapterNotes.any {
+            hasLatinScript(it.title) || hasLatinScript(it.content.take(400))
+        }
+        val rawLang = book.languageTag.trim()
+        val langIndicatesRtl = rawLang.startsWith("ar", ignoreCase = true) ||
+            rawLang.startsWith("fa", ignoreCase = true) ||
+            rawLang.startsWith("ur", ignoreCase = true) ||
+            rawLang.startsWith("he", ignoreCase = true)
+        val isRtl = hasRtlText || (langIndicatesRtl && !hasLatinText)
+        val safeLang = when {
+            hasRtlText && !langIndicatesRtl -> "ar"
+            !hasRtlText && hasLatinText && langIndicatesRtl -> "en"
+            rawLang.isNotBlank() -> rawLang
+            else -> if (isRtl) "ar" else "en"
+        }
         val dirAttr = if (isRtl) "rtl" else "ltr"
         val pageProgression = if (isRtl) "rtl" else "ltr"
         val safeTitle = escapeXml(book.title.ifBlank { "VÆLITH Book" })
@@ -315,22 +361,47 @@ $bodyHtml
                     val fileName = "$chId.xhtml"
                     val chTitle = escapeXml(note.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" })
                     var isFirstBodyPara = true
-                    val paragraphsHtml = note.content
+                    val combinedContent = buildString {
+                        if (note.content.isNotBlank()) append(note.content.trim())
+                        if (note.checklistItems.isNotEmpty()) {
+                            if (isNotEmpty()) append("\n\n")
+                            note.checklistItems.forEach { item ->
+                                append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+                            }
+                        }
+                    }
+                    val paragraphsHtml = combinedContent
                         .replace("\r\n", "\n")
                         .split("\n")
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .joinToString("\n") { line ->
-                            if (line == "***" || line == "---" || line == "* * *") {
-                                """<div class="scene-break">$dividerGlyph</div>"""
-                            } else {
-                                val cls = if (isFirstBodyPara) {
-                                    isFirstBodyPara = false
-                                    """ class="first-para""""
-                                } else {
-                                    ""
+                            when {
+                                line == "***" || line == "---" || line == "* * *" ->
+                                    """<div class="scene-break">$dividerGlyph</div>"""
+                                line.startsWith("### ") ->
+                                    "<h3>${formatInlineMarkdownXhtml(line.drop(4).trim())}</h3>"
+                                line.startsWith("## ") ->
+                                    "<h2>${formatInlineMarkdownXhtml(line.drop(3).trim())}</h2>"
+                                line.startsWith("# ") ->
+                                    "<h2>${formatInlineMarkdownXhtml(line.drop(2).trim())}</h2>"
+                                line.startsWith("> ") ->
+                                    "<blockquote><p class=\"first-para\">${formatInlineMarkdownXhtml(line.drop(2).trim())}</p></blockquote>"
+                                line.startsWith("- [x] ") || line.startsWith("- [X] ") ->
+                                    "<p class=\"first-para\">☑ ${formatInlineMarkdownXhtml(line.drop(6).trim())}</p>"
+                                line.startsWith("- [ ] ") ->
+                                    "<p class=\"first-para\">☐ ${formatInlineMarkdownXhtml(line.drop(6).trim())}</p>"
+                                line.startsWith("- ") || line.startsWith("* ") ->
+                                    "<p class=\"first-para\">• ${formatInlineMarkdownXhtml(line.drop(2).trim())}</p>"
+                                else -> {
+                                    val cls = if (isFirstBodyPara) {
+                                        isFirstBodyPara = false
+                                        """ class="first-para""""
+                                    } else {
+                                        ""
+                                    }
+                                    "<p$cls>${formatInlineMarkdownXhtml(line)}</p>"
                                 }
-                                "<p$cls>${escapeXml(line)}</p>"
                             }
                         }
 
@@ -467,15 +538,36 @@ object FountainScreenplayParser {
 
 object TransclusionResolver {
     private val EMBED_REGEX = Regex("""!\[\[([^\]\n]{1,120})\]\]""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
+
+    fun normalizeKey(title: String): String =
+        title.substringBefore('|').trim().replace(WHITESPACE_REGEX, " ").lowercase(java.util.Locale.ROOT)
 
     /**
-     * Resolves `![[Note Title]]` live transclusions safely with cycle protection (`maxDepth = 3`).
+     * Resolves `![[Note Title]]` and `![[Note Title|Alias]]` live transclusions safely with cycle protection,
+     * root-note self-cycle seeding, total expansion cap, and output character budget (anti-Billion-Laughs).
      */
     fun resolve(
         sourceContent: String,
         lookupByTitle: (String) -> String?,
         maxDepth: Int = 3,
-    ): String = resolveInternal(sourceContent, lookupByTitle, depth = 0, maxDepth = maxDepth, visited = emptySet())
+        rootTitle: String? = null,
+        maxExpansions: Int = 32,
+        maxOutputChars: Int = 150_000,
+    ): String {
+        val seededVisited = rootTitle?.let(::normalizeKey)?.takeIf { it.isNotEmpty() }?.let { setOf(it) } ?: emptySet()
+        val budget = intArrayOf(0, sourceContent.length)
+        return resolveInternal(
+            text = sourceContent,
+            lookupByTitle = lookupByTitle,
+            depth = 0,
+            maxDepth = maxDepth,
+            visited = seededVisited,
+            maxExpansions = maxExpansions,
+            maxOutputChars = maxOutputChars,
+            budget = budget,
+        )
+    }
 
     private fun resolveInternal(
         text: String,
@@ -483,19 +575,40 @@ object TransclusionResolver {
         depth: Int,
         maxDepth: Int,
         visited: Set<String>,
+        maxExpansions: Int,
+        maxOutputChars: Int,
+        budget: IntArray,
     ): String {
         if (depth >= maxDepth) return text
         return EMBED_REGEX.replace(text) { m ->
-            val targetTitle = m.groupValues[1].trim()
-            val key = targetTitle.lowercase()
-            if (key in visited) {
+            val rawInner = m.groupValues[1].trim()
+            val targetTitle = rawInner.substringBefore('|').trim()
+            val key = normalizeKey(targetTitle)
+            if (key.isEmpty()) {
+                m.value
+            } else if (key in visited) {
                 "[↻ $targetTitle]"
+            } else if (budget[0] >= maxExpansions || budget[1] >= maxOutputChars) {
+                "[… $targetTitle]"
             } else {
                 val targetBody = lookupByTitle(targetTitle)
                 if (targetBody == null) {
                     m.value
                 } else {
-                    resolveInternal(targetBody, lookupByTitle, depth + 1, maxDepth, visited + key)
+                    budget[0] += 1
+                    val remaining = (maxOutputChars - budget[1]).coerceAtLeast(0)
+                    val safeBody = if (targetBody.length > remaining) targetBody.take(remaining) else targetBody
+                    budget[1] += safeBody.length
+                    resolveInternal(
+                        text = safeBody,
+                        lookupByTitle = lookupByTitle,
+                        depth = depth + 1,
+                        maxDepth = maxDepth,
+                        visited = visited + key,
+                        maxExpansions = maxExpansions,
+                        maxOutputChars = maxOutputChars,
+                        budget = budget,
+                    )
                 }
             }
         }

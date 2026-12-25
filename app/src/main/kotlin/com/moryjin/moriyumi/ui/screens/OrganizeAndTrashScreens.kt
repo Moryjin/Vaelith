@@ -168,8 +168,13 @@ fun FoldersAndTagsScreen(
                             TextButton(
                                 onClick = {
                                     folderScope.launch {
-                                        vm.compileFolderIntoBookNote(f.id, f.name)
-                                        Toast.makeText(ctx, trf("تم تجميع «%1\$s» ككتاب منسّق في ملاحظاتك!", f.name), Toast.LENGTH_SHORT).show()
+                                        val createdId = vm.compileFolderIntoBookNote(f.id, f.name)
+                                        val msg = if (createdId.isNotBlank()) {
+                                            trf("تم تجميع «%1\$s» ككتاب منسّق في ملاحظاتك!", f.name)
+                                        } else {
+                                            tr("لا توجد ملاحظات متاحة للتجميع في هذا المجلد")
+                                        }
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             ) { Text(tr("تجميع ككتاب"), color = c.primary, style = MaterialTheme.typography.labelSmall) }

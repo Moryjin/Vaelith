@@ -312,7 +312,8 @@ fun SolarSystemAndEarthScreen(
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.42f
                         if (stage == CelestialStage.ORRERY) {
-                            val maxOrbit = min(size.width, size.height) * 0.44f * orreryZoom
+                            val maxDist = planets.maxOfOrNull { it.orbitDistance }?.coerceAtLeast(1f) ?: 1f
+                            val maxOrbit = (min(size.width, size.height) * 0.44f * orreryZoom) / maxDist
                             val hit = planets.minByOrNull { p ->
                                 val pos = SolarWorldKeplerEngine.planetPosition2D(p, simElapsedSec, maxOrbit, orreryTilt)
                                 hypot(tap.x - (cx + pos.x), tap.y - (cy + pos.y))
@@ -336,11 +337,11 @@ fun SolarSystemAndEarthScreen(
                                 flyEarthTo(hitPin.second.latDeg, hitPin.second.lonDeg, targetZoom = 1.24f, noteId = hitPin.first.id)
                             }
                         } else if (activeMoon == null && activePlanet.moons.isNotEmpty()) {
-                            // Hit-test orbiting moons around non-Earth planet!
+                            // Hit-test front-side orbiting moons only (ignore occluded back-side moons with dz < 0)
                             val radius = min(size.width, size.height) * 0.26f * activePlanet.radiusScale.coerceIn(0.65f, 1.45f)
                             val hitMoon = activePlanet.moons.firstOrNull { m ->
                                 val mp = SolarWorldKeplerEngine.moonPosition3D(m, simElapsedSec, radius)
-                                hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 48f
+                                mp.dz >= 0f && hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 48f
                             }
                             if (hitMoon != null) travelToPlanet(activePlanet, hitMoon)
                         }
@@ -355,7 +356,8 @@ fun SolarSystemAndEarthScreen(
             drawStarfieldWithWarp(stars, warpIntensity, simElapsedSec)
 
             if (stage == CelestialStage.ORRERY) {
-                val maxOrbit = min(size.width, size.height) * 0.44f * orreryZoom
+                val maxDist = planets.maxOfOrNull { it.orbitDistance }?.coerceAtLeast(1f) ?: 1f
+                val maxOrbit = (min(size.width, size.height) * 0.44f * orreryZoom) / maxDist
                 // Draw Elliptical Orbits
                 planets.filterNot { it.isSun }.forEach { planet ->
                     val a = planet.orbitDistance * maxOrbit
@@ -788,7 +790,12 @@ fun SolarSystemAndEarthScreen(
         Dialog(onDismissRequest = { transferNoteTarget = null }) {
             Surface(shape = RoundedCornerShape(24.dp), color = c.surface, border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f))) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val transferTitle = if (movingNote.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(movingNote.title, movingNote.content)
+                    val movingSealed = (movingNote.timeCapsuleUnlockAtMs ?: 0L) > System.currentTimeMillis()
+                    val transferTitle = when {
+                        movingNote.isSecretLocked -> tr("ملاحظة سرّية")
+                        movingSealed -> movingNote.title.ifBlank { tr("كبسولة زمنية مختومة") }
+                        else -> deriveDisplayTitle(movingNote.title, movingNote.content)
+                    }
                     Text(trf("🚀 نقل «%1\$s»", transferTitle), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                     LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(planets) { p ->

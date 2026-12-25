@@ -2217,4 +2217,24 @@
     <string name="vx_2215">창조의 초신성</string>
     <string name="vx_2216">궁극의 영원 깃펜</string>
     <string name="vx_2217">완전한 왕관</string>
+    <string name="vx_2218">참고: 성능 유지를 위해 총 %2$s페이지 중 처음 %1$s페이지만 가져왔습니다.</string>
+    <string name="vx_2219">비밀 노트를 복원하려면 먼저 잠금을 해제하세요</string>
+    <string name="vx_2220">200 스티커 앨범</string>
+    <string name="vx_2221">카드 편집</string>
+    <string name="vx_2222">질문</string>
+    <string name="vx_2223">정답</string>
+    <string name="vx_2224">실시간 포함이 있는 체크리스트는 편집 모드에서 전환하세요</string>
+    <string name="vx_2225">이 폴더에 엮을 수 있는 노트가 없습니다</string>
+    <string name="vx_2226">마감 전 남은 집필일이 없습니다 — %1$s단어 남음 (휴일 또는 마감일을 조정하세요).</string>
+    <string name="vx_2227">집중 페이스: 하루 %1$s단어 (남은 집필일 %2$s일)</string>
+    <string name="vx_2228">휴지통에 있음</string>
+    <string name="vx_2229">사망 %1$s</string>
+    <string name="vx_2230">%1$s개 건너뜀</string>
+    <string name="vx_2231">보관함 전체 바꾸기 확인</string>
+    <string name="vx_2232">바꿀 텍스트가 비어 있습니다! %2$s개 노트에서 %1$s개 항목이 삭제됩니다(버전 스냅샷이 자동 저장됩니다).</string>
+    <string name="vx_2233">%2$s개 노트에서 %1$s개 항목을 바꿉니다(버전 스냅샷이 자동 저장됩니다).</string>
+    <string name="vx_2234">노트를 가져왔습니다 ✨ (참고: QR 용량 제한으로 원본 텍스트 일부가 잘렸습니다)</string>
+    <string name="vx_2235">유효하지 않은 백업 파일입니다</string>
+    <string name="vx_2236">유효하지 않은 백업 형식입니다</string>
+    <string name="vx_2237">이 파일에는 유효한 VÆLITH 백업 구조가 포함되어 있지 않습니다</string>
 </resources>

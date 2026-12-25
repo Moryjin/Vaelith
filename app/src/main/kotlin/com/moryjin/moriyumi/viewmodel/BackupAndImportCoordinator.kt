@@ -34,6 +34,8 @@ import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 
+class VaultLockedForRestoreException(message: String) : IllegalStateException(message)
+
 /**
  * Isolated coordinator for offline document/media import (DOCX, PDF, Markdown, Images),
  * encrypted MYV3/MYV2 backup export/restore, Obsidian ZIP export, and SAF Markdown mirror.
@@ -141,7 +143,32 @@ internal class BackupAndImportCoordinator(
                 .toSet()
         }
         val gam = storage.currentGamificationOnce()
-        val authorStudio = storage.currentAuthorStudioOnce()
+        val rawAuthorStudio = storage.currentAuthorStudioOnce()
+        val authorStudio = if (excludedNoteIds.isEmpty()) {
+            rawAuthorStudio
+        } else {
+            val booksReferencingExcluded = rawAuthorStudio.books
+                .filter { bk -> bk.chapters.any { it.noteId in excludedNoteIds } }
+                .map { it.id }
+                .toSet()
+            rawAuthorStudio.copy(
+                books = rawAuthorStudio.books.map { bk ->
+                    val filtered = bk.chapters.filterNot { it.noteId in excludedNoteIds }
+                    if (filtered.size == bk.chapters.size) bk
+                    else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+                },
+                entities = rawAuthorStudio.entities.map { ent ->
+                    if (ent.linkedNoteId in excludedNoteIds) ent.copy(linkedNoteId = null) else ent
+                },
+                timelineEvents = rawAuthorStudio.timelineEvents.map { ev ->
+                    if (ev.linkedChapterNoteId in excludedNoteIds) ev.copy(linkedChapterNoteId = null) else ev
+                },
+                mapPins = rawAuthorStudio.mapPins.map { pin ->
+                    if (pin.linkedNoteId in excludedNoteIds) pin.copy(linkedNoteId = null) else pin
+                },
+                reviewCommentsByBookId = rawAuthorStudio.reviewCommentsByBookId.filterKeys { it !in booksReferencingExcluded },
+            )
+        }
         val allDiagrams = storage.getAllDiagramsOnce()
         val allNotebooks = storage.getAllInkNotebooksOnce()
         val allCards = storage.getAllFlashcardsOnce().filterNot { it.noteId in excludedNoteIds }
@@ -175,6 +202,9 @@ internal class BackupAndImportCoordinator(
                 payload
             }
             val bundle = MoriyumiBackupEngine.decode(plain).getOrThrow()
+            if (bundle.notes.any { it.isSecretLocked } && !storage.secretKeyManager.isUnlocked()) {
+                throw VaultLockedForRestoreException(tr("يجب فتح القفل أولاً لاستعادة الملاحظات السرية"))
+            }
             storage.restoreFromBackup(
                 notes = bundle.notes,
                 folders = bundle.folders,
@@ -320,12 +350,22 @@ internal class BackupAndImportCoordinator(
                 }
             }
             var count = 0
+            val usedNames = HashSet<String>()
             active.forEach { note ->
                 val safeName = deriveDisplayTitle(note.title, note.content)
-                    .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
+                    .trim().trimEnd('.')
                     .take(48)
-                    .ifBlank { "note_${note.id.take(6)}" }
-                val fileName = "${safeName}_${note.id.take(5)}.md"
+                    .ifBlank { "note" }
+                val idSuffix = note.id.removePrefix("note-").replace(Regex("""[^A-Za-z0-9]"""), "").take(8)
+                    .ifBlank { note.id.takeLast(8) }
+                var candidateName = "${safeName}_${idSuffix}.md"
+                var collisionIdx = 1
+                while (candidateName.lowercase() in usedNames) {
+                    candidateName = "${safeName}_${idSuffix}_${collisionIdx++}.md"
+                }
+                usedNames.add(candidateName.lowercase())
+                val fileName = candidateName
                 val targetUri = existingChildren[fileName] ?: DocumentsContract.createDocument(
                     appContext.contentResolver,
                     parentDocUri,

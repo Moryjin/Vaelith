@@ -149,19 +149,41 @@ fun ObsidianVaultDrawerContent(
     }
     val expandedFolders = remember { mutableStateMapOf<String, Boolean>() }
     val inlineTags = remember(notes, vaultTags) {
-        val tagNameById = vaultTags.associate { it.id to it.name }
-        val counts = LinkedHashMap<String, Int>()
-        vaultTags.forEach { t -> counts.putIfAbsent(t.name, 0) }
-        notes.forEach { n ->
-            if (!n.isSecretLocked) {
-                val combinedForNote = LinkedHashSet<String>()
-                combinedForNote.addAll(n.cachedInlineTags)
-                n.tagIds.mapNotNull { tagNameById[it] }.forEach { combinedForNote.add(it) }
-                combinedForNote.forEach { t -> counts[t] = (counts[t] ?: 0) + 1 }
+        val tagNameById = vaultTags.associate { it.id to it.name.trim().removePrefix("#") }
+        val displayByLower = LinkedHashMap<String, String>()
+        val countsByLower = LinkedHashMap<String, Int>()
+        vaultTags.forEach { t ->
+            val clean = t.name.trim().removePrefix("#")
+            val lower = clean.lowercase(java.util.Locale.ROOT)
+            if (lower.isNotEmpty()) {
+                displayByLower.putIfAbsent(lower, clean)
+                countsByLower.putIfAbsent(lower, 0)
             }
         }
-        counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .map { it.key to it.value }
+        notes.forEach { n ->
+            if (!n.isSecretLocked) {
+                val perNoteLower = LinkedHashSet<String>()
+                n.cachedInlineTags.forEach { raw ->
+                    val clean = raw.trim().removePrefix("#")
+                    val lower = clean.lowercase(java.util.Locale.ROOT)
+                    if (lower.isNotEmpty()) {
+                        displayByLower.putIfAbsent(lower, clean)
+                        perNoteLower.add(lower)
+                    }
+                }
+                n.tagIds.mapNotNull { tagNameById[it] }.forEach { clean ->
+                    val lower = clean.lowercase(java.util.Locale.ROOT)
+                    if (lower.isNotEmpty()) {
+                        displayByLower.putIfAbsent(lower, clean)
+                        perNoteLower.add(lower)
+                    }
+                }
+                perNoteLower.forEach { lower -> countsByLower[lower] = (countsByLower[lower] ?: 0) + 1 }
+            }
+        }
+        countsByLower.entries
+            .map { (lower, count) -> (displayByLower[lower] ?: lower) to count }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase(java.util.Locale.ROOT) })
     }
     val totalLinks = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedLinkCount } }
     val totalWords = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedWordCount } }

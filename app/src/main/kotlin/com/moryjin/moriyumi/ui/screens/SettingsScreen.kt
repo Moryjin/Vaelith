@@ -188,7 +188,7 @@ fun SettingsScreen(
             runCatching {
                 val rawBytes = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
-                        com.moryjin.moriyumi.media.VaelithCustomFontManager.readStreamBounded(stream, 20 * 1024 * 1024)
+                        com.moryjin.moriyumi.media.VaelithCustomFontManager.readStreamBounded(stream, 60 * 1024 * 1024)
                     } ?: error(tr("الملف فارغ"))
                 }
                 vm.importVaelithPackageBytes(rawBytes, backupPass.ifBlank { null }).getOrThrow()
@@ -242,7 +242,8 @@ fun SettingsScreen(
                 Toast.makeText(context, trf("تمت الاستعادة بنجاح (%1\$s ملاحظة)", restoredCount), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 val rawSnapshot = loadedRaw
-                if (rawSnapshot != null && settings.securityEnabled && !vm.storage.secretKeyManager.isUnlocked()) {
+                val needsVaultUnlock = err is com.moryjin.moriyumi.viewmodel.VaultLockedForRestoreException
+                if (rawSnapshot != null && needsVaultUnlock && settings.securityEnabled && !vm.storage.secretKeyManager.isUnlocked()) {
                     pendingRestoreRaw = rawSnapshot
                     restoreUnlockPinInput = ""
                 } else {

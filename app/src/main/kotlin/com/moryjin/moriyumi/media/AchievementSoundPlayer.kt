@@ -1,7 +1,9 @@
 package com.moryjin.moriyumi.media
 
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -9,6 +11,7 @@ import android.os.Build
 import android.os.SystemClock
 import com.moryjin.moriyumi.core.model.StickerRarity
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
@@ -18,14 +21,17 @@ import kotlin.math.sin
  * Pure Offline Polyphonic Achievement Chime Synthesizer for VÆLITH 1.2 «NEON».
  * Zero external audio assets, zero network calls, API 24+ safe.
  * Synthesizes warm harmonic bell arpeggios tailored to achievement rarity,
- * while strictly respecting Android Silent/Vibrate ringer modes and debouncing rapid triggers.
+ * while strictly respecting Silent/Vibrate/DND/system-mute modes, transient AudioFocus ducking,
+ * single-slot coalescing (zero queue pile-up), and release lifecycle safety.
  */
 class AchievementSoundPlayer(context: Context) {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "vaelith-achievement-chime").apply { isDaemon = true }
     }
-    private val lastPlayedElapsedMs = AtomicLong(0L)
+    private val lastPlayedElapsedMs = AtomicLong(-MIN_INTERVAL_MS)
+    private val released = AtomicBoolean(false)
+    private val isPlaying = AtomicBoolean(false)
 
     fun playForRarity(rarity: StickerRarity) {
         val notes = when (rarity) {
@@ -74,27 +80,58 @@ class AchievementSoundPlayer(context: Context) {
         )
     }
 
+    private fun shouldSuppressAudio(audioManager: AudioManager?): Boolean {
+        if (audioManager != null) {
+            if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return true
+            val sysVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) }.getOrDefault(1)
+            val musicVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(1)
+            if (sysVol <= 0 && musicVol <= 0) return true
+        }
+        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm != null) {
+            val filter = runCatching { nm.currentInterruptionFilter }.getOrDefault(NotificationManager.INTERRUPTION_FILTER_ALL)
+            if (filter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+                filter == NotificationManager.INTERRUPTION_FILTER_ALARMS
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun playSequence(notes: List<ChimeNote>) {
-        if (notes.isEmpty()) return
+        if (notes.isEmpty() || released.get()) return
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (shouldSuppressAudio(audioManager)) return
+        if (!isPlaying.compareAndSet(false, true)) return
+
         val now = SystemClock.elapsedRealtime()
         val prev = lastPlayedElapsedMs.get()
-        if (now - prev < MIN_INTERVAL_MS) return
-        if (!lastPlayedElapsedMs.compareAndSet(prev, now)) return
+        if (now - prev < MIN_INTERVAL_MS || !lastPlayedElapsedMs.compareAndSet(prev, now)) {
+            isPlaying.set(false)
+            return
+        }
 
-        executor.execute {
-            runCatching {
-                val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                if (audioManager != null && audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
-                    return@runCatching
+        val submitted = runCatching {
+            executor.execute {
+                try {
+                    if (released.get()) return@execute
+                    runCatching {
+                        val pcm = synthesizePcm16(notes)
+                        playPcmBlocking(pcm, audioManager)
+                    }
+                } finally {
+                    isPlaying.set(false)
                 }
-                val pcm = synthesizePcm16(notes)
-                playPcmBlocking(pcm)
             }
+        }
+        if (submitted.isFailure) {
+            isPlaying.set(false)
         }
     }
 
-    private fun playPcmBlocking(pcm: ShortArray) {
-        if (pcm.isEmpty()) return
+    private fun playPcmBlocking(pcm: ShortArray, audioManager: AudioManager?) {
+        if (pcm.isEmpty() || released.get()) return
         val byteLen = pcm.size * 2
         val minBuf = AudioTrack.getMinBufferSize(
             SAMPLE_RATE,
@@ -112,6 +149,26 @@ class AchievementSoundPlayer(context: Context) {
             .setSampleRate(SAMPLE_RATE)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
+
+        var focusRequest: AudioFocusRequest? = null
+        if (audioManager != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .build()
+                focusRequest = req
+                runCatching { audioManager.requestAudioFocus(req) }
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching {
+                    audioManager.requestAudioFocus(
+                        null,
+                        AudioManager.STREAM_SYSTEM,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+                    )
+                }
+            }
+        }
 
         val track = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AudioTrack.Builder()
@@ -142,10 +199,20 @@ class AchievementSoundPlayer(context: Context) {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
             }
             runCatching { track.release() }
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    focusRequest?.let { req -> runCatching { audioManager.abandonAudioFocusRequest(req) } }
+                } else {
+                    @Suppress("DEPRECATION")
+                    runCatching { audioManager.abandonAudioFocus(null) }
+                }
+            }
         }
     }
 
     fun release() {
+        released.set(true)
+        isPlaying.set(false)
         runCatching { executor.shutdownNow() }
     }
 

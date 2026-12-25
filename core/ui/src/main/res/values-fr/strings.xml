@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Supernova créative</string>
     <string name="vx_2216">Plume ultime d\'éternité</string>
     <string name="vx_2217">Couronne royale complète</string>
+    <string name="vx_2218">Remarque : seules les %1$s premières pages sur %2$s ont été importées pour préserver les performances.</string>
+    <string name="vx_2219">Déverrouillez d\'abord le coffre pour restaurer les notes secrètes</string>
+    <string name="vx_2220">Album de 200 autocollants</string>
+    <string name="vx_2221">Modifier la carte</string>
+    <string name="vx_2222">Question</string>
+    <string name="vx_2223">Réponse</string>
+    <string name="vx_2224">Passez en mode édition pour cocher les tâches avec des transclusions actives</string>
+    <string name="vx_2225">Aucune note disponible à compiler dans ce dossier</string>
+    <string name="vx_2226">Aucun jour d\'écriture restant avant l\'échéance — %1$s mots restants (ajustez les jours de repos ou la date).</string>
+    <string name="vx_2227">Rythme intensif : %1$s mots/jour (%2$s jours d\'écriture restants)</string>
+    <string name="vx_2228">Dans la corbeille</string>
+    <string name="vx_2229">Décédé en %1$s</string>
+    <string name="vx_2230">%1$s ignorés</string>
+    <string name="vx_2231">Confirmer le remplacement global</string>
+    <string name="vx_2232">Le texte de remplacement est vide ! %1$s occurrences dans %2$s notes seront supprimées (un instantané automatique est enregistré).</string>
+    <string name="vx_2233">%1$s occurrences dans %2$s notes seront remplacées (un instantané automatique est enregistré).</string>
+    <string name="vx_2234">Note importée ✨ (Remarque : une partie du texte a été tronquée en raison de la capacité du QR)</string>
+    <string name="vx_2235">Fichier de sauvegarde invalide</string>
+    <string name="vx_2236">Format de sauvegarde invalide</string>
+    <string name="vx_2237">Ce fichier ne contient pas une structure de sauvegarde VÆLITH valide</string>
 </resources>

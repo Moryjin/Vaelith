@@ -167,6 +167,7 @@ fun VaelithScrollStateFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(scrollState) {
         derivedStateOf { scrollState.maxValue > 64 }
     }
@@ -180,7 +181,8 @@ fun VaelithScrollStateFastScrubber(
         scrollActivityKey = scrollState.value,
         onScrubToFraction = { targetFraction ->
             val targetPx = VaelithFastScrubberMath.targetOffsetForFraction(targetFraction, scrollState.maxValue)
-            scope.launch { scrollState.scrollTo(targetPx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { scrollState.scrollTo(targetPx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,
@@ -197,6 +199,7 @@ fun VaelithLazyListFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -206,11 +209,16 @@ fun VaelithLazyListFastScrubber(
     val fraction by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
-            VaelithFastScrubberMath.fractionFromLazy(
-                firstVisibleIndex = listState.firstVisibleItemIndex,
-                visibleItemCount = info.visibleItemsInfo.size,
-                totalItemCount = info.totalItemsCount,
-            )
+            val firstVis = info.visibleItemsInfo.firstOrNull()
+            val itemFraction = if (firstVis != null && firstVis.size > 0) {
+                (listState.firstVisibleItemScrollOffset.toFloat() / firstVis.size.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            val maxFirst = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(0)
+            if (maxFirst > 0) {
+                ((listState.firstVisibleItemIndex.toFloat() + itemFraction) / maxFirst.toFloat()).coerceIn(0f, 1f)
+            } else if (listState.canScrollForward || listState.canScrollBackward) {
+                itemFraction
+            } else 0f
         }
     }
     val activityKey by remember(listState) {
@@ -228,7 +236,8 @@ fun VaelithLazyListFastScrubber(
                 visibleItemCount = info.visibleItemsInfo.size,
                 totalItemCount = info.totalItemsCount,
             )
-            scope.launch { listState.scrollToItem(targetIdx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { listState.scrollToItem(targetIdx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,
@@ -245,6 +254,7 @@ fun VaelithLazyGridFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(gridState) {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -276,7 +286,8 @@ fun VaelithLazyGridFastScrubber(
                 visibleItemCount = info.visibleItemsInfo.size,
                 totalItemCount = info.totalItemsCount,
             )
-            scope.launch { gridState.scrollToItem(targetIdx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { gridState.scrollToItem(targetIdx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,

@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Supernova creativa</string>
     <string name="vx_2216">Pluma suprema de eternidad</string>
     <string name="vx_2217">Corona real completa</string>
+    <string name="vx_2218">Nota: Solo se importaron las primeras %1$s de %2$s páginas para mantener un buen rendimiento.</string>
+    <string name="vx_2219">Desbloquea la bóveda primero para restaurar las notas secretas</string>
+    <string name="vx_2220">Álbum de 200 pegatinas</string>
+    <string name="vx_2221">Editar tarjeta</string>
+    <string name="vx_2222">Pregunta</string>
+    <string name="vx_2223">Respuesta</string>
+    <string name="vx_2224">Cambia al modo de edición para marcar tareas con inclusiones en vivo</string>
+    <string name="vx_2225">No hay notas disponibles para compilar en esta carpeta</string>
+    <string name="vx_2226">No quedan días de escritura antes de la fecha límite — faltan %1$s palabras (ajusta los días de descanso o el plazo).</string>
+    <string name="vx_2227">Ritmo intensivo: %1$s palabras/día (%2$s días de escritura restantes)</string>
+    <string name="vx_2228">En la papelera</string>
+    <string name="vx_2229">Fallecido en %1$s</string>
+    <string name="vx_2230">%1$s omitidos</string>
+    <string name="vx_2231">Confirmar reemplazo en toda la bóveda</string>
+    <string name="vx_2232">¡El reemplazo está vacío! Se eliminarán %1$s coincidencias en %2$s notas (se guardará un respaldo de versión automático primero).</string>
+    <string name="vx_2233">Se reemplazarán %1$s coincidencias en %2$s notas (se guardará un respaldo de versión automático primero).</string>
+    <string name="vx_2234">Nota importada ✨ (Aviso: parte del texto original se recortó por la capacidad del QR)</string>
+    <string name="vx_2235">Archivo de respaldo no válido</string>
+    <string name="vx_2236">Formato de respaldo no válido</string>
+    <string name="vx_2237">Este archivo no contiene una estructura de respaldo válida de VÆLITH</string>
 </resources>

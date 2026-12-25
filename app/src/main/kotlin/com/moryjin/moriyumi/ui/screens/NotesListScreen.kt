@@ -328,9 +328,10 @@ fun NotesStudioScreen(
         val usesPowerOps = q.contains(':') || q.contains('#') || q.contains('"') || q.startsWith('-') || q.contains(" -")
         val baseList = if (usesPowerOps) {
             com.moryjin.moriyumi.core.data.PowerSearchQueryParser.filterSummaries(
-                notes.filterNot { it.isSecretLocked },
-                q,
-                folders,
+                summaries = notes.filterNot { it.isSecretLocked },
+                rawQuery = q,
+                folders = folders,
+                tags = vaultTags,
             )
         } else {
             notes
@@ -936,8 +937,22 @@ fun NotesStudioScreen(
                         }
                         val noteWordCount = note.cachedWordCount
                         val wikiLinksCount = if (note.isSecretLocked || sealed) 0 else note.cachedLinkCount
-                        val inlineTags = remember(note.id, note.updatedAtMs, note.isSecretLocked, sealed) {
-                            if (note.isSecretLocked || sealed) emptyList() else note.cachedInlineTags.take(3)
+                        val inlineTags = remember(note.id, note.updatedAtMs, note.isSecretLocked, sealed, vaultTags) {
+                            if (note.isSecretLocked || sealed) {
+                                emptyList()
+                            } else {
+                                val tagNameById = vaultTags.associate { it.id to it.name.trim().removePrefix("#") }
+                                val seen = LinkedHashSet<String>()
+                                val merged = ArrayList<String>()
+                                note.cachedInlineTags.forEach { raw ->
+                                    val clean = raw.trim().removePrefix("#")
+                                    if (clean.isNotEmpty() && seen.add(clean.lowercase(java.util.Locale.ROOT))) merged.add(clean)
+                                }
+                                note.tagIds.mapNotNull { tagNameById[it] }.forEach { clean ->
+                                    if (clean.isNotEmpty() && seen.add(clean.lowercase(java.util.Locale.ROOT))) merged.add(clean)
+                                }
+                                merged.take(3)
+                            }
                         }
 
                         // H2: Apply sharedBounds ONLY to the tapped note so fast flings pay zero shared-element tracking cost

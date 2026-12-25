@@ -720,7 +720,14 @@ fun IdeaForestScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        val attachable = notes.filter { !it.isSecretLocked && it.id != parentForBranch.id && it.id != activeTree.rootNoteId && it.treeId != activeTree.treeId }
+                        val nowAttachMs = System.currentTimeMillis()
+                        val attachable = notes.filter {
+                            !it.isSecretLocked &&
+                                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowAttachMs &&
+                                it.treeId.isNullOrBlank() &&
+                                it.id != parentForBranch.id &&
+                                it.id != activeTree.rootNoteId
+                        }
                         if (attachable.isEmpty()) {
                             Text(tr("لا توجد ملاحظات حرة خارج هذه الشجرة حالياً."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                         } else {

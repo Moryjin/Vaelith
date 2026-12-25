@@ -144,7 +144,12 @@ object MoriyumiDocxEngine {
         input: InputStream,
         fallbackTitle: String,
         maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
-    ): Result<ImportedDocument> = importDocxWithComments(input, fallbackTitle, maxUncompressedBytes).map { it.document }
+    ): Result<ImportedDocument> = importDocxWithComments(
+        input = input,
+        fallbackTitle = fallbackTitle,
+        maxUncompressedBytes = maxUncompressedBytes,
+        parseComments = false,
+    ).map { it.document }
 
     /**
      * Offline Editorial / Beta-Reader Review Round-Trip:
@@ -155,6 +160,7 @@ object MoriyumiDocxEngine {
         input: InputStream,
         fallbackTitle: String,
         maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
+        parseComments: Boolean = true,
     ): Result<ImportedDocxReview> = runCatching {
         val output = StringBuilder(4096)
         var foundDocumentXml = false
@@ -169,10 +175,10 @@ object MoriyumiDocxEngine {
         val maxConcurrentCommentRanges = 64
 
         val docHandler = object : DefaultHandler() {
-            private var inParagraph = false
+            private var paragraphDepth = 0
             private var inText = false
-            private var inTableRow = false
-            private var inTableCell = false
+            private var tableRowDepth = 0
+            private var tableCellDepth = 0
             private var headingLevel = 0
             private var isListItem = false
             private val paragraphBuf = StringBuilder()
@@ -201,36 +207,42 @@ object MoriyumiDocxEngine {
                         if (!cid.isNullOrBlank()) activeCommentIds.remove(cid)
                     }
                     "tr" -> {
-                        inTableRow = true
-                        currentRowCells.clear()
+                        tableRowDepth++
+                        if (tableRowDepth == 1) currentRowCells.clear()
                     }
                     "tc" -> {
-                        inTableCell = true
-                        cellBuf.setLength(0)
+                        tableCellDepth++
+                        if (tableCellDepth == 1) cellBuf.setLength(0)
                     }
                     "p" -> {
-                        inParagraph = true
-                        headingLevel = 0
-                        isListItem = false
-                        paragraphBuf.setLength(0)
-                    }
-                    "pStyle" -> {
-                        val v = attributes.getValue("w:val") ?: attributes.getValue("val") ?: ""
-                        when {
-                            v.equals("Heading1", true) || v.equals("Title", true) || v == "1" -> headingLevel = 1
-                            v.equals("Heading2", true) || v.equals("Subtitle", true) || v == "2" -> headingLevel = 2
-                            v.equals("Heading3", true) || v == "3" -> headingLevel = 3
+                        paragraphDepth++
+                        if (paragraphDepth == 1) {
+                            headingLevel = 0
+                            isListItem = false
+                            paragraphBuf.setLength(0)
+                        } else if (paragraphBuf.isNotEmpty() && !paragraphBuf.endsWith("\n")) {
+                            paragraphBuf.append("\n")
                         }
                     }
-                    "numPr" -> isListItem = true
+                    "pStyle" -> {
+                        if (paragraphDepth == 1) {
+                            val v = attributes.getValue("w:val") ?: attributes.getValue("val") ?: ""
+                            when {
+                                v.equals("Heading1", true) || v.equals("Title", true) || v == "1" -> headingLevel = 1
+                                v.equals("Heading2", true) || v.equals("Subtitle", true) || v == "2" -> headingLevel = 2
+                                v.equals("Heading3", true) || v == "3" -> headingLevel = 3
+                            }
+                        }
+                    }
+                    "numPr" -> if (paragraphDepth == 1) isListItem = true
                     "t" -> inText = true
-                    "tab" -> if (inParagraph) paragraphBuf.append("    ")
-                    "br", "cr" -> if (inParagraph) paragraphBuf.append("\n")
+                    "tab" -> if (paragraphDepth > 0) paragraphBuf.append("    ")
+                    "br", "cr" -> if (paragraphDepth > 0) paragraphBuf.append("\n")
                 }
             }
 
             override fun characters(ch: CharArray, start: Int, length: Int) {
-                if (inText && inParagraph) {
+                if (inText && paragraphDepth > 0) {
                     if (output.length + paragraphBuf.length + cellBuf.length + length > MAX_OUTPUT_CHARS) {
                         throw IllegalArgumentException(tr("النص المستخرج من مستند Word يتجاوز الحد الأقصى المسموح"))
                     }
@@ -257,39 +269,41 @@ object MoriyumiDocxEngine {
                 when (tag) {
                     "t" -> inText = false
                     "p" -> {
-                        val line = paragraphBuf.toString().trim()
-                        if (inTableCell) {
-                            if (line.isNotEmpty()) {
-                                if (cellBuf.isNotEmpty()) cellBuf.append(" ")
-                                cellBuf.append(line)
+                        if (paragraphDepth > 0) paragraphDepth--
+                        if (paragraphDepth == 0) {
+                            val line = paragraphBuf.toString().trim()
+                            if (tableCellDepth > 0) {
+                                if (line.isNotEmpty()) {
+                                    if (cellBuf.isNotEmpty()) cellBuf.append(" ")
+                                    cellBuf.append(line)
+                                }
+                            } else if (line.isNotEmpty()) {
+                                val formatted = when {
+                                    headingLevel == 1 -> "# $line"
+                                    headingLevel == 2 -> "## $line"
+                                    headingLevel == 3 -> "### $line"
+                                    isListItem -> "- $line"
+                                    else -> line
+                                }
+                                if (output.isNotEmpty()) output.append("\n\n")
+                                output.append(formatted)
                             }
-                        } else if (line.isNotEmpty()) {
-                            val formatted = when {
-                                headingLevel == 1 -> "# $line"
-                                headingLevel == 2 -> "## $line"
-                                headingLevel == 3 -> "### $line"
-                                isListItem -> "- $line"
-                                else -> line
-                            }
-                            if (output.isNotEmpty()) output.append("\n\n")
-                            output.append(formatted)
                         }
-                        inParagraph = false
                     }
                     "tc" -> {
-                        if (inTableRow) {
+                        if (tableCellDepth > 0) tableCellDepth--
+                        if (tableCellDepth == 0 && tableRowDepth > 0) {
                             currentRowCells.add(cellBuf.toString().trim())
                         }
-                        inTableCell = false
                     }
                     "tr" -> {
-                        if (currentRowCells.any { it.isNotEmpty() }) {
+                        if (tableRowDepth > 0) tableRowDepth--
+                        if (tableRowDepth == 0 && currentRowCells.any { it.isNotEmpty() }) {
                             if (output.isNotEmpty()) output.append("\n")
                             output.append("| ")
                             output.append(currentRowCells.joinToString(" | "))
                             output.append(" |")
                         }
-                        inTableRow = false
                     }
                 }
             }
@@ -381,12 +395,13 @@ object MoriyumiDocxEngine {
                         val guarded = DoctypeRejectingInputStream(bounded)
                         factory.newSAXParser().parse(guarded, docHandler)
                     }
-                    !foundCommentsXml && name.equals("word/comments.xml", ignoreCase = true) -> {
+                    parseComments && !foundCommentsXml && name.equals("word/comments.xml", ignoreCase = true) -> {
                         foundCommentsXml = true
                         val bounded = BoundedZipEntryStream(zis, (maxUncompressedBytes / 4L).coerceAtLeast(1024L * 1024L))
                         val guarded = DoctypeRejectingInputStream(bounded)
                         factory.newSAXParser().parse(guarded, commentsHandler)
                     }
+                    entry.isDirectory -> Unit
                     else -> {
                         val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
                         val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
@@ -395,7 +410,7 @@ object MoriyumiDocxEngine {
                     }
                 }
                 zis.closeEntry()
-                if (foundDocumentXml && foundCommentsXml) break
+                if (foundDocumentXml && (!parseComments || foundCommentsXml)) break
                 entry = zis.nextEntry
             }
         }
@@ -442,7 +457,13 @@ object MoriyumiDocxEngine {
             chapters.forEachIndexed { idx, ch ->
                 appendLine("## ${idx + 1}. ${ch.title.ifBlank { "الفصل ${idx + 1}" }}")
                 appendLine()
-                appendLine(ch.content.trim())
+                if (ch.content.isNotBlank()) appendLine(ch.content.trim())
+                if (ch.checklistItems.isNotEmpty()) {
+                    if (ch.content.isNotBlank()) appendLine()
+                    ch.checklistItems.forEach { item ->
+                        appendLine(if (item.isDone) "- [x] ${item.text.trim()}" else "- [ ] ${item.text.trim()}")
+                    }
+                }
                 appendLine()
             }
         }.trim()
@@ -453,8 +474,22 @@ object MoriyumiDocxEngine {
         )
     }
 
-    fun exportDocx(title: String, content: String, output: OutputStream) {
-        val docXml = buildDocumentXml(title, content)
+    fun exportDocx(
+        title: String,
+        content: String,
+        output: OutputStream,
+        checklistItems: List<com.moryjin.moriyumi.core.model.ChecklistItem> = emptyList(),
+    ) {
+        val fullContent = buildString {
+            if (content.isNotBlank()) append(content.trim())
+            if (checklistItems.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                checklistItems.forEach { item ->
+                    append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+                }
+            }
+        }
+        val docXml = buildDocumentXml(title, fullContent)
         ZipOutputStream(output).use { zos ->
             writeZipEntry(zos, "[Content_Types].xml", CONTENT_TYPES_XML)
             writeZipEntry(zos, "_rels/.rels", ROOT_RELS_XML)
@@ -506,7 +541,9 @@ object MoriyumiDocxEngine {
                     appendParagraphXml(sb, trimmed.replace("**", ""), style = null, bold = false)
             }
         }
-        sb.append("<w:sectPr><w:bidi/></w:sectPr></w:body></w:document>")
+        val docHasRtl = containsArabic(cleanTitle) || containsArabic(content)
+        sb.append(if (docHasRtl) "<w:sectPr><w:bidi/></w:sectPr>" else "<w:sectPr/>")
+        sb.append("</w:body></w:document>")
         return sb.toString()
     }
 

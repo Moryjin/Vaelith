@@ -141,7 +141,7 @@ internal object VaelithApi24Compat {
      * (caller MUST abort/close the stream immediately without calling `closeEntry()`).
      */
     fun drainZipEntryBounded(zis: ZipInputStream, maxBytes: Long): Long {
-        if (maxBytes <= 0L) return -1L
+        if (maxBytes < 0L) return -1L
         val buf = ByteArray(8192)
         var drained = 0L
         while (true) {

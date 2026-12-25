@@ -81,6 +81,17 @@ object MoriyumiPdfEngine {
         }
     }
 
+    private fun readHeaderFully(stream: PushbackInputStream, buf: ByteArray): Int {
+        var total = 0
+        while (total < buf.size) {
+            val n = stream.read(buf, total, buf.size - total)
+            if (n <= 0) break
+            total += n
+            if (total >= 16) break
+        }
+        return total
+    }
+
     fun importPdfText(
         context: Context,
         input: InputStream,
@@ -90,7 +101,7 @@ object MoriyumiPdfEngine {
         val bounded = BoundedPdfInputStream(input, MAX_PDF_BYTES)
         val pushback = PushbackInputStream(bounded, 1024)
         val header = ByteArray(1024)
-        val headerRead = pushback.read(header)
+        val headerRead = readHeaderFully(pushback, header)
         validatePdfHeader(header, headerRead.coerceAtLeast(0)).getOrThrow()
         if (headerRead > 0) pushback.unread(header, 0, headerRead)
 
@@ -120,6 +131,9 @@ object MoriyumiPdfEngine {
                     }
                     sb.append(pageText)
                 }
+            }
+            if (pageCount > MAX_PDF_PAGES) {
+                sb.append("\n\n> ").append(trf("ملاحظة: تم استيراد أول %1\$s صفحة فقط من أصل %2\$s صفحة للحفاظ على الأداء.", MAX_PDF_PAGES, pageCount))
             }
             val extracted = sb.toString().trim()
             require(extracted.isNotEmpty()) {
@@ -159,7 +173,7 @@ object MoriyumiPdfEngine {
         val bounded = BoundedPdfInputStream(input, MAX_PDF_BYTES)
         val pushback = PushbackInputStream(bounded, 1024)
         val header = ByteArray(1024)
-        val headerRead = pushback.read(header)
+        val headerRead = readHeaderFully(pushback, header)
         validatePdfHeader(header, headerRead.coerceAtLeast(0)).getOrThrow()
         if (headerRead > 0) pushback.unread(header, 0, headerRead)
         PDDocument.load(pushback).use { doc ->
@@ -383,11 +397,23 @@ object MoriyumiPdfEngine {
         book: com.moryjin.moriyumi.core.model.BookProjectRecord,
         chapterNotes: List<com.moryjin.moriyumi.core.model.NoteItem>,
         output: OutputStream,
+        customTypeface: Typeface? = null,
     ) {
         val cfg = book.typesetting
         val pageWidth = cfg.trimSize.widthPt
         val pageHeight = cfg.trimSize.heightPt
-        val isRtl = book.languageTag.startsWith("ar", ignoreCase = true) || hasArabic(book.title)
+        val hasRtlContent = hasArabic(book.title) || chapterNotes.any {
+            hasArabic(it.title) || hasArabic(it.content.take(400)) || it.checklistItems.any { c -> hasArabic(c.text) }
+        }
+        val hasLatinContent = book.title.any { it in 'A'..'Z' || it in 'a'..'z' } || chapterNotes.any {
+            it.title.any { ch -> ch in 'A'..'Z' || ch in 'a'..'z' } ||
+                it.content.take(400).any { ch -> ch in 'A'..'Z' || ch in 'a'..'z' }
+        }
+        val langRtl = book.languageTag.startsWith("ar", ignoreCase = true) ||
+            book.languageTag.startsWith("fa", ignoreCase = true) ||
+            book.languageTag.startsWith("ur", ignoreCase = true) ||
+            book.languageTag.startsWith("he", ignoreCase = true)
+        val isRtl = hasRtlContent || (langRtl && !hasLatinContent)
         val innerMargin = if (cfg.mirroredGutterMargins) 56f else 44f
         val outerMargin = if (cfg.mirroredGutterMargins) 38f else 44f
         val topMargin = 54f
@@ -395,36 +421,37 @@ object MoriyumiPdfEngine {
         val textWidth = (pageWidth - innerMargin - outerMargin).toInt().coerceAtLeast(160)
         val bodyPt = cfg.bodyFontSizePt.coerceIn(9f, 16f)
         val divider = cfg.dividerStyle.glyph
+        val baseFamily = customTypeface ?: Typeface.SERIF
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#181A20")
             textSize = (bodyPt * 1.9f).coerceAtMost(24f)
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            typeface = Typeface.create(baseFamily, Typeface.BOLD)
         }
         val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#57534E")
             textSize = bodyPt * 1.05f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            typeface = Typeface.create(baseFamily, Typeface.ITALIC)
         }
         val chapterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1C1917")
             textSize = (bodyPt * 1.45f).coerceAtMost(19f)
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            typeface = Typeface.create(baseFamily, Typeface.BOLD)
         }
         val ornamentPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#6E48DB")
             textSize = bodyPt * 1.05f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            typeface = Typeface.create(baseFamily, Typeface.NORMAL)
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1F232B")
             textSize = bodyPt
-            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            typeface = Typeface.create(baseFamily, Typeface.NORMAL)
         }
         val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#78716C")
             textSize = 8.5f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            typeface = Typeface.create(baseFamily, Typeface.ITALIC)
         }
         val folioPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#6B7280")
@@ -617,7 +644,16 @@ object MoriyumiPdfEngine {
                 y = drawCenteredBlock(chTitle, chapterPaint, y + 18f) + 8f
                 y = drawCenteredBlock(divider, ornamentPaint, y) + 20f
 
-                val paragraphs = ch.content.replace("\r\n", "\n").split("\n")
+                val combinedChapter = buildString {
+                    if (ch.content.isNotBlank()) append(ch.content)
+                    if (ch.checklistItems.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n\n")
+                        ch.checklistItems.forEach { item ->
+                            append(if (item.isDone) "☑ " else "☐ ").append(item.text.trim()).append('\n')
+                        }
+                    }
+                }
+                val paragraphs = combinedChapter.replace("\r\n", "\n").split("\n")
                 for (raw in paragraphs) {
                     val trimmed = raw.trim()
                     if (trimmed.isEmpty()) {
@@ -677,5 +713,5 @@ object MoriyumiPdfEngine {
     }
 
     private fun hasArabic(text: String): Boolean =
-        text.any { it in '\u0600'..'\u06FF' }
+        text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
 }

@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Kreative Supernova</string>
     <string name="vx_2216">Ultimative Feder der Ewigkeit</string>
     <string name="vx_2217">Vollkommene Königskrone</string>
+    <string name="vx_2218">Hinweis: Nur die ersten %1$s von %2$s Seiten wurden für flüssige Leistung importiert.</string>
+    <string name="vx_2219">Entsperre zuerst den Tresor, um geheime Notizen wiederherzustellen</string>
+    <string name="vx_2220">200-Sticker-Album</string>
+    <string name="vx_2221">Karte bearbeiten</string>
+    <string name="vx_2222">Frage</string>
+    <string name="vx_2223">Antwort</string>
+    <string name="vx_2224">Wechsle in den Bearbeitungsmodus, um Aufgaben bei Live-Einbettungen umzuschalten</string>
+    <string name="vx_2225">Keine geeigneten Notizen zum Zusammenstellen in diesem Ordner</string>
+    <string name="vx_2226">Keine Schreibtage mehr bis zur Frist — %1$s Wörter übrig (Ruhetage oder Frist anpassen).</string>
+    <string name="vx_2227">Intensives Tempo: %1$s Wörter/Tag (%2$s Schreibtage übrig)</string>
+    <string name="vx_2228">Im Papierkorb</string>
+    <string name="vx_2229">Gestorben %1$s</string>
+    <string name="vx_2230">%1$s übersprungen</string>
+    <string name="vx_2231">Tresorweites Ersetzen bestätigen</string>
+    <string name="vx_2232">Ersatztext ist leer! %1$s Treffer in %2$s Notizen werden gelöscht (automatische Versions-Snapshots werden vorab gesichert).</string>
+    <string name="vx_2233">%1$s Treffer in %2$s Notizen werden ersetzt (automatische Versions-Snapshots werden vorab gesichert).</string>
+    <string name="vx_2234">Notiz importiert ✨ (Hinweis: Ein Teil des Originaltexts wurde wegen der QR-Kapazität gekürzt)</string>
+    <string name="vx_2235">Ungültige Sicherungsdatei</string>
+    <string name="vx_2236">Ungültiges Sicherungsformat</string>
+    <string name="vx_2237">Diese Datei enthält keine gültige VÆLITH-Sicherungsstruktur</string>
 </resources>

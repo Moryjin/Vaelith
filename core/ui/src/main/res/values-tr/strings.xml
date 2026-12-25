@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Yaratıcılık Süpernovası</string>
     <string name="vx_2216">Sonsuzluk Tüyü</string>
     <string name="vx_2217">Tam Kraliyet Tacı</string>
+    <string name="vx_2218">Not: Performansı korumak için %2$s sayfadan yalnızca ilk %1$s sayfa içe aktarıldı.</string>
+    <string name="vx_2219">Gizli notları geri yüklemek için önce kasayı açın</string>
+    <string name="vx_2220">200 Çıkartma Albümü</string>
+    <string name="vx_2221">Kartı Düzenle</string>
+    <string name="vx_2222">Soru</string>
+    <string name="vx_2223">Cevap</string>
+    <string name="vx_2224">Canlı gömme içeren görevleri değiştirmek için düzenleme moduna geçin</string>
+    <string name="vx_2225">Bu klasörde derlenecek uygun not yok</string>
+    <string name="vx_2226">Son tarihten önce yazma günü kalmadı — %1$s kelime kaldı (dinlenme günlerini veya tarihi düzenleyin).</string>
+    <string name="vx_2227">Yoğun tempo: %1$s kelime/gün (%2$s yazma günü kaldı)</string>
+    <string name="vx_2228">Çöp Kutusunda</string>
+    <string name="vx_2229">Ölüm %1$s</string>
+    <string name="vx_2230">%1$s atlandı</string>
+    <string name="vx_2231">Kasa Geneli Değiştirmeyi Onayla</string>
+    <string name="vx_2232">Değiştirme metni boş! %2$s nottaki %1$s eşleşme silinecek (sürüm anlık görüntüleri otomatik kaydedilir).</string>
+    <string name="vx_2233">%2$s nottaki %1$s eşleşme değiştirilecek (sürüm anlık görüntüleri otomatik kaydedilir).</string>
+    <string name="vx_2234">Not içe aktarıldı ✨ (Uyarı: QR kapasitesi nedeniyle orijinal metnin bir kısmı kırpıldı)</string>
+    <string name="vx_2235">Geçersiz yedekleme dosyası</string>
+    <string name="vx_2236">Geçersiz yedekleme biçimi</string>
+    <string name="vx_2237">Bu dosya geçerli bir VÆLITH yedekleme yapısı içermiyor</string>
 </resources>

@@ -202,8 +202,13 @@ object SelectivePdfExportEngine {
                 textSize = 12.5f
                 typeface = bodyTypeface
             }
+            val hasRtl = assembledText.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\u08A0'..'\u08FF' || it in '\u0590'..'\u05FF' }
             val layout = StaticLayout.Builder
                 .obtain(assembledText, 0, assembledText.length, textPaint, contentWidth)
+                .setTextDirection(
+                    if (hasRtl) android.text.TextDirectionHeuristics.RTL
+                    else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
+                )
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(4f, 1.32f)
                 .setIncludePad(true)

@@ -2217,4 +2217,24 @@
     <string name="vx_2215">创意超新星</string>
     <string name="vx_2216">永恒至高羽笔</string>
     <string name="vx_2217">至臻皇冠</string>
+    <string name="vx_2218">注意：为保持流畅性能，仅导入了共 %2$s 页中的前 %1$s 页。</string>
+    <string name="vx_2219">请先解锁保险库以恢复私密笔记</string>
+    <string name="vx_2220">200 枚贴纸图鉴</string>
+    <string name="vx_2221">编辑卡片</string>
+    <string name="vx_2222">问题</string>
+    <string name="vx_2223">答案</string>
+    <string name="vx_2224">含实时嵌入内容时，请切换到编辑模式再勾选任务</string>
+    <string name="vx_2225">此文件夹中没有可供汇编的笔记</string>
+    <string name="vx_2226">截止日期前已无剩余写作日——还差 %1$s 字（请调整休息日或截止日期）。</string>
+    <string name="vx_2227">高强度进度：每天 %1$s 字（剩余 %2$s 个写作日）</string>
+    <string name="vx_2228">在回收站中</string>
+    <string name="vx_2229">卒于 %1$s</string>
+    <string name="vx_2230">已跳过 %1$s 项</string>
+    <string name="vx_2231">确认全库替换</string>
+    <string name="vx_2232">替换文本为空！将删除 %2$s 篇笔记中的 %1$s 处匹配（会先自动保存版本快照）。</string>
+    <string name="vx_2233">将替换 %2$s 篇笔记中的 %1$s 处匹配（会先自动保存版本快照）。</string>
+    <string name="vx_2234">笔记已导入 ✨（提示：受限于二维码容量，原文部分内容已被截断）</string>
+    <string name="vx_2235">无效的备份文件</string>
+    <string name="vx_2236">无效的备份格式</string>
+    <string name="vx_2237">此文件不包含有效的 VÆLITH 备份结构</string>
 </resources>

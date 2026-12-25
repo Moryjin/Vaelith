@@ -38,7 +38,7 @@ object MoriyumiMarkdownVaultEngine {
         val cleanName = fileName.trim()
         require(
             cleanName.isNotEmpty() &&
-                !cleanName.contains("..") &&
+                (candidateFile == null || !cleanName.contains("..")) &&
                 !cleanName.contains('/') &&
                 !cleanName.contains('\\') &&
                 !cleanName.contains('\u0000'),
@@ -74,32 +74,40 @@ object MoriyumiMarkdownVaultEngine {
         val frontmatterTags = mutableListOf<String>()
 
         if (normalized.startsWith("---\n")) {
-            val endIdx = normalized.indexOf("\n---", startIndex = 4)
-            if (endIdx > 0) {
+            val nlEnd = normalized.indexOf("\n---\n", startIndex = 4)
+            val eofEnd = if (nlEnd < 0 && normalized.endsWith("\n---")) normalized.length - 4 else -1
+            val endIdx = if (nlEnd >= 4) nlEnd else eofEnd
+            if (endIdx >= 4) {
                 val fmBlock = normalized.substring(4, endIdx)
-                body = normalized.substring(endIdx + 4).trimStart('\n')
-                var inTagsList = false
-                fmBlock.lines().forEach { line ->
-                    val trimmed = line.trim()
-                    when {
-                        trimmed.startsWith("title:", ignoreCase = true) -> {
-                            inTagsList = false
-                            frontmatterTitle = trimmed.substringAfter(":").trim().trim('"', '\'')
-                        }
-                        trimmed.startsWith("tags:", ignoreCase = true) -> {
-                            val rawAfter = trimmed.substringAfter(":").trim()
-                            inTagsList = rawAfter.isEmpty()
-                            val inline = rawAfter.trim('[', ']')
-                            inline.split(',', ' ').map { it.trim().trimStart('#', '"', '\'') }
-                                .filter { it.isNotBlank() }
-                                .forEach { frontmatterTags.add(it) }
-                        }
-                        inTagsList && trimmed.startsWith("- ") -> {
-                            val tag = trimmed.drop(2).trim().trimStart('#', '"', '\'')
-                            if (tag.isNotBlank()) frontmatterTags.add(tag)
-                        }
-                        trimmed.isNotEmpty() && !trimmed.startsWith("#") -> {
-                            inTagsList = false
+                val looksLikeYaml = fmBlock.lines().any { line ->
+                    val t = line.trim()
+                    t.isNotEmpty() && Regex("""^[A-Za-z0-9_-]+\s*:""").containsMatchIn(t)
+                }
+                if (looksLikeYaml) {
+                    body = if (nlEnd >= 4) normalized.substring(endIdx + 5).trimStart('\n') else ""
+                    var inTagsList = false
+                    fmBlock.lines().forEach { line ->
+                        val trimmed = line.trim()
+                        when {
+                            trimmed.startsWith("title:", ignoreCase = true) -> {
+                                inTagsList = false
+                                frontmatterTitle = trimmed.substringAfter(":").trim().trim('"', '\'')
+                            }
+                            trimmed.startsWith("tags:", ignoreCase = true) -> {
+                                val rawAfter = trimmed.substringAfter(":").trim()
+                                inTagsList = rawAfter.isEmpty()
+                                val inline = rawAfter.trim('[', ']')
+                                inline.split(',', ' ').map { it.trim().trimStart('#', '"', '\'') }
+                                    .filter { it.isNotBlank() }
+                                    .forEach { frontmatterTags.add(it) }
+                            }
+                            inTagsList && trimmed.startsWith("- ") -> {
+                                val tag = trimmed.drop(2).trim().trimStart('#', '"', '\'')
+                                if (tag.isNotBlank()) frontmatterTags.add(tag)
+                            }
+                            trimmed.isNotEmpty() && !trimmed.startsWith("#") -> {
+                                inTagsList = false
+                            }
                         }
                     }
                 }
@@ -139,7 +147,12 @@ object MoriyumiMarkdownVaultEngine {
         val tags = MoriyumiKnowledgeEngine.extractInlineTags(content)
         val sb = StringBuilder(content.length + 128 + checklistItems.size * 32)
         sb.append("---\n")
-        sb.append("title: \"").append(cleanTitle.replace("\"", "'")).append("\"\n")
+        val yamlSafeTitle = cleanTitle
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", " ")
+            .replace("\n", " ")
+        sb.append("title: \"").append(yamlSafeTitle).append("\"\n")
         if (tags.isNotEmpty()) {
             sb.append("tags: [").append(tags.joinToString(", ")).append("]\n")
         }

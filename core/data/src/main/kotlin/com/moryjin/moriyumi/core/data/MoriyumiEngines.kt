@@ -198,13 +198,15 @@ object MoriyumiGamificationEngine {
         val provisionalXp = current.totalXp + baseXp + dailyGoalBonusXp
 
         // Calm milestone detection across all 6 metrics: at most ONE meaningful milestone award per write save — zero spam.
+        // All 6 metrics rely uniformly on `ms.id !in unlockedMilestones` + `value >= ms.targetValue` so multi-threshold
+        // saves, bonus XP crossings, and app upgrades never permanently skip rewards.
         val newlyCrossedMilestone = MILESTONES.firstOrNull { ms ->
             if (ms.id in unlockedMilestones) return@firstOrNull false
             when (ms.metric) {
                 MilestoneMetric.WORDS -> newTotalWords >= ms.targetValue
-                MilestoneMetric.STREAK -> nextLongest >= ms.targetValue && current.longestStreak < ms.targetValue
-                MilestoneMetric.DAILY_GOALS -> nextTotalGoalDays >= ms.targetValue && current.totalGoalDaysCompleted < ms.targetValue
-                MilestoneMetric.XP -> provisionalXp >= ms.targetValue && current.totalXp < ms.targetValue
+                MilestoneMetric.STREAK -> nextLongest >= ms.targetValue
+                MilestoneMetric.DAILY_GOALS -> nextTotalGoalDays >= ms.targetValue
+                MilestoneMetric.XP -> provisionalXp >= ms.targetValue
                 MilestoneMetric.TREES -> current.completedTreeIds.size >= ms.targetValue
                 MilestoneMetric.STICKERS -> unlockedSet.size >= ms.targetValue
             }
@@ -296,6 +298,17 @@ object MoriyumiBackupEngine {
 
     fun encode(bundle: MoriyumiBackupBundle): String = json.encodeToString(bundle)
     fun decode(rawJson: String): Result<MoriyumiBackupBundle> = runCatching {
-        json.decodeFromString<MoriyumiBackupBundle>(rawJson)
+        val clean = rawJson.trimStart('\uFEFF').trim()
+        require(clean.startsWith("{")) { tr("ملف النسخة الاحتياطية غير صالح") }
+        val root = json.parseToJsonElement(clean)
+        require(root is kotlinx.serialization.json.JsonObject) { tr("تنسيق النسخة الاحتياطية غير صالح") }
+        val hasVersion = "version" in root
+        val hasCollection = "notes" in root || "folders" in root || "tags" in root ||
+            "gamification" in root || "diagrams" in root || "inkNotebooks" in root ||
+            "flashcards" in root || "authorStudio" in root
+        require(hasVersion && hasCollection) {
+            tr("هذا الملف لا يحتوي على بنية نسخة احتياطية صالحة لـ VÆLITH")
+        }
+        json.decodeFromString<MoriyumiBackupBundle>(clean)
     }
 }

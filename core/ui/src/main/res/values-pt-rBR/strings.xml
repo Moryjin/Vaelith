@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Supernova criativa</string>
     <string name="vx_2216">Pena suprema da eternidade</string>
     <string name="vx_2217">Coroa real completa</string>
+    <string name="vx_2218">Nota: apenas as primeiras %1$s de %2$s páginas foram importadas para manter o desempenho.</string>
+    <string name="vx_2219">Desbloqueie o cofre primeiro para restaurar as notas secretas</string>
+    <string name="vx_2220">Álbum de 200 adesivos</string>
+    <string name="vx_2221">Editar cartão</string>
+    <string name="vx_2222">Pergunta</string>
+    <string name="vx_2223">Resposta</string>
+    <string name="vx_2224">Mude para o modo de edição para marcar tarefas com transclusões ativas</string>
+    <string name="vx_2225">Nenhuma nota disponível para compilar nesta pasta</string>
+    <string name="vx_2226">Sem dias de escrita restantes antes do prazo — faltam %1$s palavras (ajuste os dias de descanso ou o prazo).</string>
+    <string name="vx_2227">Ritmo intenso: %1$s palavras/dia (%2$s dias de escrita restantes)</string>
+    <string name="vx_2228">Na lixeira</string>
+    <string name="vx_2229">Falecido em %1$s</string>
+    <string name="vx_2230">%1$s ignorados</string>
+    <string name="vx_2231">Confirmar substituição global</string>
+    <string name="vx_2232">O texto substituto está vazio! %1$s ocorrências em %2$s notas serão excluídas (um snapshot de versão será salvo antes).</string>
+    <string name="vx_2233">%1$s ocorrências em %2$s notas serão substituídas (um snapshot de versão será salvo antes).</string>
+    <string name="vx_2234">Nota importada ✨ (Aviso: parte do texto original foi cortada devido à capacidade do QR)</string>
+    <string name="vx_2235">Arquivo de backup inválido</string>
+    <string name="vx_2236">Formato de backup inválido</string>
+    <string name="vx_2237">Este arquivo não contém uma estrutura de backup VÆLITH válida</string>
 </resources>

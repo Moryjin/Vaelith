@@ -648,6 +648,50 @@ class MoriyumiStorage(context: Context) {
         }
     }
 
+    /** Scrubs plaintext chapter titles/synopses & linked references when a note is secret-locked or sealed as a Time Capsule. */
+    suspend fun scrubHiddenNoteFromAuthorStudio(noteId: String) {
+        updateAuthorStudio { ws ->
+            val affectedBookIds = ws.books
+                .filter { bk -> bk.chapters.any { it.noteId == noteId } }
+                .map { it.id }
+                .toSet()
+            val nextBooks = ws.books.map { bk ->
+                val filtered = bk.chapters.filterNot { it.noteId == noteId }
+                if (filtered.size == bk.chapters.size) bk
+                else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+            }
+            val nextEntities = ws.entities.map { ent ->
+                if (ent.linkedNoteId == noteId) ent.copy(linkedNoteId = null) else ent
+            }
+            val nextEvents = ws.timelineEvents.map { ev ->
+                if (ev.linkedChapterNoteId == noteId) ev.copy(linkedChapterNoteId = null) else ev
+            }
+            val nextPins = ws.mapPins.map { pin ->
+                if (pin.linkedNoteId == noteId) pin.copy(linkedNoteId = null) else pin
+            }
+            val nextComments = if (affectedBookIds.isEmpty()) {
+                ws.reviewCommentsByBookId
+            } else {
+                ws.reviewCommentsByBookId.filterKeys { it !in affectedBookIds }
+            }
+            ws.copy(
+                books = nextBooks,
+                entities = nextEntities,
+                timelineEvents = nextEvents,
+                mapPins = nextPins,
+                reviewCommentsByBookId = nextComments,
+            )
+        }
+    }
+
+    /** Atomically saves a batch of non-secret imported notes inside a single SQLite transaction. */
+    suspend fun saveNotesBatch(notes: List<NoteItem>) {
+        if (notes.isEmpty()) return
+        db.withTransaction {
+            notes.forEach { saveNote(it) }
+        }
+    }
+
     suspend fun saveFolder(folder: FolderItem) = db.folderDao().upsert(FolderEntity(folder.id, folder.name, folder.colorHex, folder.createdAtMs))
     suspend fun deleteFolder(id: String) {
         db.withTransaction {
@@ -821,6 +865,16 @@ class MoriyumiStorage(context: Context) {
                 mergedHistory
             }
             val incomingHasActivity = gam.totalXp > 0 || gam.totalWords > 0 || gam.unlockedStickerIds.isNotEmpty() || gam.dailyWordsHistory.isNotEmpty()
+            val mergedDailyDate = maxOf(cur.dailyWordsDate, gam.dailyWordsDate)
+            val mergedDailyWordsToday = when {
+                mergedDailyDate.isEmpty() -> maxOf(cur.dailyWordsToday, gam.dailyWordsToday)
+                cur.dailyWordsDate == mergedDailyDate && gam.dailyWordsDate == mergedDailyDate ->
+                    maxOf(cur.dailyWordsToday, gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                gam.dailyWordsDate == mergedDailyDate ->
+                    maxOf(gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                else ->
+                    maxOf(cur.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+            }
             cur.copy(
                 totalXp = maxOf(cur.totalXp, gam.totalXp),
                 totalWords = maxOf(cur.totalWords, gam.totalWords),
@@ -831,7 +885,12 @@ class MoriyumiStorage(context: Context) {
                 completedTreeIds = (cur.completedTreeIds + gam.completedTreeIds).distinct(),
                 unlockedMilestones = (cur.unlockedMilestones + gam.unlockedMilestones).distinct(),
                 dailyWordsHistory = prunedHistory,
+                dailyWordsDate = mergedDailyDate,
+                dailyWordsToday = mergedDailyWordsToday,
                 dailyWordGoal = if (incomingHasActivity && gam.dailyWordGoal > 0) gam.dailyWordGoal else cur.dailyWordGoal,
+                autoIncreaseGoalEnabled = if (incomingHasActivity) gam.autoIncreaseGoalEnabled else cur.autoIncreaseGoalEnabled,
+                goalIncreaseStep = if (incomingHasActivity && gam.goalIncreaseStep > 0) gam.goalIncreaseStep else cur.goalIncreaseStep,
+                goalIncreaseEveryDays = if (incomingHasActivity && gam.goalIncreaseEveryDays > 0) gam.goalIncreaseEveryDays else cur.goalIncreaseEveryDays,
                 dailyGoalStreak = maxOf(cur.dailyGoalStreak, gam.dailyGoalStreak),
                 longestDailyGoalStreak = maxOf(cur.longestDailyGoalStreak, gam.longestDailyGoalStreak),
                 dailyGoalLastMetDate = maxOf(cur.dailyGoalLastMetDate, gam.dailyGoalLastMetDate),

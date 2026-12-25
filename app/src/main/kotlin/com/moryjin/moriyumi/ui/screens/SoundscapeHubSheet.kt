@@ -75,31 +75,18 @@ fun SoundscapeHubSheet(
     val hapticsPreset = settings.resolvedHapticsPreset
     val activeLayers by vm.ambientSounds.activeMixLayers.collectAsState()
     val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
+    val selectedSleepMin by vm.ambientSounds.sleepPresetMinutes.collectAsState()
 
     var masterVolume by remember { mutableFloatStateOf(0.86f) }
-    var selectedSleepMin by remember {
-        mutableStateOf<Int?>(null)
-    }
 
-    // Keep selectedSleepMin synced when the sleep timer naturally finishes or stops externally
-    LaunchedEffect(sleepRemSec) {
-        if (sleepRemSec == null) {
-            selectedSleepMin = null
-        } else if (selectedSleepMin == null) {
-            val mins = ((sleepRemSec ?: 0) + 59) / 60
-            selectedSleepMin = listOf(15, 30, 60).firstOrNull { mins in (it - 2)..it }
-        }
-    }
-
-    fun applyMix(nextLayers: List<SoundscapeLayer>, sleepMin: Int? = selectedSleepMin) {
+    fun applyMix(nextLayers: List<SoundscapeLayer>) {
         if (nextLayers.isEmpty()) {
-            selectedSleepMin = null
             vm.ambientSounds.stop()
         } else {
             vm.setAmbientMixLayers(
                 layers = nextLayers,
                 masterVolume = masterVolume,
-                sleepTimerMinutes = sleepMin,
+                updateSleepTimer = false,
             )
         }
     }
@@ -152,7 +139,6 @@ fun SoundscapeHubSheet(
                         IconButton(
                             onClick = {
                                 VaelithHaptics.tick(view, hapticsPreset)
-                                selectedSleepMin = null
                                 vm.ambientSounds.stop()
                             },
                         ) {
@@ -317,8 +303,7 @@ fun SoundscapeHubSheet(
                                         .clip(RoundedCornerShape(9.dp))
                                         .clickable {
                                             VaelithHaptics.tick(view, hapticsPreset)
-                                            selectedSleepMin = minsVal
-                                            applyMix(activeLayers, sleepMin = minsVal)
+                                            vm.setAmbientSleepTimer(minsVal)
                                         },
                                 ) {
                                     Text(

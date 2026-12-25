@@ -59,7 +59,10 @@ object UniversalImporterEngine {
             }
             return importZipBundle(bytes)
         }
-        val text = bytes.toString(Charsets.UTF_8)
+        if (bytes.any { it == 0.toByte() }) {
+            return UniversalImportResult("Binary Rejected", emptyList(), 1, listOf("تم تجاهل ملف ثنائي غير نصي: $fileName"))
+        }
+        val text = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF')
         val trimmedStart = text.trimStart()
         return when {
             lower.endsWith(".json") || (trimmedStart.startsWith("{") && (trimmedStart.contains("\"textContent\"") || trimmedStart.contains("\"listContent\""))) ->
@@ -223,15 +226,15 @@ object UniversalImporterEngine {
     }
 
     fun importCsvTable(fileName: String, csvText: String): UniversalImportResult {
-        val lines = csvText.replace("\r\n", "\n").lines().filter { it.isNotBlank() }
-        if (lines.isEmpty()) return UniversalImportResult("CSV", emptyList(), 1)
-        val rows = lines.map { parseCsvRow(it) }
+        val rows = parseCsvRecords(csvText.trimStart('\uFEFF')).filter { row -> row.any { it.isNotEmpty() } }
+        if (rows.isEmpty()) return UniversalImportResult("CSV", emptyList(), 1)
         val header = rows.first()
+        fun escapeCell(raw: String): String = raw.replace("\r\n", "\n").replace("\n", "<br>").replace("|", "\\|").trim()
         val mdTable = buildString {
-            append("| ").append(header.joinToString(" | ")).append(" |\n")
+            append("| ").append(header.joinToString(" | ") { escapeCell(it) }).append(" |\n")
             append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
             rows.drop(1).forEach { r ->
-                val padded = (0 until header.size).map { i -> r.getOrElse(i) { "" } }
+                val padded = (0 until header.size).map { i -> escapeCell(r.getOrElse(i) { "" }) }
                 append("| ").append(padded.joinToString(" | ")).append(" |\n")
             }
         }.trim()
@@ -251,20 +254,36 @@ object UniversalImporterEngine {
         )
     }
 
+    private fun decodeHtmlEntities(raw: String): String {
+        val numericDecoded = Regex("""&#(x[0-9a-fA-F]{1,6}|\d{1,7});""").replace(raw) { m ->
+            val body = m.groupValues[1]
+            val code = if (body.startsWith("x", ignoreCase = true)) {
+                body.drop(1).toIntOrNull(16)
+            } else {
+                body.toIntOrNull(10)
+            }
+            if (code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else m.value
+        }
+        return numericDecoded
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+    }
+
     fun importHtmlNote(fileName: String, html: String): UniversalImportResult {
         val titleMatch = Regex("""<title>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .find(html)?.groupValues?.getOrNull(1)?.trim()
-        val plain = html
+            .find(html)?.groupValues?.getOrNull(1)?.trim()?.let(::decodeHtmlEntities)
+        val stripped = html
+            .replace(Regex("""<title[\s\S]*?</title>""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<script[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<style[\s\S]*?</style>""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
             .replace(Regex("""</(p|div|li|h[1-6])>""", RegexOption.IGNORE_CASE), "\n")
             .replace(Regex("""<[^>]+>"""), "")
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
+        val plain = decodeHtmlEntities(stripped)
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
         val now = System.currentTimeMillis()
@@ -344,9 +363,15 @@ object UniversalImporterEngine {
                         val contentBytes = if (entryCap > 0) readBounded(zis, entryCap) else null
                         if (contentBytes == null) {
                             skipped++
-                            warnings += "تم تجاوز ملف كبير جداً وإيقاف القراءة لحماية الذاكرة: $name"
-                            // Do NOT call closeEntry() on an oversized entry — ZipInputStream would decompress it completely!
-                            break
+                            val drainBudget = (remainingBudget - entryCap).coerceAtLeast(0L)
+                            val drained = VaelithApi24Compat.drainZipEntryBounded(zis, drainBudget)
+                            if (drained < 0L) {
+                                warnings += "تم تجاوز ملف كبير جداً وإيقاف القراءة لحماية الذاكرة: $name"
+                                // Do NOT call closeEntry() on a zip-bomb entry — abort stream safely.
+                                break
+                            }
+                            totalBytes += entryCap + drained
+                            warnings += "تم تجاوز ملف أكبر من الحد المسموح للملف الواحد (2 MB): $name"
                         } else {
                             totalBytes += contentBytes.size
                             if (totalBytes > MAX_TOTAL_BYTES) {
@@ -356,6 +381,7 @@ object UniversalImporterEngine {
                             val sub = importFileInternal(name, contentBytes, allowZip = false)
                             importedNotes += sub.notes
                             skipped += sub.skippedFiles
+                            warnings += sub.warnings
                         }
                     } else {
                         skipped++
@@ -392,29 +418,40 @@ object UniversalImporterEngine {
         }
     }
 
-    private fun parseCsvRow(line: String): List<String> {
-        val out = mutableListOf<String>()
-        val cur = StringBuilder()
+    private fun parseCsvRecords(raw: String): List<List<String>> {
+        val text = raw.replace("\r\n", "\n").replace("\r", "\n")
+        val records = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        val cell = StringBuilder()
         var inQuotes = false
         var i = 0
-        while (i < line.length) {
-            val ch = line[i]
+        while (i < text.length) {
+            val ch = text[i]
             when {
-                ch == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
-                    cur.append('"')
+                ch == '"' && inQuotes && i + 1 < text.length && text[i + 1] == '"' -> {
+                    cell.append('"')
                     i++
                 }
                 ch == '"' -> inQuotes = !inQuotes
                 ch == ',' && !inQuotes -> {
-                    out += cur.toString().trim()
-                    cur.clear()
+                    row += cell.toString().trim()
+                    cell.clear()
                 }
-                else -> cur.append(ch)
+                ch == '\n' && !inQuotes -> {
+                    row += cell.toString().trim()
+                    cell.clear()
+                    records += row
+                    row = mutableListOf()
+                }
+                else -> cell.append(ch)
             }
             i++
         }
-        out += cur.toString().trim()
-        return out
+        if (cell.isNotEmpty() || row.isNotEmpty()) {
+            row += cell.toString().trim()
+            records += row
+        }
+        return records
     }
 
     private fun readBounded(zis: ZipInputStream, maxBytes: Int): ByteArray? {

@@ -1466,8 +1466,8 @@ private fun DrawScope.drawSubBranchesRecursive(
         val angleSpread = (-0.85f + (idx.toFloat() / kids.size.coerceAtLeast(1).toFloat()) * 1.7f)
         val dist = (68f - depth * 6f).coerceAtLeast(40f) * zoom
         val defaultPos = Offset(
-            (parentPos.x + (parentSide * 0.45f + sin(angleSpread)) * dist).coerceIn(32f, w - 32f),
-            (parentPos.y - (0.75f + cos(angleSpread) * 0.35f) * dist).coerceIn(32f, h - 48f),
+            parentPos.x + (parentSide * 0.45f + sin(angleSpread)) * dist,
+            parentPos.y - (0.75f + cos(angleSpread) * 0.35f) * dist,
         )
         val cpx = child.posX
         val cpy = child.posY

@@ -2217,4 +2217,24 @@
     <string name="vx_2215">Creative Supernova</string>
     <string name="vx_2216">Ultimate Quill of Eternity</string>
     <string name="vx_2217">Complete Royal Crown</string>
+    <string name="vx_2218">Note: Only the first %1$s of %2$s pages were imported to keep performance smooth.</string>
+    <string name="vx_2219">Unlock the vault first to restore secret notes</string>
+    <string name="vx_2220">200-Sticker Album</string>
+    <string name="vx_2221">Edit Card</string>
+    <string name="vx_2222">Question</string>
+    <string name="vx_2223">Answer</string>
+    <string name="vx_2224">Switch to Edit mode to toggle tasks inside live transclusions</string>
+    <string name="vx_2225">No eligible notes available to compile in this folder</string>
+    <string name="vx_2226">No writing days left before the deadline — %1$s words remaining (adjust rest days or deadline).</string>
+    <string name="vx_2227">Intensive pace: %1$s words/day (%2$s writing days left)</string>
+    <string name="vx_2228">In Trash</string>
+    <string name="vx_2229">Died %1$s</string>
+    <string name="vx_2230">Skipped %1$s</string>
+    <string name="vx_2231">Confirm Vault-Wide Replace</string>
+    <string name="vx_2232">Replacement is empty! %1$s matches across %2$s notes will be deleted (automatic version snapshots are saved first).</string>
+    <string name="vx_2233">%1$s matches across %2$s notes will be replaced (automatic version snapshots are saved first).</string>
+    <string name="vx_2234">Note imported ✨ (Notice: part of the original text was truncated due to QR capacity)</string>
+    <string name="vx_2235">Invalid backup file</string>
+    <string name="vx_2236">Invalid backup format</string>
+    <string name="vx_2237">This file does not contain a valid VÆLITH backup structure</string>
 </resources>

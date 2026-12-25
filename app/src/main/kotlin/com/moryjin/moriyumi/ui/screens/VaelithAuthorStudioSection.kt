@@ -322,7 +322,7 @@ internal fun VaelithAuthorStudioSection(
             if (activeBook != null && !showNewBookForm) {
                 val summaryById = remember(summaries) { summaries.associateBy { it.id } }
                 val liveBookWords = remember(activeBook.chapters, summaryById) {
-                    activeBook.chapters.sumOf { ch -> summaryById[ch.noteId]?.cachedWordCount ?: ch.wordCount }
+                    activeBook.chapters.sumOf { ch -> summaryById[ch.noteId]?.cachedWordCount ?: 0 }
                 }
                 val resolvedEntities = remember(workspace, activeBook) {
                     VaelithAuthorSuiteEngine.resolveEntitiesForBook(workspace, activeBook)
@@ -412,18 +412,33 @@ internal fun VaelithAuthorStudioSection(
                                 trf("متبقي %1\$s كلمة — حدّد موعد تسليم لحساب حصتك اليومية تلقائياً.", pace.remainingWords)
                             VaelithAuthorSuiteEngine.DeadlinePaceStatus.OVERDUE ->
                                 trf("تجاوزت موعد التسليم — المتبقي %1\$s كلمة.", pace.remainingWords)
-                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.ON_TRACK,
-                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.BEHIND,
-                            -> trf(
+                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.ON_TRACK -> trf(
                                 "الحصة اليومية المطلوبة: %1\$s كلمة/يوم (%2\$s يوم كتابة متبقٍ)",
                                 pace.requiredWordsPerWritingDay,
                                 pace.writingDaysRemaining,
                             )
+                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.BEHIND ->
+                                if (pace.writingDaysRemaining <= 0) {
+                                    trf("لا توجد أيام كتابة متبقية قبل الموعد — المتبقي %1\$s كلمة (عدّل أيام الراحة أو الموعد).", pace.remainingWords)
+                                } else {
+                                    trf(
+                                        "وتيرة مكثفة: %1\$s كلمة/يوم (%2\$s يوم كتابة متبقٍ)",
+                                        pace.requiredWordsPerWritingDay,
+                                        pace.writingDaysRemaining,
+                                    )
+                                }
+                        }
+                        val paceAccent = when (pace.status) {
+                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.OVERDUE,
+                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.BEHIND,
+                            -> c.error
+                            VaelithAuthorSuiteEngine.DeadlinePaceStatus.COMPLETED -> c.success
+                            else -> c.primary
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = c.primary.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, c.primary.copy(alpha = 0.35f)),
+                            color = paceAccent.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, paceAccent.copy(alpha = 0.38f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -679,7 +694,10 @@ internal fun VaelithAuthorStudioSection(
                         } else {
                             val sortedChapters = activeBook.chapters.sortedBy { it.orderIndex }
                             sortedChapters.forEachIndexed { idx, ch ->
-                                val liveCount = summaryById[ch.noteId]?.cachedWordCount ?: ch.wordCount
+                                val liveSummary = summaryById[ch.noteId]
+                                val isChapterAvailable = liveSummary != null
+                                val liveCount = liveSummary?.cachedWordCount ?: 0
+                                val liveTitle = liveSummary?.displayTitle?.takeIf { it.isNotBlank() } ?: ch.title
                                 val statusColor = runCatching { Color(android.graphics.Color.parseColor(ch.status.colorHex)) }.getOrDefault(c.primary)
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -696,9 +714,9 @@ internal fun VaelithAuthorStudioSection(
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                                                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(statusColor))
                                                 Text(
-                                                    text = "${idx + 1}. ${ch.title}",
+                                                    text = if (isChapterAvailable) "${idx + 1}. $liveTitle" else "${idx + 1}. $liveTitle (${tr("في السلة")})",
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = c.foreground,
+                                                    color = if (isChapterAvailable) c.foreground else c.muted,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -807,12 +825,14 @@ internal fun VaelithAuthorStudioSection(
                                                     modifier = Modifier.size(30.dp),
                                                 ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                                 IconButton(
+                                                    enabled = isChapterAvailable,
                                                     onClick = {
+                                                        if (!isChapterAvailable) return@IconButton
                                                         onDismissSheet()
                                                         onOpenNote(ch.noteId)
                                                     },
                                                     modifier = Modifier.size(30.dp),
-                                                ) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = c.primary, modifier = Modifier.size(16.dp)) }
+                                                ) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = if (isChapterAvailable) c.primary else c.muted.copy(alpha = 0.4f), modifier = Modifier.size(16.dp)) }
                                                 IconButton(
                                                     onClick = {
                                                         updateActiveBook { bk ->
@@ -1167,8 +1187,12 @@ internal fun VaelithAuthorStudioSection(
                                                 Text("· ${tr("سلسلة")}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8))
                                             }
                                         }
-                                        if (ent.birthYear != null) {
-                                            val span = if (ent.deathYear != null) "${ent.birthYear} – ${ent.deathYear}" else trf("مواليد %1\$s", ent.birthYear)
+                                        if (ent.birthYear != null || ent.deathYear != null) {
+                                            val span = when {
+                                                ent.birthYear != null && ent.deathYear != null -> "${ent.birthYear} – ${ent.deathYear}"
+                                                ent.birthYear != null -> trf("مواليد %1\$s", ent.birthYear)
+                                                else -> trf("وفاة %1\$s", ent.deathYear!!)
+                                            }
                                             Text(span, style = MaterialTheme.typography.labelSmall, color = c.muted)
                                         }
                                         if (ent.summary.isNotBlank()) {
@@ -1203,6 +1227,7 @@ internal fun VaelithAuthorStudioSection(
                         var aboutDraft by remember(activeBook.id) { mutableStateOf(cfg.aboutAuthorText) }
                         val latestDedication by rememberUpdatedState(dedicationDraft)
                         val latestAbout by rememberUpdatedState(aboutDraft)
+                        val latestCfg by rememberUpdatedState(cfg)
                         val flushBookId = activeBook.id
                         LaunchedEffect(activeBook.id, dedicationDraft, aboutDraft) {
                             if (dedicationDraft == cfg.dedicationText && aboutDraft == cfg.aboutAuthorText) return@LaunchedEffect
@@ -1218,7 +1243,7 @@ internal fun VaelithAuthorStudioSection(
                         }
                         DisposableEffect(flushBookId) {
                             onDispose {
-                                if (!isDecoySession && (latestDedication != cfg.dedicationText || latestAbout != cfg.aboutAuthorText)) {
+                                if (!isDecoySession && (latestDedication != latestCfg.dedicationText || latestAbout != latestCfg.aboutAuthorText)) {
                                     vm.updateAuthorStudio { ws ->
                                         ws.copy(
                                             books = ws.books.map { bk ->

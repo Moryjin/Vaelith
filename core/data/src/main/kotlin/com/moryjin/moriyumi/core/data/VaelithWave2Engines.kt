@@ -148,17 +148,30 @@ data class VaelithWrappedReport(
 object VaelithWrappedEngine {
 
     /** Computes rich personal writing insights purely from [NoteSummary] (zero full content read — H1 safe). */
-    fun buildReport(summaries: List<NoteSummary>, nowMs: Long = System.currentTimeMillis()): VaelithWrappedReport {
+    fun buildReport(
+        summaries: List<NoteSummary>,
+        nowMs: Long = System.currentTimeMillis(),
+        tags: List<com.moryjin.moriyumi.core.model.TagItem> = emptyList(),
+    ): VaelithWrappedReport {
         val publicNotes = summaries.filter {
             !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
         }
+        val tagNameById = tags.associate { it.id to it.name.trim().lowercase().removePrefix("#") }
         val totalWords = publicNotes.sumOf { it.cachedWordCount.coerceAtLeast(0) }
         val totalReadingMin = ((totalWords + 179) / 180).coerceAtLeast(if (totalWords > 0) 1 else 0)
         val tagFreq = HashMap<String, Int>()
         for (n in publicNotes) {
+            val perNoteTags = HashSet<String>()
             for (tag in n.cachedInlineTags) {
-                val clean = tag.trim().lowercase()
-                if (clean.isNotEmpty()) tagFreq[clean] = (tagFreq[clean] ?: 0) + 1
+                val clean = tag.trim().lowercase().removePrefix("#")
+                if (clean.isNotEmpty()) perNoteTags.add(clean)
+            }
+            for (tid in n.tagIds) {
+                val clean = tagNameById[tid].orEmpty()
+                if (clean.isNotEmpty()) perNoteTags.add(clean)
+            }
+            for (clean in perNoteTags) {
+                tagFreq[clean] = (tagFreq[clean] ?: 0) + 1
             }
         }
         val topTags = tagFreq.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value }

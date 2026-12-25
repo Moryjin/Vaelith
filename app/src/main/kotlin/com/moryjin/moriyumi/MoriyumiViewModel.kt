@@ -211,6 +211,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     private val _selectedInlineTagFilter = MutableStateFlow<String?>(null)
     val selectedInlineTagFilter: StateFlow<String?> = _selectedInlineTagFilter.asStateFlow()
 
+    private val _externallyMutatedNoteIds = MutableStateFlow<Pair<Long, Set<String>>>(0L to emptySet())
+    val externallyMutatedNoteIds: StateFlow<Pair<Long, Set<String>>> = _externallyMutatedNoteIds.asStateFlow()
+
     data class FocusSessionUiState(
         val isActive: Boolean = false,
         val startedAtMs: Long = 0L,
@@ -231,7 +234,17 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         scope = viewModelScope,
         settingsFlow = rawSettings,
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
-        onDecoySessionChanged = { _decoySessionActive.value = it },
+        onDecoySessionChanged = { decoyActive ->
+            _decoySessionActive.value = decoyActive
+            if (decoyActive) {
+                _selectedFolderFilter.value = null
+                _selectedInlineTagFilter.value = null
+                _selectedColorFilter.value = null
+                _recentUnlockedSticker.value = null
+                focusCoordinator.dismissDailyGoalBanner()
+                ambientSounds.stop()
+            }
+        },
     )
 
     private val focusCoordinator = FocusAndTourCoordinator(
@@ -253,8 +266,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         selectedFolderFilterFlow = selectedFolderFilter,
         onOpenTab = ::openTab,
         onStickerUnlocked = { st ->
-            _recentUnlockedSticker.value = st
-            achievementSounds.playForRarity(st.rarity)
+            if (!settings.value.quietAchievements) {
+                _recentUnlockedSticker.value = st
+                achievementSounds.playForRarity(st.rarity)
+            }
         },
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
     )
@@ -265,8 +280,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         todayDateKeyProvider = ::todayDateKey,
         onOpenTab = ::openTab,
         onStickerUnlocked = { st ->
-            _recentUnlockedSticker.value = st
-            achievementSounds.playForRarity(st.rarity)
+            if (!settings.value.quietAchievements) {
+                _recentUnlockedSticker.value = st
+                achievementSounds.playForRarity(st.rarity)
+            }
         },
         onRefreshStickyWidget = ::refreshStickyWidgetAsync,
     )
@@ -291,8 +308,18 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         _sensitiveScreenHoldCount.value = (_sensitiveScreenHoldCount.value - 1).coerceAtLeast(0)
     }
 
-    val focusSession: StateFlow<FocusSessionUiState> get() = focusCoordinator.focusSession
-    val dailyGoalBannerMessage: StateFlow<String?> get() = focusCoordinator.dailyGoalBannerMessage
+    val focusSession: StateFlow<FocusSessionUiState> = kotlinx.coroutines.flow.combine(
+        focusCoordinator.focusSession,
+        _decoySessionActive,
+    ) { sess, decoy -> if (decoy) FocusSessionUiState(isActive = false) else sess }.stateIn(
+        viewModelScope, SharingStarted.Eagerly, FocusSessionUiState(),
+    )
+    val dailyGoalBannerMessage: StateFlow<String?> = kotlinx.coroutines.flow.combine(
+        focusCoordinator.dailyGoalBannerMessage,
+        _decoySessionActive,
+    ) { msg, decoy -> if (decoy) null else msg }.stateIn(
+        viewModelScope, SharingStarted.Eagerly, null,
+    )
 
     init {
         viewModelScope.launch {
@@ -451,13 +478,19 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         layers: List<com.moryjin.moriyumi.core.data.SoundscapeLayer>,
         masterVolume: Float = 0.86f,
         sleepTimerMinutes: Int? = null,
+        updateSleepTimer: Boolean = false,
     ) {
         ambientSounds.setMixLayers(
             scope = viewModelScope,
             layers = layers,
             masterVolume = masterVolume,
             sleepTimerMinutes = sleepTimerMinutes,
+            updateSleepTimer = updateSleepTimer,
         )
+    }
+
+    fun setAmbientSleepTimer(sleepTimerMinutes: Int?) {
+        ambientSounds.setSleepTimer(viewModelScope, sleepTimerMinutes)
     }
 
     suspend fun importVaelithPackageBytes(bytes: ByteArray, passphrase: String? = null): Result<String> = runCatching {
@@ -494,10 +527,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun importUniversalNotes(notes: List<NoteItem>): Int {
-        if (_decoySessionActive.value) return 0
-        var importedCount = 0
-        notes.forEach { n ->
-            val sanitized = n.copy(
+        if (_decoySessionActive.value || notes.isEmpty()) return 0
+        val sanitizedList = notes.map { n ->
+            n.copy(
                 id = UUID.randomUUID().toString(),
                 attachments = emptyList(),
                 sourcePdfUri = null,
@@ -506,11 +538,10 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 isTrashed = false,
                 trashedAtMs = null,
             )
-            storage.saveNote(sanitized)
-            importedCount++
         }
-        if (importedCount > 0) refreshStickyWidgetAsync()
-        return importedCount
+        storage.saveNotesBatch(sanitizedList)
+        refreshStickyWidgetAsync()
+        return sanitizedList.size
     }
 
     suspend fun loadNoteById(noteId: String): NoteItem? = withContext(Dispatchers.IO) {
@@ -1088,17 +1119,15 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 }
                 focusCoordinator.addSessionWords(deltaWords)
                 val isQuiet = settings.value.quietAchievements
-                if (newlyUnlocked != null) {
+                if (newlyUnlocked != null && !isQuiet) {
                     achievementSounds.playForRarity(newlyUnlocked!!.rarity)
-                    if (!isQuiet) {
-                        _recentUnlockedSticker.value = newlyUnlocked
-                    }
+                    _recentUnlockedSticker.value = newlyUnlocked
                 }
                 newlyMetGoal?.let { (streakDays, metGoal) ->
-                    if (newlyUnlocked == null) {
-                        achievementSounds.playDailyGoalFanfare()
-                    }
                     if (!isQuiet) {
+                        if (newlyUnlocked == null) {
+                            achievementSounds.playDailyGoalFanfare()
+                        }
                         val escNote = escalatedGoalTo?.let { trf(" · تم ترقية هدفك القادم تلقائياً إلى %1\$s كلمة!", it) }.orEmpty()
                         focusCoordinator.setDailyGoalBanner(trf("أنجزت هدف اليوم (%1\$s كلمة)! السلسلة: %2\$s يوم (+120 XP)%3\$s", metGoal, streakDays, escNote))
                     }
@@ -1223,7 +1252,6 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         if (_decoySessionActive.value) return
         viewModelScope.launch {
             val cur = storage.getNoteById(noteId) ?: return@launch
-            if (cur.isSecretLocked && cur.isLockedContentUnavailable) return@launch
             val nextTags = if (tagId in cur.tagIds) cur.tagIds - tagId else cur.tagIds + tagId
             storage.saveNote(cur.copy(tagIds = nextTags, updatedAtMs = System.currentTimeMillis()))
         }
@@ -1233,13 +1261,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         withContext(Dispatchers.Default) {
             if (_decoySessionActive.value || query.isEmpty()) return@withContext 0 to 0
             val (notes, _, _) = storage.snapshotAllForBackup()
-            val res = com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine.replaceAcrossNotes(
+            val (totalHits, affectedNotes) = com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine.previewAcrossNotes(
                 notes = notes,
                 query = query,
-                replacement = query,
                 ignoreCase = ignoreCase,
             )
-            res.affectedNoteIds.size to res.totalReplacements
+            affectedNotes to totalHits
         }
 
     suspend fun applyVaultFindReplace(
@@ -1249,6 +1276,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     ): Pair<Int, Int> = withContext(Dispatchers.Default) {
         if (_decoySessionActive.value || query.isEmpty()) return@withContext 0 to 0
         val (notes, _, _) = storage.snapshotAllForBackup()
+        val origById = notes.associateBy { it.id }
         val res = com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine.replaceAcrossNotes(
             notes = notes,
             query = query,
@@ -1256,26 +1284,41 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             ignoreCase = ignoreCase,
         )
         res.updatedNotes.forEach { updated ->
+            origById[updated.id]?.let { orig ->
+                runCatching { storage.recordSnapshot(orig.id, orig.title, orig.content) }
+            }
             storage.saveNote(updated)
+            val existingCards = storage.getFlashcardsForNoteOnce(updated.id)
+            val extracted = FlashcardSm2Engine.extractFromNote(updated.id, updated.content, existingCards)
+            storage.replaceFlashcardsForNote(updated.id, extracted)
         }
-        if (res.updatedNotes.isNotEmpty()) refreshStickyWidgetAsync()
+        if (res.updatedNotes.isNotEmpty()) {
+            _externallyMutatedNoteIds.value = System.currentTimeMillis() to res.affectedNoteIds.toSet()
+            refreshStickyWidgetAsync()
+        }
         res.affectedNoteIds.size to res.totalReplacements
     }
 
-    suspend fun resolveTransclusionsForReading(sourceContent: String): String =
+    suspend fun resolveTransclusionsForReading(sourceContent: String, rootTitle: String? = null): String =
         withContext(Dispatchers.Default) {
             if (_decoySessionActive.value || !sourceContent.contains("![[")) return@withContext sourceContent
             val nowMs = System.currentTimeMillis()
             val (notes, _, _) = storage.snapshotAllForBackup()
-            val eligible = notes.filter {
-                !it.isTrashed && !it.isSecretLocked && !it.isLockedContentUnavailable &&
-                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            val byKey = LinkedHashMap<String, String>()
+            notes.forEach { n ->
+                if (!n.isTrashed && !n.isSecretLocked && !n.isLockedContentUnavailable &&
+                    (n.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+                ) {
+                    val key = com.moryjin.moriyumi.core.data.TransclusionResolver.normalizeKey(n.title)
+                    if (key.isNotEmpty() && key !in byKey) byKey[key] = n.content
+                }
             }
             com.moryjin.moriyumi.core.data.TransclusionResolver.resolve(
                 sourceContent = sourceContent,
                 lookupByTitle = { titleQuery ->
-                    MoriyumiKnowledgeEngine.resolveTargetNote(titleQuery, eligible)?.content
+                    byKey[com.moryjin.moriyumi.core.data.TransclusionResolver.normalizeKey(titleQuery)]
                 },
+                rootTitle = rootTitle,
             )
         }
 
@@ -1323,14 +1366,24 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     fun createTag(name: String, colorHex: String) {
         if (_decoySessionActive.value) return
-        val clean = name.trim()
+        val clean = name.trim().removePrefix("#").trim()
         if (clean.isEmpty()) return
-        viewModelScope.launch { storage.saveTag(TagItem("tag-${UUID.randomUUID()}", clean, colorHex)) }
+        viewModelScope.launch {
+            val existing = storage.tags.first()
+            if (existing.any { it.name.equals(clean, ignoreCase = true) }) return@launch
+            storage.saveTag(TagItem("tag-${UUID.randomUUID()}", clean, colorHex))
+        }
     }
 
     fun deleteTag(id: String) {
         if (_decoySessionActive.value) return
-        viewModelScope.launch { storage.deleteTag(id) }
+        viewModelScope.launch {
+            val deletedName = storage.tags.first().firstOrNull { it.id == id }?.name
+            if (deletedName != null && _selectedInlineTagFilter.value.equals(deletedName, ignoreCase = true)) {
+                _selectedInlineTagFilter.value = null
+            }
+            storage.deleteTag(id)
+        }
     }
 
     // ==================== Idea Forest & 3D Solar System (delegated) ====================
@@ -1551,6 +1604,9 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             val cur = storage.getNoteById(noteId) ?: return@launch
             val updated = cur.copy(timeCapsuleUnlockAtMs = unlockAtMs, updatedAtMs = System.currentTimeMillis())
             storage.saveNote(updated)
+            if (unlockAtMs != null && unlockAtMs > System.currentTimeMillis()) {
+                runCatching { storage.scrubHiddenNoteFromAuthorStudio(noteId) }
+            }
             if (cur.isStatusBarPinned) {
                 if (unlockAtMs != null && unlockAtMs > System.currentTimeMillis()) {
                     NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = rawSettings.value.securityEnabled)
@@ -1613,6 +1669,23 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val next = FlashcardSm2Engine.review(card, grade)
             storage.saveFlashcard(next)
+        }
+    }
+
+    fun updateFlashcard(card: FlashcardItem, newFront: String, newBack: String) {
+        if (_decoySessionActive.value) return
+        val f = newFront.trim()
+        val b = newBack.trim()
+        if (f.isEmpty() || b.isEmpty()) return
+        viewModelScope.launch {
+            storage.saveFlashcard(card.copy(front = f, back = b))
+        }
+    }
+
+    fun deleteFlashcard(cardId: String) {
+        if (_decoySessionActive.value) return
+        viewModelScope.launch {
+            storage.deleteFlashcard(cardId)
         }
     }
 
@@ -1683,11 +1756,12 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun compileFolderOrTreeIntoBookNote(bookTitle: String, chapters: List<NoteItem>): String {
-        if (_decoySessionActive.value) return "decoy-note"
+        if (_decoySessionActive.value) return ""
         val nowMs = System.currentTimeMillis()
         val safeChapters = chapters.filter {
             !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
         }
+        if (safeChapters.isEmpty()) return ""
         val md = BookCompilerEngine.compileToMarkdown(
             bookTitle = bookTitle,
             authorName = settings.value.vaultName,

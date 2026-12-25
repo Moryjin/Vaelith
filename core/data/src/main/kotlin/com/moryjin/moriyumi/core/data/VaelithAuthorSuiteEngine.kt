@@ -157,8 +157,7 @@ object VaelithAuthorSuiteEngine {
         character: StoryBibleEntity,
         eventYear: Int?,
     ): CharacterAgeAtEvent {
-        val birth = character.birthYear
-        if (eventYear == null || birth == null) {
+        if (eventYear == null) {
             return CharacterAgeAtEvent(
                 entityId = character.id,
                 characterName = character.name,
@@ -166,8 +165,22 @@ object VaelithAuthorSuiteEngine {
                 status = CharacterAgeStatus.UNKNOWN_BIRTH,
             )
         }
-        val age = eventYear - birth
+        val birth = character.birthYear
         val death = character.deathYear
+        if (birth == null) {
+            val status = if (death != null && eventYear > death) {
+                CharacterAgeStatus.DECEASED
+            } else {
+                CharacterAgeStatus.UNKNOWN_BIRTH
+            }
+            return CharacterAgeAtEvent(
+                entityId = character.id,
+                characterName = character.name,
+                ageYears = null,
+                status = status,
+            )
+        }
+        val age = eventYear - birth
         val status = when {
             age < 0 -> CharacterAgeStatus.NOT_BORN_YET
             death != null && eventYear > death -> CharacterAgeStatus.DECEASED
@@ -391,16 +404,27 @@ object VaelithAuthorSuiteEngine {
         }
 
         val restSet = restWeekdays.filter { it in 1..7 }.toSet()
-        // Count inclusive days [todayEpochDay .. deadlineEpochDay] capped safely at 3650 days (10 years)
-        val span = (deltaDays + 1).coerceAtMost(3650)
-        var writingDays = 0
-        for (offset in 0 until span) {
+        // Exact O(1) inclusive count over [todayEpochDay .. deadlineEpochDay] without arbitrary 10-year cap
+        val totalDaysLong = (deadlineEpochDay - todayEpochDay) + 1L
+        val fullWeeks = totalDaysLong / 7L
+        val remainder = (totalDaysLong % 7L).toInt()
+        var remWriting = 0
+        for (offset in 0 until remainder) {
             val dow = dayOfWeekForEpochDay(todayEpochDay + offset)
-            if (dow !in restSet) writingDays++
+            if (dow !in restSet) remWriting++
         }
-        val effectiveWritingDays = writingDays.coerceAtLeast(1)
-        val requiredPerDay = ceil(remaining.toDouble() / effectiveWritingDays.toDouble()).toInt()
-        val paceStatus = if (requiredPerDay <= 2_500) DeadlinePaceStatus.ON_TRACK else DeadlinePaceStatus.BEHIND
+        val writingDaysLong = fullWeeks * (7 - restSet.size).toLong() + remWriting.toLong()
+        val writingDays = writingDaysLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        val requiredPerDay = if (writingDays <= 0) {
+            remaining
+        } else {
+            ceil(remaining.toDouble() / writingDays.toDouble()).toInt()
+        }
+        val paceStatus = if (writingDays <= 0 || requiredPerDay > 2_500) {
+            DeadlinePaceStatus.BEHIND
+        } else {
+            DeadlinePaceStatus.ON_TRACK
+        }
 
         return BookDeadlinePace(
             targetWordCount = safeTarget,

@@ -72,6 +72,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -317,9 +318,9 @@ fun PdfViewerDialogScreen(
         }
     }
 
-    // Sync Vertical Scroll position with currentPage
-    LaunchedEffect(isHorizontalBookMode, pageCount) {
-        if (!isHorizontalBookMode && pageCount > 0) {
+    // Sync Vertical Scroll position with currentPage only AFTER annotationNotebook loads saved lastPageIndex
+    LaunchedEffect(isHorizontalBookMode, pageCount, annotationNotebook?.id) {
+        if (!isHorizontalBookMode && pageCount > 0 && annotationNotebook != null) {
             verticalListState.scrollToItem(currentPage.coerceIn(0, pageCount - 1))
             snapshotFlow { verticalListState.firstVisibleItemIndex }
                 .distinctUntilChanged()
@@ -345,6 +346,67 @@ fun PdfViewerDialogScreen(
                 }
             }
         }
+    }
+
+    val pdfUndoStacks = remember(uriString) { mutableStateMapOf<Int, List<InkPage>>() }
+    val pdfRedoStacks = remember(uriString) { mutableStateMapOf<Int, List<InkPage>>() }
+    var lastAnnotatedPageIndex by remember(uriString) { mutableIntStateOf(currentPage) }
+
+    fun applyPdfInkMutation(pageIdx: Int, mutate: (InkNotebook) -> InkNotebook) {
+        val cur = annotationNotebook ?: return
+        val beforePage = cur.pages.firstOrNull { it.pageIndex == pageIdx } ?: InkPage(pageIdx)
+        val updated = mutate(cur)
+        if (updated !== cur) {
+            val prevStack = pdfUndoStacks[pageIdx].orEmpty()
+            pdfUndoStacks[pageIdx] = (prevStack + beforePage).takeLast(30)
+            pdfRedoStacks[pageIdx] = emptyList()
+            lastAnnotatedPageIndex = pageIdx
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        }
+    }
+
+    fun undoPdfInk() {
+        val cur = annotationNotebook ?: return
+        val targetPage = if (pdfUndoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty()) lastAnnotatedPageIndex else currentPage
+        val stack = pdfUndoStacks[targetPage].orEmpty()
+        if (stack.isNotEmpty()) {
+            val prevPage = stack.last()
+            val curPage = cur.pages.firstOrNull { it.pageIndex == targetPage } ?: InkPage(targetPage)
+            pdfUndoStacks[targetPage] = stack.dropLast(1)
+            pdfRedoStacks[targetPage] = (pdfRedoStacks[targetPage].orEmpty() + curPage).takeLast(30)
+            val replacedPages = if (cur.pages.any { it.pageIndex == targetPage }) {
+                cur.pages.map { if (it.pageIndex == targetPage) prevPage else it }
+            } else {
+                cur.pages + prevPage
+            }
+            val updated = cur.copy(pages = replacedPages, updatedAtMs = System.currentTimeMillis())
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        } else {
+            val updated = InkNotebookEngine.undoLastStroke(cur, targetPage)
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        }
+    }
+
+    fun redoPdfInk() {
+        val cur = annotationNotebook ?: return
+        val targetPage = if (pdfRedoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty()) lastAnnotatedPageIndex else currentPage
+        val stack = pdfRedoStacks[targetPage].orEmpty()
+        if (stack.isEmpty()) return
+        val nextPage = stack.last()
+        val curPage = cur.pages.firstOrNull { it.pageIndex == targetPage } ?: InkPage(targetPage)
+        pdfRedoStacks[targetPage] = stack.dropLast(1)
+        pdfUndoStacks[targetPage] = (pdfUndoStacks[targetPage].orEmpty() + curPage).takeLast(30)
+        val replacedPages = if (cur.pages.any { it.pageIndex == targetPage }) {
+            cur.pages.map { if (it.pageIndex == targetPage) nextPage else it }
+        } else {
+            cur.pages + nextPage
+        }
+        val updated = cur.copy(pages = replacedPages, updatedAtMs = System.currentTimeMillis())
+        annotationNotebook = updated
+        vm.saveInkNotebook(updated)
     }
 
     fun goToPage(target: Int) {
@@ -733,15 +795,26 @@ fun PdfViewerDialogScreen(
                 }
                 item {
                     IconButton(
-                        onClick = {
-                            val cur = annotationNotebook ?: return@IconButton
-                            val updated = InkNotebookEngine.undoLastStroke(cur, currentPage)
-                            annotationNotebook = updated
-                            vm.saveInkNotebook(updated)
-                        },
+                        onClick = { undoPdfInk() },
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("تراجع"), tint = c.foreground, modifier = Modifier.size(18.dp))
+                    }
+                }
+                item {
+                    val hasRedo = pdfRedoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty() ||
+                        pdfRedoStacks[currentPage].orEmpty().isNotEmpty()
+                    IconButton(
+                        onClick = { redoPdfInk() },
+                        enabled = hasRedo,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Redo,
+                            contentDescription = tr("إعادة"),
+                            tint = if (hasRedo) c.foreground else c.muted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -806,7 +879,7 @@ fun PdfViewerDialogScreen(
                     val bmp = pageBitmapCache[pageIdx]
                     val pageInk = nbLocal?.pages?.firstOrNull { it.pageIndex == pageIdx } ?: InkPage(pageIdx)
                     if (bmp != null) {
-                        val pageRatio = if (bmp.height > 0) (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.45f, 1.8f) else 0.72f
+                        val pageRatio = if (bmp.height > 0) (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.25f, 4.0f) else 0.72f
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -855,26 +928,15 @@ fun PdfViewerDialogScreen(
                                             readOnly = !annotateMode,
                                             onStrokeCommitted = { stroke ->
                                                 if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                                val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
-                                                annotationNotebook = updated
-                                                vm.saveInkNotebook(updated)
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.appendStroke(cur, pageIdx, stroke) }
                                             },
                                             onEraseAt = { nx, ny ->
                                                 if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                                val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                                if (updated !== cur) {
-                                                    annotationNotebook = updated
-                                                    vm.saveInkNotebook(updated)
-                                                }
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny) }
                                             },
                                             onAddStudyTape = { strip ->
                                                 if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                                val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
-                                                annotationNotebook = updated
-                                                vm.saveInkNotebook(updated)
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.addStudyTape(cur, pageIdx, strip) }
                                             },
                                             onToggleStudyTapeAt = { nx, ny ->
                                                 val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
@@ -920,7 +982,7 @@ fun PdfViewerDialogScreen(
                         shadowElevation = 4.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(ratio.coerceIn(0.45f, 1.8f)),
+                            .aspectRatio(ratio.coerceIn(0.25f, 4.0f)),
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (bmp != null) {
@@ -941,19 +1003,11 @@ fun PdfViewerDialogScreen(
                                         readOnly = !annotateMode,
                                         onStrokeCommitted = { stroke ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.appendStroke(cur, pageIdx, stroke) }
                                         },
                                         onEraseAt = { nx, ny ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            if (updated !== cur) {
-                                                annotationNotebook = updated
-                                                vm.saveInkNotebook(updated)
-                                            }
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny) }
                                         },
                                         onAddStudyTape = { strip ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
@@ -1084,8 +1138,9 @@ private fun exportAnnotatedPdfFile(
     title: String,
 ): File? = runCatching {
     val doc = PdfDocument()
+    var activeOutPage: PdfDocument.Page? = null
     try {
-        val total = renderer.pageCount.coerceAtMost(80)
+        val total = renderer.pageCount.coerceAtMost(250)
         for (i in 0 until total) {
             renderer.openPage(i).use { srcPage ->
                 val pw = srcPage.width.coerceAtLeast(1).toFloat()
@@ -1100,13 +1155,16 @@ private fun exportAnnotatedPdfFile(
 
                     val pageInfo = PdfDocument.PageInfo.Builder(w, h, i + 1).create()
                     val outPage = doc.startPage(pageInfo)
+                    activeOutPage = outPage
                     val canvas: AndroidCanvas = outPage.canvas
                     canvas.drawBitmap(bmp, 0f, 0f, null)
 
                     val inkPage = notebook?.pages?.firstOrNull { it.pageIndex == i }
                     inkPage?.strokes?.forEach { stroke ->
-                        if (stroke.points.size >= 2) {
+                        val pts = stroke.points
+                        if (pts.isNotEmpty()) {
                             val col = runCatching { AndroidColor.parseColor(stroke.colorHex) }.getOrDefault(AndroidColor.CYAN)
+                            val avgPressure = pts.map { it.pressure }.average().toFloat().coerceIn(0.45f, 1.8f)
                             val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
                                 style = AndroidPaint.Style.STROKE
                                 strokeCap = AndroidPaint.Cap.ROUND
@@ -1117,13 +1175,24 @@ private fun exportAnnotatedPdfFile(
                                     AndroidColor.green(col),
                                     AndroidColor.blue(col),
                                 )
-                                strokeWidth = (stroke.widthNorm * w).coerceIn(2f, 36f)
+                                strokeWidth = (stroke.widthNorm * w * avgPressure).coerceIn(2f, 40f)
                             }
-                            val path = AndroidPath().apply {
-                                moveTo(stroke.points.first().x * w, stroke.points.first().y * h)
-                                stroke.points.drop(1).forEach { pt -> lineTo(pt.x * w, pt.y * h) }
+                            if (pts.size == 1) {
+                                canvas.drawPoint(pts[0].x * w, pts[0].y * h, paint)
+                            } else {
+                                val path = AndroidPath().apply {
+                                    moveTo(pts.first().x * w, pts.first().y * h)
+                                    for (idx in 1 until pts.size) {
+                                        val prev = pts[idx - 1]
+                                        val curr = pts[idx]
+                                        val midX = ((prev.x + curr.x) * 0.5f) * w
+                                        val midY = ((prev.y + curr.y) * 0.5f) * h
+                                        quadTo(prev.x * w, prev.y * h, midX, midY)
+                                    }
+                                    lineTo(pts.last().x * w, pts.last().y * h)
+                                }
+                                canvas.drawPath(path, paint)
                             }
-                            canvas.drawPath(path, paint)
                         }
                     }
                     inkPage?.studyTapes?.filterNot { it.isRevealed }?.forEach { strip ->
@@ -1137,6 +1206,7 @@ private fun exportAnnotatedPdfFile(
                         )
                     }
                     doc.finishPage(outPage)
+                    activeOutPage = null
                 } finally {
                     if (!bmp.isRecycled) bmp.recycle()
                 }
@@ -1148,6 +1218,7 @@ private fun exportAnnotatedPdfFile(
         outFile.outputStream().use { doc.writeTo(it) }
         outFile
     } finally {
-        doc.close()
+        activeOutPage?.let { p -> runCatching { doc.finishPage(p) } }
+        runCatching { doc.close() }
     }
 }.getOrNull()

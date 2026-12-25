@@ -211,7 +211,7 @@ internal fun TreeStudioHeroCard(
                 isPlacementDragMode = isPlacementDragMode,
                 onSelectNode = onSelectNode,
                 onDragCommitPosition = onDragCommitPosition,
-                allowSingleFingerPan = true,
+                allowSingleFingerPan = false,
                 modifier = Modifier.fillMaxSize(),
             )
         }

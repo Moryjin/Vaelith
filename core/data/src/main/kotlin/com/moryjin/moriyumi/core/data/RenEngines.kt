@@ -132,16 +132,54 @@ object InkNotebookEngine {
         return notebook.copy(pages = pages, updatedAtMs = System.currentTimeMillis())
     }
 
+    private fun pointToSegmentDistSq(
+        px: Float,
+        py: Float,
+        ax: Float,
+        ay: Float,
+        bx: Float,
+        by: Float,
+    ): Float {
+        val abx = bx - ax
+        val aby = by - ay
+        val abLenSq = abx * abx + aby * aby
+        if (abLenSq <= 1e-10f) {
+            val dx = px - ax
+            val dy = py - ay
+            return dx * dx + dy * dy
+        }
+        val t = (((px - ax) * abx + (py - ay) * aby) / abLenSq).coerceIn(0f, 1f)
+        val cx = ax + t * abx
+        val cy = ay + t * aby
+        val dx = px - cx
+        val dy = py - cy
+        return dx * dx + dy * dy
+    }
+
     fun eraseStrokesNear(notebook: InkNotebook, pageIndex: Int, nx: Float, ny: Float, radius: Float = 0.032f): InkNotebook {
         val rSq = radius * radius
         var changed = false
         val pages = notebook.pages.map { page ->
             if (page.pageIndex == pageIndex) {
                 val remaining = page.strokes.filterNot { stroke ->
-                    stroke.points.any { pt ->
-                        val dx = pt.x - nx
-                        val dy = pt.y - ny
-                        dx * dx + dy * dy <= rSq
+                    val pts = stroke.points
+                    when {
+                        pts.isEmpty() -> false
+                        pts.size == 1 -> {
+                            val dx = pts[0].x - nx
+                            val dy = pts[0].y - ny
+                            dx * dx + dy * dy <= rSq
+                        }
+                        else -> {
+                            var hit = false
+                            for (i in 0 until pts.lastIndex) {
+                                if (pointToSegmentDistSq(nx, ny, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= rSq) {
+                                    hit = true
+                                    break
+                                }
+                            }
+                            hit
+                        }
                     }
                 }
                 if (remaining.size != page.strokes.size) {
@@ -208,6 +246,10 @@ object InkNotebookEngine {
  */
 object FlashcardSm2Engine {
     private const val DAY_MS: Long = 86_400_000L
+    private const val REQUEUE_DELAY_MS: Long = 60_000L
+
+    private fun isCodeIdentifierChar(ch: Char): Boolean =
+        ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == ':'
 
     fun extractFromNote(
         noteId: String,
@@ -217,9 +259,29 @@ object FlashcardSm2Engine {
     ): List<FlashcardItem> {
         val existingByKey = existingForNote.associateBy { "${it.front.trim()}::${it.back.trim()}" }
         val result = mutableListOf<FlashcardItem>()
+        var inCodeFence = false
         content.lineSequence().forEach { rawLine ->
+            val stripped = rawLine.trimStart()
+            if (stripped.startsWith("```") || stripped.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+                return@forEach
+            }
+            if (inCodeFence) return@forEach
             val trimmed = rawLine.trim().trimStart('-', '*', '•', ' ')
-            val sepIdx = trimmed.indexOf("::")
+            // Prefer spaced ` :: ` separator to avoid matching C++/Rust/Kotlin `Foo::bar`, CSS `::before`, or IPv6 `::`
+            val spacedIdx = trimmed.indexOf(" :: ")
+            val sepIdx = if (spacedIdx > 0) {
+                spacedIdx + 1
+            } else {
+                val rawIdx = trimmed.indexOf("::")
+                if (rawIdx > 0 && rawIdx < trimmed.length - 2) {
+                    val before = trimmed[rawIdx - 1]
+                    val after = trimmed[rawIdx + 2]
+                    val looksLikeCode = isCodeIdentifierChar(before) && isCodeIdentifierChar(after)
+                    val looksLikeCssPseudo = before.isWhitespace() && isCodeIdentifierChar(after)
+                    if (looksLikeCode || looksLikeCssPseudo) -1 else rawIdx
+                } else -1
+            }
             if (sepIdx > 0 && sepIdx < trimmed.length - 2) {
                 val front = trimmed.substring(0, sepIdx).trim()
                 val back = trimmed.substring(sepIdx + 2).trim()
@@ -243,23 +305,45 @@ object FlashcardSm2Engine {
     fun review(card: FlashcardItem, grade: FlashcardGrade, nowMs: Long = System.currentTimeMillis()): FlashcardItem {
         val q = grade.quality
         val newEase = max(1.3, card.easeFactor + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
-        val (newReps, newInterval) = if (q < 3) {
-            0 to 1
-        } else {
-            val reps = card.repetitions + 1
-            val interval = when (reps) {
-                1 -> 1
-                2 -> 6
-                else -> (card.intervalDays * newEase).toInt().coerceAtLeast(1)
+        if (q < 3) {
+            return card.copy(
+                repetitions = 0,
+                intervalDays = 0,
+                easeFactor = newEase,
+                lastReviewedAtMs = nowMs,
+                nextReviewAtMs = nowMs + REQUEUE_DELAY_MS,
+            )
+        }
+        val reps = card.repetitions + 1
+        val interval = when (reps) {
+            1 -> when (grade) {
+                FlashcardGrade.HARD -> 1
+                FlashcardGrade.GOOD -> 2
+                FlashcardGrade.EASY -> 4
+                else -> 1
             }
-            reps to interval
+            2 -> when (grade) {
+                FlashcardGrade.HARD -> 4
+                FlashcardGrade.GOOD -> 6
+                FlashcardGrade.EASY -> 9
+                else -> 6
+            }
+            else -> {
+                val base = card.intervalDays.coerceAtLeast(1)
+                val mult = when (grade) {
+                    FlashcardGrade.HARD -> 1.2
+                    FlashcardGrade.EASY -> newEase * 1.3
+                    else -> newEase
+                }
+                (base * mult).toInt().coerceAtLeast(base + 1)
+            }
         }
         return card.copy(
-            repetitions = newReps,
-            intervalDays = newInterval,
+            repetitions = reps,
+            intervalDays = interval,
             easeFactor = newEase,
             lastReviewedAtMs = nowMs,
-            nextReviewAtMs = nowMs + newInterval * DAY_MS,
+            nextReviewAtMs = nowMs + interval * DAY_MS,
         )
     }
 
@@ -379,15 +463,68 @@ object NoteTextPowerEngine {
         return sb.toString().trimEnd()
     }
 
-    fun bionicAnchorLength(word: String): Int {
-        val len = word.length
-        return when {
-            len <= 1 -> len
-            len <= 3 -> 1
-            len <= 5 -> 2
-            len <= 8 -> 3
-            else -> (len * 0.42f).toInt().coerceAtLeast(3)
+    fun isCursiveScript(word: String): Boolean = word.any { ch ->
+        ch in '\u0600'..'\u06FF' ||
+            ch in '\u0750'..'\u077F' ||
+            ch in '\u08A0'..'\u08FF' ||
+            ch in '\uFB50'..'\uFDFF' ||
+            ch in '\uFE70'..'\uFEFF'
+    }
+
+    /**
+     * Returns a grapheme-cluster-safe UTF-16 range `[start, endExclusive)` inside [token] to emphasize
+     * for non-cursive scripts (Latin/Cyrillic/Greek). Returns `null` for Arabic/cursive tokens so
+     * HarfBuzz cursive joining, `لا` ligatures, and diacritics (Harakaat) are never broken mid-word.
+     */
+    fun bionicSplitRange(token: String): IntRange? {
+        if (token.isEmpty() || isCursiveScript(token)) return null
+        val bi = java.text.BreakIterator.getCharacterInstance()
+        bi.setText(token)
+        val boundaries = mutableListOf<Int>()
+        var start = bi.first()
+        var end = bi.next()
+        while (end != java.text.BreakIterator.DONE) {
+            boundaries.add(start)
+            start = end
+            end = bi.next()
         }
+        boundaries.add(token.length)
+        val clusterCount = (boundaries.size - 1).coerceAtLeast(0)
+        if (clusterCount == 0) return null
+
+        // Skip leading punctuation / Markdown markers (e.g. `**`, `(`, `«`)
+        var firstLetterCluster = 0
+        while (firstLetterCluster < clusterCount) {
+            val cp = token.codePointAt(boundaries[firstLetterCluster])
+            if (Character.isLetterOrDigit(cp)) break
+            firstLetterCluster++
+        }
+        if (firstLetterCluster >= clusterCount) return null
+
+        var lastLetterCluster = clusterCount - 1
+        while (lastLetterCluster > firstLetterCluster) {
+            val cp = token.codePointAt(boundaries[lastLetterCluster])
+            if (Character.isLetterOrDigit(cp)) break
+            lastLetterCluster--
+        }
+        val letterClusters = (lastLetterCluster - firstLetterCluster) + 1
+        val anchorClusters = when {
+            letterClusters <= 1 -> 1
+            letterClusters <= 3 -> 1
+            letterClusters <= 5 -> 2
+            letterClusters <= 8 -> 3
+            else -> (letterClusters * 0.42f).toInt().coerceAtLeast(3)
+        }.coerceAtMost(letterClusters)
+
+        val startUtf16 = boundaries[firstLetterCluster]
+        val endUtf16 = boundaries[firstLetterCluster + anchorClusters]
+        return if (endUtf16 > startUtf16) startUtf16 until endUtf16 else null
+    }
+
+    fun bionicAnchorLength(word: String): Int {
+        if (word.isEmpty() || isCursiveScript(word)) return 0
+        val range = bionicSplitRange(word) ?: return 0
+        return range.last + 1
     }
 }
 

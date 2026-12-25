@@ -173,7 +173,15 @@ object VaelithDiffEngine {
         chapters.forEachIndexed { idx, ch ->
             val chTitle = deriveDisplayTitle(ch.title, ch.content)
             sb.append(trf("## الفصل %1\$s: %2\$s", idx + 1, chTitle)).append("\n\n")
-            sb.append(ch.content.trim()).append("\n\n")
+            if (ch.content.isNotBlank()) {
+                sb.append(ch.content.trim()).append("\n\n")
+            }
+            if (ch.checklistItems.isNotEmpty()) {
+                ch.checklistItems.forEach { item ->
+                    sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+                }
+                sb.append("\n")
+            }
             if (idx < chapters.lastIndex) {
                 sb.append("---\n\n")
             }

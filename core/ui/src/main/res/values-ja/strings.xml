@@ -2217,4 +2217,24 @@
     <string name="vx_2215">創造のスーパーノヴァ</string>
     <string name="vx_2216">究極の永遠ペン</string>
     <string name="vx_2217">完全なる王冠</string>
+    <string name="vx_2218">注：パフォーマンス維持のため、全%2$sページのうち最初の%1$sページのみインポートしました。</string>
+    <string name="vx_2219">シークレットノートを復元するには、先にロックを解除してください</string>
+    <string name="vx_2220">200ステッカーアルバム</string>
+    <string name="vx_2221">カードを編集</string>
+    <string name="vx_2222">質問</string>
+    <string name="vx_2223">答え</string>
+    <string name="vx_2224">ライブ埋め込みを含むチェックリストの切り替えは編集モードで行ってください</string>
+    <string name="vx_2225">このフォルダにはまとめられるノートがありません</string>
+    <string name="vx_2226">締切までの執筆日がありません（残り%1$s語）。休日設定または締切を調整してください。</string>
+    <string name="vx_2227">ハイペース目標：%1$s語/日（残り執筆日 %2$s日）</string>
+    <string name="vx_2228">ゴミ箱内</string>
+    <string name="vx_2229">没年 %1$s</string>
+    <string name="vx_2230">%1$s件スキップ</string>
+    <string name="vx_2231">保管庫全体の一括置換を確認</string>
+    <string name="vx_2232">置換テキストが空です。%2$s件のノート内の%1$s箇所が削除されます（事前にバージョン履歴へ自動保存されます）。</string>
+    <string name="vx_2233">%2$s件のノート内の%1$s箇所を置換します（事前にバージョン履歴へ自動保存されます）。</string>
+    <string name="vx_2234">ノートをインポートしました ✨（注意：QR容量の上限により原文の一部が省略されています）</string>
+    <string name="vx_2235">無効なバックアップファイルです</string>
+    <string name="vx_2236">バックアップ形式が無効です</string>
+    <string name="vx_2237">このファイルには有効なVÆLITHバックアップ構造が含まれていません</string>
 </resources>

@@ -641,10 +641,13 @@ internal fun ReadingBlockCard(
                     text = block.text,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = fontSizeSp.sp,
+                        textAlign = textAlign,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                         fontFamily = fontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
                     ),
                     color = if (block.checked) c.muted else c.foreground,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

@@ -851,17 +851,31 @@ fun InteractivePhysicsGraphCanvas(
     var zoom by remember { mutableFloatStateOf(1f) }
     var draggedNodeId by remember { mutableStateOf<String?>(null) }
     var renderedNodes by remember { mutableStateOf<List<PhysicsNodeState>>(emptyList()) }
+    var physicsWakeTrigger by remember { mutableIntStateOf(0) }
+    var lastGraphNodeIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    // PERF-05 RC1 guard: run initial layout + force simulation strictly off the Main thread and stop once settled
-    LaunchedEffect(graphData, reduceMotion) {
-        val prevMap = renderedNodes.associateBy { it.id }
-        val working = withContext(Dispatchers.Default) {
-            val layout = GraphPhysicsSolver.createInitialLayout(graphData.nodes, prevMap).toMutableList()
-            val warmupSteps = if (reduceMotion) 40 else 24
-            repeat(warmupSteps) {
-                GraphPhysicsSolver.step(layout, graphData.edges)
+    LaunchedEffect(draggedNodeId) {
+        if (draggedNodeId != null) physicsWakeTrigger += 1
+    }
+
+    // PERF-05 RC1 guard: run initial layout + force simulation strictly off the Main thread, stop once settled,
+    // and wake cleanly on node drag without resetting existing coordinates.
+    LaunchedEffect(graphData, reduceMotion, physicsWakeTrigger) {
+        val currentIds = graphData.nodes.map { it.noteId }
+        val isSameTopology = currentIds == lastGraphNodeIds && renderedNodes.size == graphData.nodes.size
+        val working = if (isSameTopology) {
+            renderedNodes.map { it.copy() }.toMutableList()
+        } else {
+            lastGraphNodeIds = currentIds
+            val prevMap = renderedNodes.associateBy { it.id }
+            withContext(Dispatchers.Default) {
+                val layout = GraphPhysicsSolver.createInitialLayout(graphData.nodes, prevMap).toMutableList()
+                val warmupSteps = if (reduceMotion) 40 else 24
+                repeat(warmupSteps) {
+                    GraphPhysicsSolver.step(layout, graphData.edges)
+                }
+                layout
             }
-            layout
         }
         renderedNodes = working.map { it.copy() }
         if (reduceMotion || working.size <= 1) return@LaunchedEffect

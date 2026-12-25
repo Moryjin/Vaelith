@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -49,8 +50,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,8 +94,18 @@ fun FlashcardsStudyScreen(
 ) {
     val c = MoriyumiTheme.colors
     val allCards by vm.flashcards.collectAsState()
-    val dueCards = remember(allCards) { FlashcardSm2Engine.dueCards(allCards) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val dueCards = remember(allCards, nowMs) { FlashcardSm2Engine.dueCards(allCards, nowMs) }
     var showAnswer by remember { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<com.moryjin.moriyumi.core.model.FlashcardItem?>(null) }
+    var editFrontDraft by remember { mutableStateOf("") }
+    var editBackDraft by remember { mutableStateOf("") }
 
     val currentCard = dueCards.firstOrNull()
 
@@ -190,6 +203,22 @@ fun FlashcardsStudyScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.muted,
                                 )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            editFrontDraft = currentCard.front
+                                            editBackDraft = currentCard.back
+                                            editingCard = currentCard
+                                        },
+                                    ) { Text(tr("تعديل"), color = c.primary, style = MaterialTheme.typography.labelSmall) }
+                                    TextButton(
+                                        onClick = {
+                                            vm.deleteFlashcard(currentCard.id)
+                                            showAnswer = false
+                                        },
+                                    ) { Text(tr("حذف"), color = c.error, style = MaterialTheme.typography.labelSmall) }
+                                }
                             }
                         }
                     }
@@ -236,6 +265,43 @@ fun FlashcardsStudyScreen(
                 }
             }
         }
+    }
+
+    val targetEdit = editingCard
+    if (targetEdit != null) {
+        AlertDialog(
+            onDismissRequest = { editingCard = null },
+            containerColor = c.sheetSurface,
+            title = { Text(tr("تعديل البطاقة"), color = c.foreground) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editFrontDraft,
+                        onValueChange = { editFrontDraft = it },
+                        label = { Text(tr("السؤال")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = editBackDraft,
+                        onValueChange = { editBackDraft = it },
+                        label = { Text(tr("الإجابة")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.updateFlashcard(targetEdit, editFrontDraft, editBackDraft)
+                        editingCard = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                ) { Text(tr("حفظ")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCard = null }) { Text(tr("إلغاء"), color = c.muted) }
+            },
+        )
     }
 }
 

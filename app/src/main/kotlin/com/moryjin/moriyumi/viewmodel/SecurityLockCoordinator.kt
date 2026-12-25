@@ -463,6 +463,7 @@ internal class SecurityLockCoordinator(
             if (nextLocked) {
                 runCatching { storage.deleteSnapshotsForNote(noteId) }
                 runCatching { storage.deleteFlashcardsForNote(noteId) }
+                runCatching { storage.scrubHiddenNoteFromAuthorStudio(noteId) }
             }
             if (updated.isStatusBarPinned) {
                 NoteReminderScheduler.pinNoteToStatusBar(appContext, updated, appLockEnabled = settingsFlow.value.securityEnabled)

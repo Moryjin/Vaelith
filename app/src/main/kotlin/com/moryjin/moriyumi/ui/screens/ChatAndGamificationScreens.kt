@@ -96,7 +96,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private enum class StickerAlbumFilter(val labelAr: String) {
-    ALL("الكل (100)"),
+    ALL("الكل"),
     UNLOCKED("المفتوحة"),
     LOCKED("المغلقة"),
     MYTHIC("خرافي"),
@@ -546,7 +546,7 @@ fun GamificationScreen(
                 }
             }
             } else {
-            // 100-Sticker Album Header + Progress + Filters
+            // 200-Sticker Album Header + Progress + Filters
             item {
                 AtelierCard(contentPadding = PaddingValues(14.dp)) {
                     Row(
@@ -556,7 +556,7 @@ fun GamificationScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = c.primary)
-                            Text(tr("ألبوم الـ 100 ملصق"), style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                            Text(tr("ألبوم الـ 200 ملصق"), style = MaterialTheme.typography.titleMedium, color = c.foreground)
                         }
                         Text(
                             text = "\u2066${unlockedSet.size} / ${MORIYUMI_STICKERS_POOL.size}\u2069",

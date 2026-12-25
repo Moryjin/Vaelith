@@ -368,9 +368,14 @@ fun CollapsibleBionicReadingPanel(
     content: String,
     bionicEnabled: Boolean,
     modifier: Modifier = Modifier,
+    fontSizeSp: Float = 16f,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    lineHeightMultiplier: Float = 1.65f,
 ) {
     val c = MoriyumiTheme.colors
     val sections = remember(content) { NoteTextPowerEngine.splitCollapsibleSections(content) }
+    val lineHeightSp = (fontSizeSp * lineHeightMultiplier.coerceIn(1.25f, 2.2f)).sp
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         sections.forEach { block ->
@@ -389,7 +394,12 @@ fun CollapsibleBionicReadingPanel(
                     ) {
                         Text(
                             text = block.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                textAlign = textAlign,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                fontFamily = fontFamily ?: MaterialTheme.typography.titleSmall.fontFamily,
+                            ),
                             color = c.primary,
                             modifier = Modifier.weight(1f),
                         )
@@ -400,31 +410,56 @@ fun CollapsibleBionicReadingPanel(
                         )
                     }
                     AnimatedVisibility(visible = expanded && block.body.isNotBlank()) {
-                        val rendered = remember(block.body, bionicEnabled) {
+                        val rendered = remember(block.body, bionicEnabled, c.foreground, c.primary) {
                             if (!bionicEnabled) buildAnnotatedString { append(block.body) }
                             else buildAnnotatedString {
                                 val tokens = Regex("""(\S+|\s+)""").findAll(block.body)
+                                var wordIdx = 0
                                 tokens.forEach { m ->
                                     val tok = m.value
                                     if (tok.isBlank()) {
                                         append(tok)
+                                    } else if (NoteTextPowerEngine.isCursiveScript(tok)) {
+                                        // Never split FontWeight mid-word on Arabic/cursive scripts (preserves HarfBuzz joining, `لا`, & Harakaat)
+                                        val highlightWord = (wordIdx % 2 == 0) && tok.length >= 3
+                                        withStyle(
+                                            SpanStyle(
+                                                color = if (highlightWord) c.foreground else c.foreground.copy(alpha = 0.78f),
+                                                fontWeight = if (highlightWord) FontWeight.SemiBold else FontWeight.Normal,
+                                            ),
+                                        ) {
+                                            append(tok)
+                                        }
+                                        wordIdx++
                                     } else {
-                                        val split = NoteTextPowerEngine.bionicAnchorLength(tok)
-                                        withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
-                                            append(tok.substring(0, split))
+                                        val range = NoteTextPowerEngine.bionicSplitRange(tok)
+                                        if (range == null) {
+                                            append(tok)
+                                        } else {
+                                            if (range.first > 0) append(tok.substring(0, range.first))
+                                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.foreground)) {
+                                                append(tok.substring(range.first, range.last + 1))
+                                            }
+                                            if (range.last + 1 < tok.length) {
+                                                append(tok.substring(range.last + 1))
+                                            }
                                         }
-                                        if (split < tok.length) {
-                                            append(tok.substring(split))
-                                        }
+                                        wordIdx++
                                     }
                                 }
                             }
                         }
                         Text(
                             text = rendered,
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = lineHeightSp,
+                                textAlign = textAlign,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
+                            ),
                             color = c.foreground,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
                     }
                 }

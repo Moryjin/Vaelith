@@ -473,8 +473,12 @@ private fun MoriyumiShell(
     val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
     val focusSession by vm.focusSession.collectAsState()
     val selectedFolderFilter by vm.selectedFolderFilter.collectAsState()
+    val capsuleVisibleNow = settings.interactiveNotchEnabled &&
+        !drawerState.isOpen &&
+        drawerState.targetValue != DrawerValue.Open &&
+        (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF || focusSession.isActive)
     val capsuleTopReserve by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (settings.interactiveNotchEnabled && (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF || focusSession.isActive)) 48.dp else 0.dp,
+        targetValue = if (capsuleVisibleNow) 52.dp else 0.dp,
         animationSpec = tween(if (settings.reduceMotion) 80 else 220),
         label = "capsuleTopReserve",
     )
@@ -998,16 +1002,17 @@ private fun MoriyumiShell(
     val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec, focusSession) {
         if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
             val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
-            val timerSuffix = sleepRemSec?.let { sec ->
-                val m = sec / 60
-                val s = sec % 60
-                String.format(java.util.Locale.US, "%02d:%02d", m, s)
-            } ?: if (focusSession.isActive) {
-                val m = focusSession.elapsedSeconds / 60
-                val s = focusSession.elapsedSeconds % 60
-                String.format(java.util.Locale.US, "%02d:%02d", m, s)
-            } else {
-                tr("شغّال")
+            val sleepText = sleepRemSec?.let { sec ->
+                String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
+            }
+            val focusText = if (focusSession.isActive) {
+                String.format(java.util.Locale.US, "%02d:%02d", focusSession.elapsedSeconds / 60, focusSession.elapsedSeconds % 60)
+            } else null
+            val timerSuffix = when {
+                sleepText != null && focusText != null -> "$focusText · 🌙 $sleepText"
+                sleepText != null -> sleepText
+                focusText != null -> focusText
+                else -> tr("شغّال")
             }
             com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
                 title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",

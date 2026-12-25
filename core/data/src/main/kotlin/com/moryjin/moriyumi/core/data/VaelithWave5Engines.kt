@@ -94,6 +94,7 @@ object PowerSearchQueryParser {
         rawQuery: String,
         folders: List<FolderItem> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
+        tags: List<com.moryjin.moriyumi.core.model.TagItem> = emptyList(),
     ): List<NoteSummary> {
         val visible = summaries.filter {
             !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
@@ -101,6 +102,7 @@ object PowerSearchQueryParser {
         if (rawQuery.isBlank()) return visible
         val q = parse(rawQuery)
         val folderNameById = folders.associate { it.id to it.name.lowercase() }
+        val tagNameById = tags.associate { it.id to it.name.trim().lowercase().removePrefix("#") }
 
         return visible.filter { note ->
             if (q.onlyPinned && !note.isPinned) return@filter false
@@ -114,7 +116,10 @@ object PowerSearchQueryParser {
             }
 
             if (q.requiredTags.isNotEmpty()) {
-                val noteTags = note.cachedInlineTags.map { it.lowercase().removePrefix("#") }.toSet()
+                val noteTags = buildSet {
+                    note.cachedInlineTags.forEach { add(it.lowercase().removePrefix("#")) }
+                    note.tagIds.forEach { id -> tagNameById[id]?.takeIf { it.isNotEmpty() }?.let(::add) }
+                }
                 if (!q.requiredTags.all { req -> noteTags.any { it.contains(req) } }) return@filter false
             }
 
@@ -135,7 +140,9 @@ object PowerSearchQueryParser {
         rule: SmartFolderRule,
         summaries: List<NoteSummary>,
         nowMs: Long = System.currentTimeMillis(),
+        tags: List<com.moryjin.moriyumi.core.model.TagItem> = emptyList(),
     ): List<NoteSummary> {
+        val tagNameById = tags.associate { it.id to it.name.trim().lowercase().removePrefix("#") }
         return summaries.filter { note ->
             if (note.isSecretLocked) return@filter false
             if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) return@filter false
@@ -150,7 +157,8 @@ object PowerSearchQueryParser {
             val reqTagRaw = rule.requiredTag
             if (!reqTagRaw.isNullOrBlank()) {
                 val req = reqTagRaw.lowercase().removePrefix("#")
-                val hasTag = note.cachedInlineTags.any { it.lowercase().removePrefix("#") == req }
+                val hasTag = note.cachedInlineTags.any { it.lowercase().removePrefix("#") == req } ||
+                    note.tagIds.any { id -> tagNameById[id] == req }
                 if (!hasTag) return@filter false
             }
             if (rule.textQuery.isNotBlank()) {
@@ -200,7 +208,11 @@ object OfflineQrNoteCodec {
                 return Result.failure(IllegalArgumentException("النص كبير جداً حتى بعد الضغط."))
             }
             wasTruncated = true
-            candidateBody = candidateBody.take((candidateBody.length * 0.72).toInt())
+            var nextLen = (candidateBody.length * 0.72).toInt().coerceAtLeast(1)
+            if (nextLen < candidateBody.length && Character.isHighSurrogate(candidateBody[nextLen - 1])) {
+                nextLen -= 1
+            }
+            candidateBody = candidateBody.take(nextLen.coerceAtLeast(1))
         }
     }
 

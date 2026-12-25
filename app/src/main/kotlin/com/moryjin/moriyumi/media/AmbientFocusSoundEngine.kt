@@ -1,10 +1,16 @@
 package com.moryjin.moriyumi.media
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.RawRes
 import com.moryjin.moriyumi.R
@@ -67,6 +73,9 @@ class AmbientFocusSoundEngine(
     private val _sleepRemainingSec = MutableStateFlow<Int?>(null)
     val sleepRemainingSec: StateFlow<Int?> = _sleepRemainingSec.asStateFlow()
 
+    private val _sleepPresetMinutes = MutableStateFlow<Int?>(null)
+    val sleepPresetMinutes: StateFlow<Int?> = _sleepPresetMinutes.asStateFlow()
+
     private val lock = Any()
     private val activePlayers = LinkedHashMap<AmbientSoundKind, MediaPlayer>()
     private val fadeJobs = HashMap<AmbientSoundKind, Job>()
@@ -77,7 +86,96 @@ class AmbientFocusSoundEngine(
     private var currentMasterVolume: Float = 0.86f
     @Volatile
     private var currentSleepFadeMultiplier: Float = 1.0f
+    @Volatile
+    private var audioFocusDuckMultiplier: Float = 1.0f
     private var mixGeneration: Long = 0L
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var noisyReceiverRegistered: Boolean = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> stop()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                audioFocusDuckMultiplier = 0f
+                applyCurrentVolumesToActivePlayers()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                audioFocusDuckMultiplier = 0.30f
+                applyCurrentVolumesToActivePlayers()
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                audioFocusDuckMultiplier = 1.0f
+                applyCurrentVolumesToActivePlayers()
+            }
+        }
+    }
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                stop()
+            }
+        }
+    }
+
+    private fun acquireAudioFocusAndNoisyReceiver(appCtx: Context) {
+        synchronized(lock) {
+            audioFocusDuckMultiplier = 1.0f
+            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (audioFocusRequest == null) {
+                        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                    .build(),
+                            )
+                            .setOnAudioFocusChangeListener(audioFocusListener)
+                            .build()
+                        audioFocusRequest = req
+                        runCatching { am.requestAudioFocus(req) }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    runCatching { am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) }
+                }
+            }
+            if (!noisyReceiverRegistered) {
+                runCatching {
+                    val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        appCtx.registerReceiver(becomingNoisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    } else {
+                        appCtx.registerReceiver(becomingNoisyReceiver, filter)
+                    }
+                    noisyReceiverRegistered = true
+                }
+            }
+        }
+    }
+
+    private fun releaseAudioFocusAndNoisyReceiver() {
+        val appCtx = context?.applicationContext ?: return
+        synchronized(lock) {
+            audioFocusDuckMultiplier = 1.0f
+            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioFocusRequest?.let { req -> runCatching { am.abandonAudioFocusRequest(req) } }
+                    audioFocusRequest = null
+                } else {
+                    @Suppress("DEPRECATION")
+                    runCatching { am.abandonAudioFocus(audioFocusListener) }
+                }
+            }
+            if (noisyReceiverRegistered) {
+                runCatching { appCtx.unregisterReceiver(becomingNoisyReceiver) }
+                noisyReceiverRegistered = false
+            }
+        }
+    }
 
     fun selectPreset(scope: CoroutineScope, preset: AmbientSoundPreset) {
         if (preset == AmbientSoundPreset.OFF) {
@@ -89,18 +187,30 @@ class AmbientFocusSoundEngine(
             layers = listOf(SoundscapeLayer(preset.kind, 0.85f)),
             masterVolume = 0.86f,
             sleepTimerMinutes = null,
+            updateSleepTimer = false,
         )
+    }
+
+    fun setSleepTimer(scope: CoroutineScope, sleepTimerMinutes: Int?) {
+        _sleepPresetMinutes.value = sleepTimerMinutes?.takeIf { it > 0 }
+        if (_activeMixLayers.value.isEmpty()) {
+            _sleepRemainingSec.value = null
+            return
+        }
+        configureSleepTimer(scope, sleepTimerMinutes)
     }
 
     /**
      * Starts or smoothly updates up to 3 simultaneous real offline soundscape recordings
      * with per-layer gains and an optional sleep fade-out timer.
+     * Pass [updateSleepTimer] = false when toggling layers so an active sleep countdown is preserved.
      */
     fun setMixLayers(
         scope: CoroutineScope,
         layers: List<SoundscapeLayer>,
         masterVolume: Float = 0.86f,
         sleepTimerMinutes: Int? = null,
+        updateSleepTimer: Boolean = true,
     ) {
         val effective = layers
             .filter { it.kind != AmbientSoundKind.OFF && it.volume > 0.01f }
@@ -112,20 +222,34 @@ class AmbientFocusSoundEngine(
             return
         }
 
+        // Publish desired mix immediately so rapid taps never read stale empty/partial layers
+        val callGeneration: Long
+        synchronized(lock) {
+            mixGeneration += 1L
+            callGeneration = mixGeneration
+            currentMasterVolume = masterVolume.coerceIn(0f, 1f)
+            _activeMixLayers.value = effective
+            _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
+        }
+
         val appCtx = context?.applicationContext
         if (appCtx != null && effective.all { presetForKind(it.kind)?.rawResId != null }) {
+            acquireAudioFocusAndNoisyReceiver(appCtx)
             // Prepare & release MediaPlayers on Dispatchers.IO so tapping soundscapes never janks the Main thread
             scope.launch(Dispatchers.IO) {
-                val ok = applyRealMediaPlayerMix(scope, appCtx, effective, masterVolume, sleepTimerMinutes)
+                val ok = applyRealMediaPlayerMix(scope, appCtx, effective, masterVolume, sleepTimerMinutes, updateSleepTimer, callGeneration)
                 if (!ok) {
-                    startSynthesizerFallbackMix(scope, effective, masterVolume, sleepTimerMinutes)
+                    val stillCurrent = synchronized(lock) { mixGeneration == callGeneration }
+                    if (stillCurrent) {
+                        startSynthesizerFallbackMix(scope, effective, masterVolume, if (updateSleepTimer) sleepTimerMinutes else _sleepPresetMinutes.value)
+                    }
                 }
             }
             return
         }
 
         // Fallback to procedural synthesizer only if no Context or MediaPlayer unavailable
-        startSynthesizerFallbackMix(scope, effective, masterVolume, sleepTimerMinutes)
+        startSynthesizerFallbackMix(scope, effective, masterVolume, if (updateSleepTimer) sleepTimerMinutes else _sleepPresetMinutes.value)
     }
 
     private fun applyRealMediaPlayerMix(
@@ -134,6 +258,8 @@ class AmbientFocusSoundEngine(
         effective: List<SoundscapeLayer>,
         masterVolume: Float,
         sleepTimerMinutes: Int?,
+        updateSleepTimer: Boolean,
+        callGeneration: Long,
     ): Boolean {
         stopSynthFallbackOnly()
 
@@ -143,13 +269,11 @@ class AmbientFocusSoundEngine(
         val existingToRetune = ArrayList<Pair<SoundscapeLayer, MediaPlayer>>()
         val headroom = layerMixHeadroom(effective.size)
         val clampedMaster = masterVolume.coerceIn(0f, 1f)
-        val callGeneration: Long
 
         synchronized(lock) {
-            mixGeneration += 1L
-            callGeneration = mixGeneration
+            if (mixGeneration != callGeneration) return true
             currentMasterVolume = clampedMaster
-            if (sleepTimerMinutes == null) {
+            if (updateSleepTimer && sleepTimerMinutes == null) {
                 currentSleepFadeMultiplier = 1.0f
             }
 
@@ -191,7 +315,6 @@ class AmbientFocusSoundEngine(
                 newlyCreated.forEach { (_, mp) -> supersededPlayers.add(mp) }
             } else {
                 committed = true
-                // Publish StateFlows BEFORE launching fade-in coroutines so step 1 never sees stale empty layers
                 _activeMixLayers.value = effective
                 _activePreset.value = presetForKind(effective.first().kind) ?: AmbientSoundPreset.SOFT_RAIN
 
@@ -201,7 +324,7 @@ class AmbientFocusSoundEngine(
                         supersededPlayers.add(replaced)
                     }
                 }
-                val fadeMult = currentSleepFadeMultiplier
+                val fadeMult = currentSleepFadeMultiplier * audioFocusDuckMultiplier
                 for ((layer, mp) in existingToRetune) {
                     val vol = computeChannelGain(layer.volume, clampedMaster, headroom, fadeMult)
                     runCatching { mp.setVolume(vol, vol) }
@@ -210,7 +333,10 @@ class AmbientFocusSoundEngine(
                     fadeJobs.remove(layer.kind)?.cancel()
                     fadeJobs[layer.kind] = scope.launch(Dispatchers.IO) {
                         try {
-                            runCatching { mp.start() }
+                            synchronized(lock) {
+                                if (activePlayers[layer.kind] !== mp) return@launch
+                                runCatching { mp.start() }
+                            }
                             val steps = 14
                             for (step in 1..steps) {
                                 if (!isActive) break
@@ -220,11 +346,14 @@ class AmbientFocusSoundEngine(
                                     layerVolume = curLayer.volume,
                                     masterVolume = currentMasterVolume,
                                     mixHeadroom = layerMixHeadroom(curLayers.size),
-                                    fadeMultiplier = currentSleepFadeMultiplier,
+                                    fadeMultiplier = currentSleepFadeMultiplier * audioFocusDuckMultiplier,
                                 )
                                 val frac = step.toFloat() / steps.toFloat()
                                 val eased = target * frac * frac
-                                runCatching { mp.setVolume(eased, eased) }
+                                synchronized(lock) {
+                                    if (activePlayers[layer.kind] !== mp) return@launch
+                                    runCatching { mp.setVolume(eased, eased) }
+                                }
                                 delay(20L)
                             }
                         } catch (_: Throwable) {
@@ -237,8 +366,11 @@ class AmbientFocusSoundEngine(
         supersededPlayers.forEach { releaseMediaPlayerSafely(it) }
         if (!committed) return true
 
-        // 4. Configure or clear sleep fade-out timer
-        configureSleepTimer(scope, sleepTimerMinutes)
+        // 4. Configure or preserve sleep fade-out timer
+        if (updateSleepTimer) {
+            _sleepPresetMinutes.value = sleepTimerMinutes?.takeIf { it > 0 }
+            configureSleepTimer(scope, sleepTimerMinutes)
+        }
         return true
     }
 
@@ -423,7 +555,7 @@ class AmbientFocusSoundEngine(
         val headroom = layerMixHeadroom(currentLayers.size)
         synchronized(lock) {
             val master = currentMasterVolume
-            val fade = currentSleepFadeMultiplier
+            val fade = currentSleepFadeMultiplier * audioFocusDuckMultiplier
             for ((kind, mp) in activePlayers) {
                 val layer = byKind[kind]
                 val vol = if (layer != null) {
@@ -463,6 +595,8 @@ class AmbientFocusSoundEngine(
         _activePreset.value = AmbientSoundPreset.OFF
         _activeMixLayers.value = emptyList()
         _sleepRemainingSec.value = null
+        _sleepPresetMinutes.value = null
+        releaseAudioFocusAndNoisyReceiver()
 
         val playersToRelease: List<MediaPlayer>
         val jobsToCancel: List<Job>

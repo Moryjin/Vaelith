@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -52,6 +53,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -126,18 +128,21 @@ fun VaelithNeonStudiosHubSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Tab 0 state (Books, Wrapped, Spark & Cross-Vault Find/Replace)
-    val wrapped = remember(summaries) { VaelithWrappedEngine.buildReport(summaries) }
+    val vaultTags by vm.tags.collectAsStateWithLifecycle()
+    val wrapped = remember(summaries, vaultTags) { VaelithWrappedEngine.buildReport(summaries, tags = vaultTags) }
     var bookTitle by remember { mutableStateOf(tr("مخطوطة فاليث")) }
     var bookAuthor by remember { mutableStateOf("") }
     var vaultFindQuery by remember { mutableStateOf("") }
     var vaultReplaceQuery by remember { mutableStateOf("") }
     var vaultIgnoreCase by remember { mutableStateOf(true) }
     var vaultFindPreview by remember { mutableStateOf(0 to 0) }
+    var showVaultReplaceConfirm by remember { mutableStateOf(false) }
     LaunchedEffect(vaultFindQuery, vaultIgnoreCase) {
-        vaultFindPreview = if (vaultFindQuery.isBlank()) {
-            0 to 0
+        if (vaultFindQuery.isBlank()) {
+            vaultFindPreview = 0 to 0
         } else {
-            vm.previewVaultFindReplace(vaultFindQuery, vaultIgnoreCase)
+            kotlinx.coroutines.delay(250L)
+            vaultFindPreview = vm.previewVaultFindReplace(vaultFindQuery, vaultIgnoreCase)
         }
     }
 
@@ -239,11 +244,13 @@ fun VaelithNeonStudiosHubSheet(
                     }
                 }
                 result.onSuccess { imp ->
+                    val warnNote = imp.warnings.firstOrNull()?.let { " · $it" }.orEmpty()
                     if (imp.notes.isEmpty()) {
-                        statusMessage = tr("لم يُعثر على ملاحظات صالحة في الملف.")
+                        statusMessage = tr("لم يُعثر على ملاحظات صالحة في الملف.") + warnNote
                     } else {
                         val count = vm.importUniversalNotes(imp.notes)
-                        statusMessage = trf("تم استيراد %1\$s ملاحظة (%2\$s) بنجاح ✨", count, imp.sourceFormat)
+                        val skipNote = if (imp.skippedFiles > 0) " (${trf("تخطي %1\$s", imp.skippedFiles)})" else ""
+                        statusMessage = trf("تم استيراد %1\$s ملاحظة (%2\$s) بنجاح ✨", count, imp.sourceFormat) + skipNote + warnNote
                     }
                 }.onFailure { err ->
                     statusMessage = err.message ?: tr("فشل الاستيراد.")
@@ -452,21 +459,56 @@ fun VaelithNeonStudiosHubSheet(
                             Button(
                                 enabled = vaultFindQuery.isNotBlank() && vaultFindPreview.second > 0 && !isDecoySession,
                                 onClick = {
-                                    VaelithHaptics.confirm(view, hapticsPreset)
-                                    scope.launch {
-                                        val (affectedNotes, totalReplaced) = vm.applyVaultFindReplace(
-                                            query = vaultFindQuery,
-                                            replacement = vaultReplaceQuery,
-                                            ignoreCase = vaultIgnoreCase,
-                                        )
-                                        vaultFindPreview = 0 to 0
-                                        statusMessage = trf("تم استبدال %1\$s موضع في %2\$s ملاحظة بنجاح ✨", totalReplaced, affectedNotes)
-                                    }
+                                    VaelithHaptics.tick(view, hapticsPreset)
+                                    showVaultReplaceConfirm = true
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(tr("استبدال في كامل الخزنة"))
+                            }
+                            if (showVaultReplaceConfirm) {
+                                val deletingMatches = vaultReplaceQuery.isEmpty()
+                                AlertDialog(
+                                    onDismissRequest = { showVaultReplaceConfirm = false },
+                                    containerColor = c.sheetSurface,
+                                    title = { Text(tr("تأكيد الاستبدال الشامل"), color = c.foreground) },
+                                    text = {
+                                        Text(
+                                            text = if (deletingMatches) {
+                                                trf("النص البديل فارغ! سيتم حذف %1\$s موضع عبر %2\$s ملاحظة (مع حفظ نسخة احتياطية تلقائية في سجل الإصدارات لكل ملاحظة).", vaultFindPreview.second, vaultFindPreview.first)
+                                            } else {
+                                                trf("سيتم استبدال %1\$s موضع عبر %2\$s ملاحظة (مع حفظ نسخة احتياطية تلقائية في سجل الإصدارات لكل ملاحظة).", vaultFindPreview.second, vaultFindPreview.first)
+                                            },
+                                            color = if (deletingMatches) c.error else c.foreground,
+                                        )
+                                    },
+                                    confirmButton = {
+                                        Button(
+                                            onClick = {
+                                                showVaultReplaceConfirm = false
+                                                VaelithHaptics.confirm(view, hapticsPreset)
+                                                scope.launch {
+                                                    val (affectedNotes, totalReplaced) = vm.applyVaultFindReplace(
+                                                        query = vaultFindQuery,
+                                                        replacement = vaultReplaceQuery,
+                                                        ignoreCase = vaultIgnoreCase,
+                                                    )
+                                                    vaultFindPreview = vm.previewVaultFindReplace(vaultFindQuery, vaultIgnoreCase)
+                                                    statusMessage = trf("تم استبدال %1\$s موضع في %2\$s ملاحظة بنجاح ✨", totalReplaced, affectedNotes)
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (deletingMatches) c.error else c.primary,
+                                            ),
+                                        ) { Text(tr("تأكيد")) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showVaultReplaceConfirm = false }) {
+                                            Text(tr("إلغاء"), color = c.muted)
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -878,7 +920,11 @@ fun VaelithNeonStudiosHubSheet(
                                             )
                                             vm.importUniversalNotes(listOf(note))
                                             qrInputCode = ""
-                                            statusMessage = tr("تم استيراد الملاحظة بنجاح ✨")
+                                            statusMessage = if (payload.truncated) {
+                                                tr("تم استيراد الملاحظة بنجاح ✨ (تنبيه: تم اقتطاع جزء من النص الأصلي بسبب سعة رمز QR)")
+                                            } else {
+                                                tr("تم استيراد الملاحظة بنجاح ✨")
+                                            }
                                         }.onFailure { err ->
                                             statusMessage = err.message ?: tr("الرمز غير صالح.")
                                         }

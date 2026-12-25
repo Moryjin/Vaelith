@@ -138,11 +138,17 @@ object IdeaTreeGrowthEngine {
     fun evaluateAllTrees(
         allNotes: List<NoteItem>,
         claimedTreeIds: Set<String>,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<IdeaTreeStatus> {
-        val active = allNotes.filter { !it.isTrashed && !it.treeId.isNullOrBlank() }
+        val active = allNotes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                !it.treeId.isNullOrBlank()
+        }
         val grouped = active.groupBy { it.treeId!! }
         return grouped.mapNotNull { (tid, members) ->
-            evaluateTree(tid, members, claimedTreeIds)
+            evaluateTree(tid, members, claimedTreeIds, nowMs)
         }.sortedByDescending { it.totalSubstantiveWords }
     }
 
@@ -150,8 +156,14 @@ object IdeaTreeGrowthEngine {
         treeId: String,
         treeNotes: List<NoteItem>,
         claimedTreeIds: Set<String>,
+        nowMs: Long = System.currentTimeMillis(),
     ): IdeaTreeStatus? {
-        val members = treeNotes.filter { !it.isTrashed && it.treeId == treeId }
+        val members = treeNotes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.treeId == treeId
+        }
         if (members.isEmpty()) return null
         val root = members.firstOrNull { it.parentNoteId == null } ?: members.minByOrNull { it.createdAtMs } ?: return null
         val goal = root.treeWordGoal.coerceIn(DEFAULT_GOAL_SILVER, GOAL_GOLD)
