@@ -103,12 +103,27 @@ import com.moryjin.vaelith.desktop.ui.theme.VaelithPrimaryButton
 import com.moryjin.vaelith.desktop.ui.theme.paletteForMode
 import com.moryjin.vaelith.desktop.win32.DwmWindowEffects
 import com.moryjin.vaelith.desktop.win32.WindowsBackdropMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.awt.Component
+import java.awt.Container
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetAdapter
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
+import java.awt.event.ContainerAdapter
+import java.awt.event.ContainerEvent
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import javax.swing.SwingUtilities
 
 private val CTRL_DIGIT_STUDIOS: List<DesktopStudio> = listOf(
     DesktopStudio.NOTES,
@@ -171,24 +186,55 @@ fun VaelithDesktopApp(
         DwmWindowEffects.applyWindowsBackdrop(windowScope.window, isDark = isDark, backdropMode = backdrop)
     }
 
-    // Native Compose Multiplatform 1.8.2 Drag-and-Drop Target wired directly into SkiaLayer's AwtDragAndDropManager
+    // Shared file-drop extractor & deduplicator used by BOTH Compose DragAndDropTarget AND heavyweight SkiaLayer$1 DropTarget
+    val lastDropKeyRef = remember { AtomicReference<String>("") }
+    val lastDropMsRef = remember { AtomicLong(0L) }
+
+    fun dispatchDroppedPathsOnce(paths: List<Path>): Boolean {
+        if (paths.isEmpty()) return false
+        val key = paths.joinToString("|") { it.toAbsolutePath().normalize().toString() }
+        val now = System.currentTimeMillis()
+        if (lastDropKeyRef.get() == key && (now - lastDropMsRef.get()) < 600L) {
+            return true
+        }
+        lastDropKeyRef.set(key)
+        lastDropMsRef.set(now)
+        controller.scope.launch { controller.importDroppedFiles(paths) }
+        return true
+    }
+
+    fun extractPathsFromTransferable(transferable: Transferable): List<Path> {
+        if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+            @Suppress("UNCHECKED_CAST")
+            val files = runCatching {
+                transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
+            }.getOrNull().orEmpty()
+            if (files.isNotEmpty()) return files.map { it.toPath() }
+        }
+        val uriFlavor = transferable.transferDataFlavors.firstOrNull {
+            it.primaryType == "text" && it.subType == "uri-list" && it.representationClass == String::class.java
+        }
+        if (uriFlavor != null) {
+            val raw = runCatching { transferable.getTransferData(uriFlavor) as? String }.getOrNull().orEmpty()
+            return raw.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .mapNotNull { line ->
+                    runCatching {
+                        if (line.startsWith("file:", ignoreCase = true)) Path.of(URI(line)) else Path.of(line)
+                    }.getOrNull()
+                }
+                .toList()
+        }
+        return emptyList()
+    }
+
+    // Native Compose Multiplatform 1.8.2 Drag-and-Drop Target wired into ComposeWindowPanel's AwtDragAndDropManager
     val composeDropTarget = remember(controller) {
         fun extractPathsFromEvent(event: DragAndDropEvent): List<Path> {
-            // 1. Prefer direct AWT javaFileListFlavor (preserves exact Windows Unicode Arabic paths with zero URI encoding issues)
-            val fromAwt = runCatching {
-                val transferable = event.awtTransferable
-                if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                    @Suppress("UNCHECKED_CAST")
-                    (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>)
-                        .orEmpty()
-                        .map { it.toPath() }
-                } else {
-                    emptyList()
-                }
-            }.getOrDefault(emptyList())
+            val fromAwt = runCatching { extractPathsFromTransferable(event.awtTransferable) }.getOrDefault(emptyList())
             if (fromAwt.isNotEmpty()) return fromAwt
 
-            // 2. Fallback to Compose DragData.FilesList (URI strings)
             val data = runCatching { event.dragData() }.getOrNull()
             if (data is DragData.FilesList) {
                 return data.readFiles().mapNotNull { rawUri ->
@@ -200,9 +246,11 @@ fun VaelithDesktopApp(
                             Path.of(trimmed)
                         }
                     }.getOrElse {
-                        // Fallback if URI had unencoded spaces or Arabic characters
                         runCatching {
-                            val decoded = URLDecoder.decode(rawUri.removePrefix("file:///").removePrefix("file:/"), Charsets.UTF_8)
+                            val decoded = URLDecoder.decode(
+                                rawUri.removePrefix("file:///").removePrefix("file:/").replace("+", "%2B"),
+                                Charsets.UTF_8,
+                            )
                             Path.of(decoded)
                         }.getOrNull()
                     }
@@ -226,10 +274,114 @@ fun VaelithDesktopApp(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 isFileDragHovering = false
-                val paths = extractPathsFromEvent(event)
-                if (paths.isEmpty()) return false
-                controller.scope.launch { controller.importDroppedFiles(paths) }
-                return true
+                return dispatchDroppedPathsOnce(extractPathsFromEvent(event))
+            }
+        }
+    }
+
+    // Critical Windows 11 fix: Compose 1.8.2 leaves the heavyweight SkiaLayer$1 HardwareLayer canvas with dropTarget = null,
+    // which blocks Win32 OLE RegisterDragDrop over the entire client area. Attach a dedicated DropTarget ONLY to
+    // heavyweight child canvases (!comp.isLightweight && comp !== window) without disturbing ComposeWindowPanel's DropTarget.
+    DisposableEffect(windowScope.window, controller) {
+        val attachedHeavyweight = LinkedHashMap<Component, DropTarget?>()
+        val watchedContainers = LinkedHashMap<Container, ContainerAdapter>()
+
+        fun isSupportedFlavors(flavors: Array<DataFlavor>): Boolean =
+            flavors.any {
+                it.equals(DataFlavor.javaFileListFlavor) ||
+                    (it.primaryType == "text" && it.subType == "uri-list")
+            }
+
+        val heavyweightListener = object : DropTargetAdapter() {
+            override fun dragEnter(dtde: DropTargetDragEvent) {
+                if (isSupportedFlavors(dtde.currentDataFlavors)) {
+                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                    SwingUtilities.invokeLater { isFileDragHovering = true }
+                } else {
+                    dtde.rejectDrag()
+                }
+            }
+
+            override fun dragOver(dtde: DropTargetDragEvent) {
+                if (isSupportedFlavors(dtde.currentDataFlavors)) {
+                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                    if (!isFileDragHovering) {
+                        SwingUtilities.invokeLater { isFileDragHovering = true }
+                    }
+                } else {
+                    dtde.rejectDrag()
+                }
+            }
+
+            override fun dropActionChanged(dtde: DropTargetDragEvent) {
+                if (isSupportedFlavors(dtde.currentDataFlavors)) {
+                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                } else {
+                    dtde.rejectDrag()
+                }
+            }
+
+            override fun dragExit(dte: DropTargetEvent) {
+                SwingUtilities.invokeLater { isFileDragHovering = false }
+            }
+
+            override fun drop(dtde: DropTargetDropEvent) {
+                SwingUtilities.invokeLater { isFileDragHovering = false }
+                runCatching {
+                    if (isSupportedFlavors(dtde.currentDataFlavors)) {
+                        dtde.acceptDrop(DnDConstants.ACTION_COPY)
+                        val paths = extractPathsFromTransferable(dtde.transferable)
+                        val ok = dispatchDroppedPathsOnce(paths)
+                        dtde.dropComplete(ok)
+                    } else {
+                        dtde.rejectDrop()
+                    }
+                }.onFailure {
+                    runCatching { dtde.dropComplete(false) }
+                }
+            }
+        }
+
+        fun scanAndAttachHeavyweight(comp: Component) {
+            if (!comp.isLightweight && comp !== windowScope.window && !attachedHeavyweight.containsKey(comp)) {
+                if (comp.dropTarget == null) {
+                    attachedHeavyweight[comp] = null
+                    runCatching {
+                        comp.dropTarget = DropTarget(comp, DnDConstants.ACTION_COPY_OR_MOVE, heavyweightListener, true)
+                    }
+                }
+            }
+            if (comp is Container) {
+                if (!watchedContainers.containsKey(comp)) {
+                    val cl = object : ContainerAdapter() {
+                        override fun componentAdded(e: ContainerEvent) {
+                            e.child?.let { child ->
+                                SwingUtilities.invokeLater { scanAndAttachHeavyweight(child) }
+                            }
+                        }
+                    }
+                    watchedContainers[comp] = cl
+                    comp.addContainerListener(cl)
+                }
+                comp.components.forEach { child -> scanAndAttachHeavyweight(child) }
+            }
+        }
+
+        val retryJob = controller.scope.launch {
+            for (waitMs in listOf(0L, 120L, 450L, 1200L)) {
+                if (waitMs > 0L) delay(waitMs)
+                SwingUtilities.invokeLater { scanAndAttachHeavyweight(windowScope.window) }
+            }
+        }
+
+        onDispose {
+            retryJob.cancel()
+            isFileDragHovering = false
+            watchedContainers.forEach { (container, cl) ->
+                runCatching { container.removeContainerListener(cl) }
+            }
+            attachedHeavyweight.forEach { (comp, prev) ->
+                runCatching { comp.dropTarget = prev }
             }
         }
     }

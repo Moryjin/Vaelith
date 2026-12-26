@@ -124,9 +124,18 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExePath: String;
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('cleanlegacy') then
   begin
     CleanupLegacyMoriyumiV6();
+  end;
+  if CurStep = ssPostInstall then
+  begin
+    // Clear stale Windows Explorer MuiCache entry so "Open with" immediately reflects updated FileDescription
+    ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+    RegDeleteValue(HKCU, 'Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache', ExePath + '.FriendlyAppName');
+    RegDeleteValue(HKCU, 'Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache', ExePath + '.ApplicationCompany');
   end;
 end;

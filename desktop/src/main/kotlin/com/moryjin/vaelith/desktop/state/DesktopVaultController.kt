@@ -760,10 +760,28 @@ class DesktopVaultController(
 
     suspend fun importDroppedFiles(paths: List<Path>) {
         if (paths.isEmpty()) return
+        val expandedPaths = buildList {
+            for (p in paths) {
+                if (runCatching { Files.isDirectory(p) }.getOrDefault(false)) {
+                    val children = runCatching {
+                        Files.list(p).use { stream ->
+                            stream.filter { Files.isRegularFile(it) }.limit(25L).toList()
+                        }
+                    }.getOrDefault(emptyList())
+                    addAll(children)
+                } else {
+                    add(p)
+                }
+            }
+        }
+        if (expandedPaths.isEmpty()) {
+            postStatusMessage("المجلد فارغ ولا يحتوي على ملفات مدعومة")
+            return
+        }
         var importedCount = 0
         var lastError: String? = null
         var openedPdfName: String? = null
-        for (path in paths) {
+        for (path in expandedPaths) {
             if (!runCatching { Files.isRegularFile(path) }.getOrDefault(false)) {
                 lastError = "الملف غير موجود أو غير قابل للقراءة: ${path.fileName}"
                 continue

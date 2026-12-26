@@ -559,8 +559,12 @@ fun main(args: Array<String>) {
                         runCatching {
                             window.isVisible = true
                             window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                            // Reliably lift Vaelith in front of Windows Explorer when opened via "Open with"
+                            val wasAlwaysOnTop = window.isAlwaysOnTop
+                            window.isAlwaysOnTop = true
                             window.toFront()
                             window.requestFocus()
+                            window.isAlwaysOnTop = wasAlwaysOnTop
                         }
                     }
                     val curSettings = (sessionRef.get() as? VaultAppSession.Unlocked)?.repo?.settings?.value
