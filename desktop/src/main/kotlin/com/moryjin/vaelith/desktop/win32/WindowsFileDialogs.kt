@@ -4,6 +4,7 @@ import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
+import com.sun.jna.WString
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
 import java.awt.FileDialog
@@ -77,12 +78,12 @@ object WindowsFileDialogs {
         @JvmField var nMaxFile: Int = 0
         @JvmField var lpstrFileTitle: Pointer? = null
         @JvmField var nMaxFileTitle: Int = 0
-        @JvmField var lpstrInitialDir: String? = null
-        @JvmField var lpstrTitle: String? = null
+        @JvmField var lpstrInitialDir: WString? = null
+        @JvmField var lpstrTitle: WString? = null
         @JvmField var Flags: Int = 0
         @JvmField var nFileOffset: Short = 0
         @JvmField var nFileExtension: Short = 0
-        @JvmField var lpstrDefExt: String? = null
+        @JvmField var lpstrDefExt: WString? = null
         @JvmField var lCustData: Pointer? = null
         @JvmField var lpfnHook: Pointer? = null
         @JvmField var lpTemplateName: Pointer? = null
@@ -255,14 +256,14 @@ object WindowsFileDialogs {
             nFilterIndex = 1
             lpstrFile = fileBuffer
             nMaxFile = MAX_UNICODE_PATH_CHARS
-            lpstrInitialDir = initialDirectory?.takeIf { Files.isDirectory(it) }?.toAbsolutePath()?.toString()
-            lpstrTitle = title
+            lpstrInitialDir = initialDirectory?.takeIf { Files.isDirectory(it) }?.toAbsolutePath()?.toString()?.let { WString(it) }
+            lpstrTitle = WString(title)
             Flags = if (isSave) {
                 OFN_EXPLORER or OFN_OVERWRITEPROMPT or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
             } else {
                 OFN_EXPLORER or OFN_FILEMUSTEXIST or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
             }
-            lpstrDefExt = if (isSave) normalizedExts.firstOrNull() else null
+            lpstrDefExt = if (isSave) normalizedExts.firstOrNull()?.let { WString(it) } else null
         }
 
         val accepted = if (isSave) {

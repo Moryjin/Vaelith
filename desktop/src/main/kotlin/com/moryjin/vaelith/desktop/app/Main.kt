@@ -63,6 +63,7 @@ import com.moryjin.vaelith.desktop.ui.theme.VaelithPrimaryButton
 import com.moryjin.vaelith.desktop.ui.theme.paletteForMode
 import com.moryjin.vaelith.desktop.win32.DwmWindowEffects
 import com.moryjin.vaelith.desktop.win32.WindowsBackdropMode
+import com.moryjin.vaelith.desktop.win32.WindowsCommandLine
 import com.moryjin.vaelith.desktop.win32.WindowsTrayAndToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -319,7 +320,8 @@ private fun closeSessionCleanly(session: VaultAppSession?) {
 }
 
 fun main(args: Array<String>) {
-    val launchArgs = args.toList()
+    // Bypass JDK 17 jpackage Cp1252 argv truncation on Windows so Arabic filenames work 100% losslessly
+    val launchArgs = WindowsCommandLine.readUnicodeArgs(args)
     val config = resolveVaultLaunchConfig()
     val singleInstanceBridge = SingleInstanceBridge(config.vaultDir)
     val incomingArgsChannel = Channel<List<String>>(Channel.UNLIMITED)

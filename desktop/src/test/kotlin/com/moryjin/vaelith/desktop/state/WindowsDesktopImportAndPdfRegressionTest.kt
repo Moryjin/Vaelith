@@ -11,6 +11,7 @@ import com.moryjin.vaelith.desktop.storage.VaelithBackupService
 import com.moryjin.vaelith.desktop.storage.VaelithDesktopDatabase
 import com.moryjin.vaelith.desktop.storage.VaultKeyManager
 import com.moryjin.vaelith.desktop.storage.VaultStorageMode
+import com.moryjin.vaelith.desktop.win32.WindowsCommandLine
 import com.moryjin.vaelith.desktop.win32.WindowsFileDialogs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,11 +125,26 @@ class WindowsDesktopImportAndPdfRegressionTest {
         assertTrue(filter.contains("*.md"))
 
         val extracted = extractImportableFilePathsFromArgs(
-            listOf("--minimized", "\"C:\\Docs\\book.pdf\"", "C:\\Docs\\chapter.docx", "C:\\Docs\\notes.md", "C:\\Docs\\vault.mori"),
+            listOf("--minimized", "\"C:\\Docs\\استبيان سابقة سير العمل.pdf\"", "C:\\Docs\\فصل.docx", "C:\\Docs\\ملاحظات.md", "C:\\Docs\\vault.mori"),
         )
         assertEquals(3, extracted.size)
-        assertTrue(extracted.any { it.fileName.toString() == "book.pdf" })
-        assertTrue(extracted.any { it.fileName.toString() == "chapter.docx" })
-        assertTrue(extracted.any { it.fileName.toString() == "notes.md" })
+        assertTrue(extracted.any { it.fileName.toString() == "استبيان سابقة سير العمل.pdf" })
+        assertTrue(extracted.any { it.fileName.toString() == "فصل.docx" })
+        assertTrue(extracted.any { it.fileName.toString() == "ملاحظات.md" })
+
+        // Verify Win32 OPENFILENAMEW struct size (152 bytes on x64 Windows) and GetCommandLineW extraction
+        val ofnSize = WindowsFileDialogs.OPENFILENAMEW().size()
+        assertTrue("Unexpected OPENFILENAMEW struct size: $ofnSize", ofnSize == 152 || ofnSize == 88)
+        val appArgs = WindowsCommandLine.extractAppArgs(
+            rawWin32Argv = listOf("C:\\Program Files\\Vaelith\\Vaelith.exe", "C:\\Users\\mori\\Desktop\\استبيان سابقة سير العمل.pdf"),
+            fallbackArgs = listOf("C:\\Users\\mori\\Desktop\\???????.pdf"),
+            mainClassName = "com.moryjin.vaelith.desktop.app.MainKt",
+        )
+        assertEquals(listOf("C:\\Users\\mori\\Desktop\\استبيان سابقة سير العمل.pdf"), appArgs)
+        if (System.getProperty("os.name", "").lowercase().contains("win")) {
+            val liveArgv = WindowsCommandLine.readRawWin32Argv()
+            assertNotNull("Expected live Win32 GetCommandLineW/CommandLineToArgvW to succeed", liveArgv)
+            assertTrue("Expected live argv to contain executable path", liveArgv!!.isNotEmpty())
+        }
     }
 }

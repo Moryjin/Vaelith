@@ -3,6 +3,7 @@ package com.moryjin.vaelith.desktop.ui.shell
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.awtTransferable
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -97,21 +104,11 @@ import com.moryjin.vaelith.desktop.ui.theme.paletteForMode
 import com.moryjin.vaelith.desktop.win32.DwmWindowEffects
 import com.moryjin.vaelith.desktop.win32.WindowsBackdropMode
 import kotlinx.coroutines.launch
-import java.awt.Component
-import java.awt.Container
 import java.awt.datatransfer.DataFlavor
-import java.awt.dnd.DnDConstants
-import java.awt.dnd.DropTarget
-import java.awt.dnd.DropTargetAdapter
-import java.awt.dnd.DropTargetDragEvent
-import java.awt.dnd.DropTargetDropEvent
-import java.awt.dnd.DropTargetEvent
-import java.awt.event.ContainerAdapter
-import java.awt.event.ContainerEvent
 import java.io.File
 import java.net.URI
+import java.net.URLDecoder
 import java.nio.file.Path
-import javax.swing.SwingUtilities
 
 private val CTRL_DIGIT_STUDIOS: List<DesktopStudio> = listOf(
     DesktopStudio.NOTES,
@@ -125,6 +122,7 @@ private val CTRL_DIGIT_STUDIOS: List<DesktopStudio> = listOf(
     DesktopStudio.FLASHCARDS,
 )
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun VaelithDesktopApp(
     controller: DesktopVaultController,
@@ -173,131 +171,65 @@ fun VaelithDesktopApp(
         DwmWindowEffects.applyWindowsBackdrop(windowScope.window, isDark = isDark, backdropMode = backdrop)
     }
 
-    // Register recursive AWT file drag-and-drop across the ComposeWindow AND its heavyweight SkiaLayer canvas
-    DisposableEffect(windowScope.window, controller) {
-        val attachedComponents = LinkedHashMap<Component, DropTarget?>()
-        val containerListeners = LinkedHashMap<Container, ContainerAdapter>()
-
-        fun isSupportedFileDrag(flavors: Array<DataFlavor>): Boolean =
-            flavors.any {
-                it.equals(DataFlavor.javaFileListFlavor) ||
-                    (it.primaryType == "text" && it.subType == "uri-list")
-            }
-
-        fun extractDroppedPaths(transferable: java.awt.datatransfer.Transferable): List<Path> {
-            if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                @Suppress("UNCHECKED_CAST")
-                val files = runCatching {
-                    transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
-                }.getOrNull().orEmpty()
-                if (files.isNotEmpty()) {
-                    return files.map { it.toPath() }
+    // Native Compose Multiplatform 1.8.2 Drag-and-Drop Target wired directly into SkiaLayer's AwtDragAndDropManager
+    val composeDropTarget = remember(controller) {
+        fun extractPathsFromEvent(event: DragAndDropEvent): List<Path> {
+            // 1. Prefer direct AWT javaFileListFlavor (preserves exact Windows Unicode Arabic paths with zero URI encoding issues)
+            val fromAwt = runCatching {
+                val transferable = event.awtTransferable
+                if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    @Suppress("UNCHECKED_CAST")
+                    (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>)
+                        .orEmpty()
+                        .map { it.toPath() }
+                } else {
+                    emptyList()
                 }
-            }
-            val uriListFlavor = transferable.transferDataFlavors.firstOrNull {
-                it.primaryType == "text" && it.subType == "uri-list" && it.representationClass == String::class.java
-            }
-            if (uriListFlavor != null) {
-                val raw = runCatching { transferable.getTransferData(uriListFlavor) as? String }.getOrNull().orEmpty()
-                return raw.lineSequence()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() && !it.startsWith("#") }
-                    .mapNotNull { line ->
+            }.getOrDefault(emptyList())
+            if (fromAwt.isNotEmpty()) return fromAwt
+
+            // 2. Fallback to Compose DragData.FilesList (URI strings)
+            val data = runCatching { event.dragData() }.getOrNull()
+            if (data is DragData.FilesList) {
+                return data.readFiles().mapNotNull { rawUri ->
+                    runCatching {
+                        val trimmed = rawUri.trim()
+                        if (trimmed.startsWith("file:", ignoreCase = true)) {
+                            Path.of(URI(trimmed))
+                        } else {
+                            Path.of(trimmed)
+                        }
+                    }.getOrElse {
+                        // Fallback if URI had unencoded spaces or Arabic characters
                         runCatching {
-                            if (line.startsWith("file:", ignoreCase = true)) Path.of(URI(line)) else Path.of(line)
+                            val decoded = URLDecoder.decode(rawUri.removePrefix("file:///").removePrefix("file:/"), Charsets.UTF_8)
+                            Path.of(decoded)
                         }.getOrNull()
                     }
-                    .toList()
+                }
             }
             return emptyList()
         }
 
-        val listener = object : DropTargetAdapter() {
-            override fun dragEnter(dtde: DropTargetDragEvent) {
-                if (isSupportedFileDrag(dtde.currentDataFlavors)) {
-                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                    SwingUtilities.invokeLater { isFileDragHovering = true }
-                } else {
-                    dtde.rejectDrag()
-                }
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                isFileDragHovering = true
             }
 
-            override fun dragOver(dtde: DropTargetDragEvent) {
-                if (isSupportedFileDrag(dtde.currentDataFlavors)) {
-                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                    if (!isFileDragHovering) {
-                        SwingUtilities.invokeLater { isFileDragHovering = true }
-                    }
-                } else {
-                    dtde.rejectDrag()
-                }
+            override fun onExited(event: DragAndDropEvent) {
+                isFileDragHovering = false
             }
 
-            override fun dropActionChanged(dtde: DropTargetDragEvent) {
-                if (isSupportedFileDrag(dtde.currentDataFlavors)) {
-                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                } else {
-                    dtde.rejectDrag()
-                }
+            override fun onEnded(event: DragAndDropEvent) {
+                isFileDragHovering = false
             }
 
-            override fun dragExit(dte: DropTargetEvent) {
-                SwingUtilities.invokeLater { isFileDragHovering = false }
-            }
-
-            override fun drop(dtde: DropTargetDropEvent) {
-                SwingUtilities.invokeLater { isFileDragHovering = false }
-                runCatching {
-                    if (isSupportedFileDrag(dtde.currentDataFlavors)) {
-                        dtde.acceptDrop(DnDConstants.ACTION_COPY)
-                        val paths = extractDroppedPaths(dtde.transferable)
-                        if (paths.isNotEmpty()) {
-                            controller.scope.launch { controller.importDroppedFiles(paths) }
-                        }
-                        dtde.dropComplete(paths.isNotEmpty())
-                    } else {
-                        dtde.rejectDrop()
-                    }
-                }.onFailure {
-                    runCatching { dtde.dropComplete(false) }
-                }
-            }
-        }
-
-        fun attachRecursively(component: Component) {
-            if (!attachedComponents.containsKey(component)) {
-                attachedComponents[component] = component.dropTarget
-                runCatching {
-                    component.dropTarget = DropTarget(component, DnDConstants.ACTION_COPY_OR_MOVE, listener, true)
-                }
-            }
-            if (component is Container) {
-                if (!containerListeners.containsKey(component)) {
-                    val containerListener = object : ContainerAdapter() {
-                        override fun componentAdded(e: ContainerEvent) {
-                            e.child?.let { child ->
-                                SwingUtilities.invokeLater { attachRecursively(child) }
-                            }
-                        }
-                    }
-                    containerListeners[component] = containerListener
-                    component.addContainerListener(containerListener)
-                }
-                component.components.forEach { child -> attachRecursively(child) }
-            }
-        }
-
-        attachRecursively(windowScope.window)
-        // Re-scan once on EDT after ComposeWindow finishes mounting SkiaLayer / HardwareLayer
-        SwingUtilities.invokeLater { attachRecursively(windowScope.window) }
-
-        onDispose {
-            isFileDragHovering = false
-            containerListeners.forEach { (container, cl) ->
-                runCatching { container.removeContainerListener(cl) }
-            }
-            attachedComponents.forEach { (comp, previous) ->
-                runCatching { comp.dropTarget = previous }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                isFileDragHovering = false
+                val paths = extractPathsFromEvent(event)
+                if (paths.isEmpty()) return false
+                controller.scope.launch { controller.importDroppedFiles(paths) }
+                return true
             }
         }
     }
@@ -324,6 +256,10 @@ fun VaelithDesktopApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .dragAndDropTarget(
+                    shouldStartDragAndDrop = { true },
+                    target = composeDropTarget,
+                )
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {

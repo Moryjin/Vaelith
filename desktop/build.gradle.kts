@@ -44,13 +44,15 @@ compose.desktop {
             "-Xms64m",
             "-Xmx768m",
             "-Dsun.java2d.dpiaware=true",
+            "-Dfile.encoding=UTF-8",
         )
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Vaelith"
             packageVersion = "1.2.0"
-            description = "VÆLITH 1.2.0 «نيون» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
+            // Pure ASCII for Win32 PE FileDescription so Windows Explorer "Open with" never shows Cp1252 mojibake
+            description = "Vaelith 1.2.0 Neon - Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
             vendor = "Moryjin"
             modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported", "jdk.charsets")
             windows {
