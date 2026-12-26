@@ -137,23 +137,29 @@ internal data class ParagraphAlignAndFocusVisualTransformation(
         if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
 
         val styled = buildAnnotatedString {
-            append(raw)
-
             if (alignments.isNotEmpty()) {
+                // Replace non-final '\n' with '\u200B' (1-to-1 length -> OffsetMapping.Identity stays exact!)
+                // because Compose MultiParagraph already breaks paragraphs at ParagraphStyle boundaries;
+                // leaving '\n' inside a ParagraphStyle causes an extra phantom blank line between paragraphs.
+                val displayChars = CharArray(raw.length) { idx ->
+                    val ch = raw[idx]
+                    if (ch == '\n' && idx < raw.lastIndex) '\u200B' else ch
+                }
+                append(String(displayChars))
+
                 var lineIdx = 0
                 var lineStart = 0
                 while (lineStart <= raw.length) {
                     val nl = raw.indexOf('\n', lineStart)
                     val spanEnd = if (nl < 0) raw.length else nl + 1
                     val nextStart = if (nl < 0) raw.length + 1 else nl + 1
-                    val lineAlign = alignments[lineIdx]
-                    if (lineAlign != null && lineStart < spanEnd) {
-                        val composeAlign = when (lineAlign) {
+                    if (lineStart < spanEnd) {
+                        val composeAlign = when (alignments[lineIdx]) {
                             com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
                             com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
                             com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
                             com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
-                            com.moryjin.moriyumi.core.model.WritingTextAlign.START -> defaultTextAlign
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> defaultTextAlign
                         }
                         addStyle(
                             androidx.compose.ui.text.ParagraphStyle(textAlign = composeAlign),
@@ -164,6 +170,8 @@ internal data class ParagraphAlignAndFocusVisualTransformation(
                     lineIdx++
                     lineStart = nextStart
                 }
+            } else {
+                append(raw)
             }
 
             if (focusParagraphMode) {

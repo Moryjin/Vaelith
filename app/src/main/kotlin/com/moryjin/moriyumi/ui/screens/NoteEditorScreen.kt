@@ -165,6 +165,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -451,6 +454,7 @@ fun NoteEditorScreen(
 
     var isTrashedOut by remember(noteId) { mutableStateOf(false) }
     var noteLoadFinished by remember(noteId) { mutableStateOf(false) }
+    val bodyFocusRequester = remember(noteId) { FocusRequester() }
     var paragraphAlignments by remember(noteId) {
         mutableStateOf<Map<Int, WritingTextAlign>>(emptyMap())
     }
@@ -1408,6 +1412,7 @@ fun NoteEditorScreen(
                     align = chosenAlign,
                 )
                 hasUnsavedChanges = true
+                runCatching { bodyFocusRequester.requestFocus() }
             },
             onUndo = {
                 if (undoStack.isNotEmpty()) {
@@ -2584,7 +2589,8 @@ fun NoteEditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 380.dp)
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 10.dp)
+                            .focusRequester(bodyFocusRequester),
                         decorationBox = { inner ->
                             if (bodyField.text.isEmpty()) {
                                 Text(
@@ -3618,6 +3624,7 @@ private fun NoteEditorUnifiedTopToolbar(
                                     color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(9.dp))
+                                        .focusProperties { canFocus = false }
                                         .clickable { onSelectTextAlign(al) },
                                 ) {
                                     Text(

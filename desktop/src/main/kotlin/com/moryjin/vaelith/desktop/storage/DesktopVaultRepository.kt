@@ -1068,7 +1068,14 @@ class DesktopVaultRepository(
                 .take(24)
                 .toList()
         }
-        val excerptText = if (isSecretLocked) "" else content.take(240).replace('\n', ' ').trim()
+        val excerptText = if (isSecretLocked) {
+            ""
+        } else {
+            com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(content)
+                .take(240)
+                .replace('\n', ' ')
+                .trim()
+        }
         val chkTotal = if (isSecretLocked) 0 else checklistItems.size
         val chkDone = if (isSecretLocked) 0 else checklistItems.count { it.isDone }
         val words = if (isSecretLocked || isLockedContentUnavailable) 0 else countWords("$title $content")

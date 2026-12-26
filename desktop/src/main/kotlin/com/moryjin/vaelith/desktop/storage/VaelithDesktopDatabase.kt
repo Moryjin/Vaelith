@@ -454,7 +454,7 @@ class VaelithDesktopDatabase(
                         NoteSummaryRecord(
                             id = rs.getString(1),
                             title = rs.getString(2),
-                            excerpt = rs.getString(3),
+                            excerpt = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(rs.getString(3)),
                             cachedWordCount = rs.getInt(4),
                             charCount = rs.getInt(5),
                             folderId = rs.getString(6),

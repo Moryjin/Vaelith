@@ -1,6 +1,9 @@
 package com.moryjin.vaelith.desktop.ui.studios
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1203,6 +1206,7 @@ private fun CenterNoteEditorArea(
     var desktopParagraphAligns by remember(note.id) {
         mutableStateOf(initialDecoded.alignments)
     }
+    val bodyFocusRequester = remember(note.id) { FocusRequester() }
     val desktopSettings by controller.repo.settings.collectAsState()
     val desktopAlign = desktopSettings.resolvedWritingTextAlign
     val isRtlDir = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -1443,6 +1447,7 @@ private fun CenterNoteEditorArea(
                                     color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
+                                        .focusProperties { canFocus = false }
                                         .clickable {
                                             val updatedAligns = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.applyAlignmentToSelection(
                                                 text = contentFieldValue.text,
@@ -1457,6 +1462,7 @@ private fun CenterNoteEditorArea(
                                                 updatedAligns,
                                             )
                                             controller.updateActiveNote { it.copy(content = encoded) }
+                                            runCatching { bodyFocusRequester.requestFocus() }
                                         },
                                 ) {
                                     Text(
@@ -1655,21 +1661,26 @@ private fun CenterNoteEditorArea(
                                         androidx.compose.ui.text.input.TransformedText(text, androidx.compose.ui.text.input.OffsetMapping.Identity)
                                     } else {
                                         val styled = androidx.compose.ui.text.buildAnnotatedString {
-                                            append(raw)
+                                            // Replace non-final '\n' with '\u200B' (1-to-1 length -> exact OffsetMapping.Identity)
+                                            // so Skia MultiParagraph breaks cleanly on ParagraphStyle boundaries without double-line gaps.
+                                            val displayChars = CharArray(raw.length) { idx ->
+                                                val ch = raw[idx]
+                                                if (ch == '\n' && idx < raw.lastIndex) '\u200B' else ch
+                                            }
+                                            append(String(displayChars))
                                             var lineIdx = 0
                                             var lineStart = 0
                                             while (lineStart <= raw.length) {
                                                 val nl = raw.indexOf('\n', lineStart)
                                                 val spanEnd = if (nl < 0) raw.length else nl + 1
                                                 val nextStart = if (nl < 0) raw.length + 1 else nl + 1
-                                                val la = desktopParagraphAligns[lineIdx]
-                                                if (la != null && lineStart < spanEnd) {
-                                                    val ca = when (la) {
+                                                if (lineStart < spanEnd) {
+                                                    val ca = when (desktopParagraphAligns[lineIdx]) {
                                                         com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
                                                         com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
                                                         com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
                                                         com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
-                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.START -> resolvedDesktopTextAlign
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> resolvedDesktopTextAlign
                                                     }
                                                     addStyle(androidx.compose.ui.text.ParagraphStyle(textAlign = ca), lineStart, spanEnd)
                                                 }
@@ -1681,6 +1692,17 @@ private fun CenterNoteEditorArea(
                                     }
                                 }
                             }
+                        }
+                        val emptyDesktopAlign = if (contentFieldValue.text.isEmpty()) {
+                            when (desktopParagraphAligns[0]) {
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> TextAlign.Right
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> TextAlign.Center
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> TextAlign.Left
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> TextAlign.Justify
+                                com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> resolvedDesktopTextAlign
+                            }
+                        } else {
+                            resolvedDesktopTextAlign
                         }
                         BasicTextField(
                             value = contentFieldValue,
@@ -1707,11 +1729,13 @@ private fun CenterNoteEditorArea(
                                 fontFamily = VaelithBodyFont,
                                 fontSize = fontSizeSp.sp,
                                 lineHeight = (fontSizeSp * 1.65f).sp,
-                                textAlign = resolvedDesktopTextAlign,
+                                textAlign = emptyDesktopAlign,
                                 textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                                 color = c.foreground,
                             ),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .focusRequester(bodyFocusRequester),
                         )
                     }
 
