@@ -164,6 +164,7 @@ fun NoteInspectorPane(
     onExportDocx: (Path) -> Unit,
     onCloseInspector: () -> Unit,
     resolveAttachmentPath: (String) -> Path? = { null },
+    onOpenPdfAttachment: (NoteAttachment) -> Unit = {},
     onPlayAudio: (NoteAttachment) -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onReadAloud: (String) -> Unit = {},
@@ -519,11 +520,15 @@ fun NoteInspectorPane(
                                     available = available,
                                     onPlayAudio = { onPlayAudio(att) },
                                     onOpenExternal = {
-                                        uiScope.launch(Dispatchers.IO) {
-                                            runCatching {
-                                                val file = resolveAttachmentPath(att.uri)?.toFile()
-                                                if (file != null && file.isFile && Desktop.isDesktopSupported()) {
-                                                    Desktop.getDesktop().open(file)
+                                        if (att.type == AttachmentType.PDF) {
+                                            onOpenPdfAttachment(att)
+                                        } else {
+                                            uiScope.launch(Dispatchers.IO) {
+                                                runCatching {
+                                                    val file = resolveAttachmentPath(att.uri)?.toFile()
+                                                    if (file != null && file.isFile && Desktop.isDesktopSupported()) {
+                                                        Desktop.getDesktop().open(file)
+                                                    }
                                                 }
                                             }
                                         }

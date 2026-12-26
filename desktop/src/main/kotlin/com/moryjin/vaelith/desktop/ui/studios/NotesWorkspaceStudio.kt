@@ -264,8 +264,8 @@ fun NotesWorkspaceStudio(
                                 runCatching {
                                     val picked = withContext(Dispatchers.IO) {
                                         WindowsFileDialogs.pickOpenFile(
-                                            title = "استيراد ملف أو مرفق",
-                                            allowedExtensions = listOf("md", "txt", "docx", "pdf", "png", "jpg", "jpeg", "webp", "mori"),
+                                            title = "فتح أو استيراد ملف (PDF / Word / Markdown)",
+                                            allowedExtensions = listOf("pdf", "docx", "doc", "md", "markdown", "txt", "png", "jpg", "jpeg", "webp", "mori", "vaelith"),
                                         )
                                     }
                                     if (picked != null) {
@@ -305,6 +305,23 @@ fun NotesWorkspaceStudio(
                                     onDailyNote = { uiScope.launch { controller.openDailyNote() } },
                                     onOpenTemplates = { showTemplatesDialog = true },
                                     onOpenBookCompiler = { showBookCompiler = true },
+                                    onImportFile = {
+                                        uiScope.launch {
+                                            runCatching {
+                                                val picked = withContext(Dispatchers.IO) {
+                                                    WindowsFileDialogs.pickOpenFile(
+                                                        title = "فتح أو استيراد ملف (PDF / Word / Markdown)",
+                                                        allowedExtensions = listOf("pdf", "docx", "doc", "md", "markdown", "txt", "png", "jpg", "jpeg", "webp", "mori", "vaelith"),
+                                                    )
+                                                }
+                                                if (picked != null) {
+                                                    controller.importDroppedFiles(listOf(picked))
+                                                }
+                                            }.onFailure { err ->
+                                                controller.postStatusMessage("تعذّر استيراد الملف: ${err.message ?: "خطأ غير متوقع"}")
+                                            }
+                                        }
+                                    },
                                 )
                             } else {
                                 CenterNoteEditorArea(
@@ -375,6 +392,11 @@ fun NotesWorkspaceStudio(
                                 },
                                 onCloseInspector = { controller.setInspectorVisible(false) },
                                 resolveAttachmentPath = controller::resolveAttachmentPath,
+                                onOpenPdfAttachment = { att ->
+                                    uiScope.launch {
+                                        controller.openAttachedPdfInViewer(att.uri, att.name)
+                                    }
+                                },
                                 onPlayAudio = onPlayAudio,
                                 onRecordAudio = onRecordAudio,
                                 onReadAloud = onReadAloud,
@@ -2511,6 +2533,7 @@ private fun EmptyNotesWorkspaceState(
     onDailyNote: () -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenBookCompiler: () -> Unit,
+    onImportFile: () -> Unit,
 ) {
     val c = VaelithDesktopTheme.colors
     Box(
@@ -2585,6 +2608,13 @@ private fun EmptyNotesWorkspaceState(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            VaelithIconPill(
+                icon = Icons.Rounded.FileUpload,
+                label = "فتح / استيراد ملف (PDF • Word • Markdown)",
+                onClick = onImportFile,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

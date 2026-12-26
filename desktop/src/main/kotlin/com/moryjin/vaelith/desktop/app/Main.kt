@@ -188,6 +188,19 @@ internal fun extractVaelithPackagePathFromArgs(args: List<String>): Path? {
     return null
 }
 
+private val DIRECT_OPEN_IMPORT_EXTENSIONS = setOf(
+    "pdf", "docx", "doc", "md", "markdown", "txt", "png", "jpg", "jpeg", "webp", "gif", "bmp",
+)
+
+internal fun extractImportableFilePathsFromArgs(args: List<String>): List<Path> =
+    args.mapNotNull { raw ->
+        val cleaned = raw.trim().trim('"').trim()
+        if (cleaned.isEmpty() || cleaned.startsWith("-")) return@mapNotNull null
+        val ext = cleaned.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext !in DIRECT_OPEN_IMPORT_EXTENSIONS) return@mapNotNull null
+        runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
+    }
+
 private fun openUnlockedSession(
     config: VaultLaunchConfig,
     keyManager: VaultKeyManager,
@@ -320,6 +333,7 @@ fun main(args: Array<String>) {
     val startMinimized = launchArgs.any { it.equals("--minimized", ignoreCase = true) }
     val initialMoriPath = extractMoriPathFromArgs(launchArgs)
     val initialVaelithPkgPath = extractVaelithPackagePathFromArgs(launchArgs)
+    val initialImportPaths = extractImportableFilePathsFromArgs(launchArgs)
 
     application {
         val keyManager = remember(config) { VaultKeyManager(config.vaultDir, config.mode) }
@@ -336,6 +350,7 @@ fun main(args: Array<String>) {
         var showWindowSignal by remember { mutableStateOf(0L) }
         var pendingMoriPath by remember { mutableStateOf(initialMoriPath) }
         var pendingVaelithPkgPath by remember { mutableStateOf(initialVaelithPkgPath) }
+        var pendingImportPaths by remember { mutableStateOf(initialImportPaths) }
         var session by remember { mutableStateOf<VaultAppSession>(VaultAppSession.Locked()) }
 
         fun bringWindowToFront() {
@@ -452,6 +467,22 @@ fun main(args: Array<String>) {
                 if (forwardedPkg != null) {
                     pendingVaelithPkgPath = forwardedPkg
                 }
+                val forwardedFiles = extractImportableFilePathsFromArgs(forwardedArgs)
+                if (forwardedFiles.isNotEmpty()) {
+                    pendingImportPaths = pendingImportPaths + forwardedFiles
+                }
+            }
+        }
+
+        // Hand off pending PDF / Word / Markdown / image files opened via "Open With Vaelith"
+        LaunchedEffect(session, pendingImportPaths) {
+            val active = session as? VaultAppSession.Unlocked ?: return@LaunchedEffect
+            val files = pendingImportPaths
+            if (files.isEmpty()) return@LaunchedEffect
+            pendingImportPaths = emptyList()
+            bringWindowToFront()
+            active.scope.launch {
+                active.controller.importDroppedFiles(files)
             }
         }
 

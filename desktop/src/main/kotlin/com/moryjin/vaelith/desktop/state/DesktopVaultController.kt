@@ -83,6 +83,13 @@ data class NoteEditorSession(
     val backlinks: List<NoteSummary> = emptyList(),
 )
 
+data class ActivePdfDocument(
+    val path: Path,
+    val confinedUri: String,
+    val displayName: String,
+    val pageCount: Int,
+)
+
 /**
  * Central reactive controller coordinating Notes Studio filtering, debounced auto-save,
  * checklists, snapshots, SEC-03 secret locking, time capsules, attachment relinking,
@@ -117,6 +124,9 @@ class DesktopVaultController(
 
     private val _pendingMoriImportPath = MutableStateFlow<Path?>(null)
     val pendingMoriImportPath: StateFlow<Path?> = _pendingMoriImportPath.asStateFlow()
+
+    private val _activePdf = MutableStateFlow<ActivePdfDocument?>(null)
+    val activePdf: StateFlow<ActivePdfDocument?> = _activePdf.asStateFlow()
 
     private val saveMutex = Mutex()
     private val autoSaveJobRef = AtomicReference<Job?>(null)
@@ -677,10 +687,82 @@ class DesktopVaultController(
         postStatusMessage("تمت إزالة المرفق")
     }
 
+    /**
+     * Copies [sourcePath] into the vault attachments directory, validates page count via PDFBox,
+     * optionally attaches it to the active unlocked note, and opens [DesktopStudio.PDF_VIEWER].
+     */
+    suspend fun openPdfInViewer(
+        sourcePath: Path,
+        attachToActiveNote: Boolean = false,
+    ): ActivePdfDocument {
+        val saved = repo.saveAttachmentFromFile(sourcePath, AttachmentType.PDF)
+        val confined = resolveAttachmentPath(saved.uri) ?: sourcePath
+        val pageCount = withContext(Dispatchers.IO) {
+            com.moryjin.vaelith.desktop.media.DesktopPdfEngine.getPageCount(confined)
+        }
+        if (attachToActiveNote) {
+            val active = _activeEditor.value
+            if (active != null &&
+                !active.note.isLockedContentUnavailable &&
+                !active.isTimeCapsuleLocked &&
+                !isTimeCapsuleCurrentlyLocked(active.note)
+            ) {
+                runCatching {
+                    saveMutex.withLock {
+                        cancelAutoSave()
+                        applyActiveNoteTransformLocked(active.note.id) { note ->
+                            val alreadyAttached = note.attachments.any { it.uri == saved.uri }
+                            note.copy(
+                                attachments = if (alreadyAttached) note.attachments else note.attachments + saved,
+                                sourcePdfUri = note.sourcePdfUri?.takeIf { it.isNotBlank() } ?: saved.uri,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val doc = ActivePdfDocument(
+            path = confined,
+            confinedUri = saved.uri,
+            displayName = saved.name,
+            pageCount = pageCount,
+        )
+        _activePdf.value = doc
+        tabs.openStudio(DesktopStudio.PDF_VIEWER)
+        postStatusMessage("تم فتح ملف PDF: ${saved.name} ($pageCount صفحة)")
+        return doc
+    }
+
+    suspend fun openAttachedPdfInViewer(attachmentUri: String, displayName: String? = null): Boolean {
+        val confined = resolveAttachmentPath(attachmentUri)
+        if (confined == null) {
+            postStatusMessage("ملف PDF غير متوفر محلياً — يرجى إعادة ربطه")
+            return false
+        }
+        return runCatching {
+            val pageCount = withContext(Dispatchers.IO) {
+                com.moryjin.vaelith.desktop.media.DesktopPdfEngine.getPageCount(confined)
+            }
+            _activePdf.value = ActivePdfDocument(
+                path = confined,
+                confinedUri = attachmentUri,
+                displayName = displayName?.takeIf { it.isNotBlank() } ?: confined.fileName.toString(),
+                pageCount = pageCount,
+            )
+            tabs.openStudio(DesktopStudio.PDF_VIEWER)
+            postStatusMessage("تم فتح ملف PDF ($pageCount صفحة)")
+            true
+        }.getOrElse { err ->
+            postStatusMessage("تعذّر فتح ملف PDF: ${err.message ?: "ملف غير صالح"}")
+            false
+        }
+    }
+
     suspend fun importDroppedFiles(paths: List<Path>) {
         if (paths.isEmpty()) return
         var importedCount = 0
         var lastError: String? = null
+        var openedPdfName: String? = null
         for (path in paths) {
             if (!runCatching { Files.isRegularFile(path) }.getOrDefault(false)) {
                 lastError = "الملف غير موجود أو غير قابل للقراءة: ${path.fileName}"
@@ -688,7 +770,17 @@ class DesktopVaultController(
             }
             val ext = path.fileName?.toString()?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
             when (ext) {
-                "png", "jpg", "jpeg", "webp", "gif", "bmp", "pdf" -> {
+                "pdf" -> {
+                    runCatching {
+                        openPdfInViewer(sourcePath = path, attachToActiveNote = false)
+                    }.onSuccess { doc ->
+                        importedCount++
+                        openedPdfName = doc.displayName
+                    }.onFailure { err ->
+                        lastError = "تعذّر فتح ملف PDF (${path.fileName}): ${err.message ?: "ملف غير صالح"}"
+                    }
+                }
+                "png", "jpg", "jpeg", "webp", "gif", "bmp", "wav", "mp3", "m4a", "ogg", "flac", "aac" -> {
                     runCatching { attachLocalFile(path) }
                         .onSuccess { importedCount++ }
                         .onFailure { err ->
@@ -715,11 +807,40 @@ class DesktopVaultController(
                         lastError = "تعذّر استيراد Word: ${err.message ?: "ملف غير صالح"}"
                     }
                 }
+                "doc" -> {
+                    // Some .doc files are OOXML renamed; try DOCX parser first, otherwise attach & inform clearly
+                    val docxAttempt = runCatching {
+                        withContext(Dispatchers.IO) {
+                            Files.newInputStream(path).use { input ->
+                                MoriyumiDocxEngine.importDocx(input, path.fileName.toString()).getOrThrow()
+                            }
+                        }
+                    }
+                    if (docxAttempt.isSuccess) {
+                        val doc = docxAttempt.getOrThrow()
+                        createNewNote(
+                            kind = NoteKind.TEXT,
+                            folderId = _filterState.value.folderId,
+                            templateContent = doc.content,
+                            initialTitle = doc.title,
+                        )
+                        importedCount++
+                    } else {
+                        runCatching { attachLocalFile(path) }
+                            .onSuccess {
+                                importedCount++
+                                lastError = "ملف .doc قديم — أُرفق بالملاحظة؛ لاستيراد النص مباشرة احفظه بصيغة .docx"
+                            }
+                            .onFailure { err ->
+                                lastError = "ملف .doc قديم غير مدعوم مباشرة؛ احفظه بصيغة .docx (${err.message ?: ""})"
+                            }
+                    }
+                }
                 "md", "markdown", "txt" -> {
                     runCatching {
                         val size = Files.size(path)
                         require(size <= MAX_TEXT_IMPORT_BYTES) { "حجم الملف النصي يتجاوز الحد الآمن" }
-                        val text = withContext(Dispatchers.IO) { Files.readString(path, Charsets.UTF_8) }
+                        val text = withContext(Dispatchers.IO) { readTextFileSmartEncoding(path) }
                         val rawName = path.fileName.toString()
                         val title = rawName.substringBeforeLast('.').ifBlank { "ملاحظة مستوردة" }
                         createNewNote(
@@ -733,14 +854,25 @@ class DesktopVaultController(
                             lastError = "تعذّر استيراد الملف: ${err.message ?: "خطأ في القراءة"}"
                         }
                 }
+                "vaelith" -> {
+                    val res = importVaelithPackage(path)
+                    res.onSuccess { importedCount++ }
+                        .onFailure { err ->
+                            lastError = "تعذّر فتح حزمة .vaelith: ${err.message ?: "ملف محمي بكلمة مرور أو غير صالح"}"
+                        }
+                }
                 "mori" -> {
                     _pendingMoriImportPath.value = path
-                    postStatusMessage("تم رصد نسخة .mori — أدخل كلمة المرور للاستيراد من الإعدادات")
+                    postStatusMessage("تم رصد نسخة .mori — أدخل كلمة المرور للاستعادة")
+                }
+                else -> {
+                    lastError = "صيغة الملف .$ext غير مدعومة للاستيراد المباشر"
                 }
             }
         }
         when {
             importedCount > 0 && lastError != null -> postStatusMessage("تم استيراد $importedCount ملف مع تنبيه: $lastError")
+            importedCount == 1 && openedPdfName != null -> postStatusMessage("تم فتح ملف PDF: $openedPdfName")
             importedCount > 0 -> postStatusMessage("تم استيراد $importedCount ملف بنجاح")
             lastError != null -> postStatusMessage(lastError)
         }
@@ -1724,5 +1856,48 @@ class DesktopVaultController(
     companion object {
         private const val AUTO_SAVE_DEBOUNCE_MS = 700L
         private const val MAX_TEXT_IMPORT_BYTES = 16L * 1024L * 1024L
+
+        /**
+         * Reads Markdown / text files across all common Windows encodings without throwing
+         * [java.nio.charset.MalformedInputException]:
+         * UTF-8 (with or without BOM), UTF-16LE/BE (Windows Notepad), Windows-1256 (Arabic ANSI),
+         * and ISO-8859-1 fallback.
+         */
+        internal fun readTextFileSmartEncoding(path: Path): String {
+            val bytes = Files.readAllBytes(path)
+            if (bytes.isEmpty()) return ""
+            // UTF-8 BOM
+            if (bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte()
+            ) {
+                return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+            }
+            // UTF-16LE BOM
+            if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            }
+            // UTF-16BE BOM
+            if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            }
+            // Strict UTF-8 decoding first
+            val utf8Result = runCatching {
+                val decoder = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            }.getOrNull()
+            if (utf8Result != null) return utf8Result.removePrefix("\uFEFF")
+
+            // Arabic Windows-1256 ANSI fallback (common on Windows Notepad / legacy Arabic docs)
+            val cp1256 = runCatching {
+                String(bytes, java.nio.charset.Charset.forName("windows-1256"))
+            }.getOrNull()
+            if (cp1256 != null) return cp1256
+
+            return String(bytes, Charsets.ISO_8859_1)
+        }
     }
 }

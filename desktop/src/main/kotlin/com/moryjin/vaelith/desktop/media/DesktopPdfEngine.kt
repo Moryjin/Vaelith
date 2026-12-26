@@ -13,7 +13,9 @@ import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.common.PDRectangle
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
+import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -28,47 +30,69 @@ object DesktopPdfEngine {
     private const val MAX_RENDER_WIDTH_PX = 2400f
     private const val MAX_RENDER_HEIGHT_PX = 3200f
 
+    init {
+        // Prevent slow or failing native ICC/CMYK color conversion inside jpackage Windows runtimes
+        runCatching {
+            if (System.getProperty("org.apache.pdfbox.rendering.UsePureJavaCMYKConversion").isNullOrBlank()) {
+                System.setProperty("org.apache.pdfbox.rendering.UsePureJavaCMYKConversion", "true")
+            }
+        }
+    }
+
     private fun validatePdfFileSize(pdfPath: Path) {
         require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
         val size = Files.size(pdfPath)
         require(size in 1L..MAX_PDF_FILE_BYTES) { "حجم ملف PDF يتجاوز الحد الآمن (100 MB)." }
     }
 
-    fun getPageCount(pdfPath: Path): Int {
+    private fun <T> withLoadedPdf(pdfPath: Path, password: String = "", block: (PDDocument) -> T): T {
         validatePdfFileSize(pdfPath)
-        return Loader.loadPDF(
-            pdfPath.toFile(),
-            "",
-            null,
-            null,
-            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
-        ).use { it.numberOfPages }
+        return try {
+            Loader.loadPDF(
+                pdfPath.toFile(),
+                password,
+                null,
+                null,
+                org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+            ).use(block)
+        } catch (e: InvalidPasswordException) {
+            throw IllegalStateException("ملف PDF محمي بكلمة مرور ولا يمكن فتحه بدون فك حمايته.", e)
+        }
     }
+
+    fun getPageCount(pdfPath: Path): Int =
+        withLoadedPdf(pdfPath) { it.numberOfPages }
 
     fun renderPageToBufferedImage(
         pdfPath: Path,
         pageIndex: Int,
         dpi: Float = 144f,
-    ): BufferedImage {
-        validatePdfFileSize(pdfPath)
-        return Loader.loadPDF(
-            pdfPath.toFile(),
-            "",
-            null,
-            null,
-            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
-        ).use { doc ->
-            require(doc.numberOfPages > 0) { "ملف PDF لا يحتوي على صفحات." }
-            val clamped = pageIndex.coerceIn(0, doc.numberOfPages - 1)
-            val box = doc.getPage(clamped).mediaBox
-            val ptW = box.width.coerceAtLeast(1f)
-            val ptH = box.height.coerceAtLeast(1f)
-            val maxDpiByW = (MAX_RENDER_WIDTH_PX * 72f) / ptW
-            val maxDpiByH = (MAX_RENDER_HEIGHT_PX * 72f) / ptH
-            val safeDpi = minOf(dpi.coerceIn(48f, 300f), maxDpiByW, maxDpiByH).coerceAtLeast(36f)
-            val renderer = PDFRenderer(doc)
-            renderer.renderImageWithDPI(clamped, safeDpi)
+    ): BufferedImage = withLoadedPdf(pdfPath) { doc ->
+        require(doc.numberOfPages > 0) { "ملف PDF لا يحتوي على صفحات." }
+        val clamped = pageIndex.coerceIn(0, doc.numberOfPages - 1)
+        val page = doc.getPage(clamped)
+        val box = page.cropBox ?: page.mediaBox ?: PDRectangle.A4
+        val ptW = box.width.coerceAtLeast(1f)
+        val ptH = box.height.coerceAtLeast(1f)
+        val maxDpiByW = (MAX_RENDER_WIDTH_PX * 72f) / ptW
+        val maxDpiByH = (MAX_RENDER_HEIGHT_PX * 72f) / ptH
+        val safeDpi = minOf(dpi.coerceIn(48f, 300f), maxDpiByW, maxDpiByH).coerceAtLeast(36f)
+        val renderer = PDFRenderer(doc).apply {
+            isSubsamplingAllowed = true
         }
+        val rendered = renderer.renderImageWithDPI(clamped, safeDpi, ImageType.ARGB)
+        // Composite onto opaque white page so transparent PDFs are always crisp & readable on dark Obsidian UI
+        val opaque = BufferedImage(rendered.width, rendered.height, BufferedImage.TYPE_INT_ARGB)
+        val g = opaque.createGraphics()
+        try {
+            g.color = Color.WHITE
+            g.fillRect(0, 0, opaque.width, opaque.height)
+            g.drawImage(rendered, 0, 0, null)
+        } finally {
+            g.dispose()
+            rendered.flush()
+        }
+        opaque
     }
 
     fun renderPageToImageBitmap(

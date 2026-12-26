@@ -52,7 +52,7 @@ compose.desktop {
             packageVersion = "1.2.0"
             description = "VÆLITH 1.2.0 «نيون» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
             vendor = "Moryjin"
-            modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported")
+            modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported", "jdk.charsets")
             windows {
                 iconFile.set(project.file("packaging/windows/vaelith.ico"))
                 menuGroup = "Vaelith"

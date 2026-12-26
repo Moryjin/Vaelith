@@ -1251,7 +1251,7 @@ class DesktopVaultRepository(
             .replace(UNSAFE_FILENAME_CHARS, "_")
             .trim()
             .trim('.')
-            .take(120)
+            .take(80)
         return cleaned.ifBlank { "attachment" }
     }
 
