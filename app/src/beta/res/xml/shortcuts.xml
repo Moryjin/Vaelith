@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_new_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_note_short"
+        android:shortcutLongLabel="@string/shortcut_new_note_long">
+        <intent
+            android:action="com.moryjin.moriyumi.ACTION_QUICK_NEW_NOTE"
+            android:targetPackage="com.moryjin.moriyumi.beta"
+            android:targetClass="com.moryjin.moriyumi.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_new_checklist"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_checklist_short"
+        android:shortcutLongLabel="@string/shortcut_checklist_long">
+        <intent
+            android:action="com.moryjin.moriyumi.ACTION_NEW_CHECKLIST"
+            android:targetPackage="com.moryjin.moriyumi.beta"
+            android:targetClass="com.moryjin.moriyumi.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_ink_notebook"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ink_short"
+        android:shortcutLongLabel="@string/shortcut_ink_long">
+        <intent
+            android:action="com.moryjin.moriyumi.ACTION_OPEN_INK"
+            android:targetPackage="com.moryjin.moriyumi.beta"
+            android:targetClass="com.moryjin.moriyumi.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_calendar"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_calendar_short"
+        android:shortcutLongLabel="@string/shortcut_calendar_long">
+        <intent
+            android:action="com.moryjin.moriyumi.ACTION_OPEN_CALENDAR"
+            android:targetPackage="com.moryjin.moriyumi.beta"
+            android:targetClass="com.moryjin.moriyumi.MainActivity" />
+    </shortcut>
+</shortcuts>

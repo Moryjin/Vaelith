@@ -67,6 +67,14 @@ android {
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
     }
 
     // SEC-04: Fail fast if assembleRelease or bundleRelease is invoked without production signing keys
