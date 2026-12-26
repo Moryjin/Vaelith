@@ -78,7 +78,7 @@ object MoriyumiNoteTools {
      */
     fun exportPlainText(title: String, content: String): String {
         val cleanTitle = title.trim().ifEmpty { tr("ملاحظة بدون عنوان") }
-        val stripped = content
+        val stripped = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(content)
             .replace("\r\n", "\n")
             .lines()
             .joinToString("\n") { line ->

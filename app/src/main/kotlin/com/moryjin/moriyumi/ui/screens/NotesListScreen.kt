@@ -252,7 +252,8 @@ private val LIST_EXCERPT_MD_REGEX = Regex("[#>`*]")
 private val LIST_CALLOUT_PREFIX_REGEX = Regex("""\[![a-zA-Z]+\]\s*""")
 
 private fun cleanSummaryExcerpt(raw: String, maxChars: Int): String =
-    raw.take(maxChars)
+    com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(raw)
+        .take(maxChars)
         .replace(LIST_CALLOUT_PREFIX_REGEX, "")
         .replace(LIST_EXCERPT_MD_REGEX, "")
         .trim()

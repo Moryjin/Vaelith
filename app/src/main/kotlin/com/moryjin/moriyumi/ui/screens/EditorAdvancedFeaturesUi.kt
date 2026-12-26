@@ -118,6 +118,74 @@ import java.io.File
 import java.util.Locale
 
 /**
+ * Combined Per-Paragraph Text Alignment + optional iA Writer-style Paragraph Focus VisualTransformation.
+ *
+ * Uses [OffsetMapping.Identity] on pure clean text (zero visible alignment tags or cursor offset bugs).
+ * Each aligned paragraph gets its own non-overlapping [androidx.compose.ui.text.ParagraphStyle] so
+ * tapping Right / Center / Left in the toolbar moves ONLY the active paragraph or selected lines,
+ * never the entire note.
+ */
+internal data class ParagraphAlignAndFocusVisualTransformation(
+    private val alignments: Map<Int, com.moryjin.moriyumi.core.model.WritingTextAlign>,
+    private val defaultTextAlign: androidx.compose.ui.text.style.TextAlign,
+    private val focusParagraphMode: Boolean,
+    private val cursorOffset: Int,
+    private val textColor: Color,
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+
+        val styled = buildAnnotatedString {
+            append(raw)
+
+            if (alignments.isNotEmpty()) {
+                var lineIdx = 0
+                var lineStart = 0
+                while (lineStart <= raw.length) {
+                    val nl = raw.indexOf('\n', lineStart)
+                    val spanEnd = if (nl < 0) raw.length else nl + 1
+                    val nextStart = if (nl < 0) raw.length + 1 else nl + 1
+                    val lineAlign = alignments[lineIdx]
+                    if (lineAlign != null && lineStart < spanEnd) {
+                        val composeAlign = when (lineAlign) {
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
+                            com.moryjin.moriyumi.core.model.WritingTextAlign.START -> defaultTextAlign
+                        }
+                        addStyle(
+                            androidx.compose.ui.text.ParagraphStyle(textAlign = composeAlign),
+                            lineStart,
+                            spanEnd,
+                        )
+                    }
+                    lineIdx++
+                    lineStart = nextStart
+                }
+            }
+
+            if (focusParagraphMode) {
+                val safeCursor = cursorOffset.coerceIn(0, raw.length)
+                val paraStart = if (safeCursor == 0) 0 else (raw.lastIndexOf('\n', safeCursor - 1) + 1).coerceAtLeast(0)
+                val nextNewline = raw.indexOf('\n', safeCursor)
+                val paraEnd = if (nextNewline < 0) raw.length else nextNewline
+
+                val dimmed = textColor.copy(alpha = 0.28f)
+                if (paraStart > 0) {
+                    addStyle(SpanStyle(color = dimmed), 0, paraStart)
+                }
+                if (paraEnd < raw.length) {
+                    addStyle(SpanStyle(color = dimmed), paraEnd, raw.length)
+                }
+            }
+        }
+        return TransformedText(styled, OffsetMapping.Identity)
+    }
+}
+
+/**
  * iA Writer-style Paragraph Focus VisualTransformation:
  * Dims surrounding paragraphs smoothly while keeping the active paragraph under the cursor crisp.
  */

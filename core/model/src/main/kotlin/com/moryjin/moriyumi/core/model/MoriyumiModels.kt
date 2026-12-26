@@ -715,10 +715,11 @@ data class MoriyumiBackupBundle(
 )
 
 fun countWords(text: String): Int {
+    val clean = VaelithParagraphAlignCodec.stripMetadata(text)
     var count = 0
     var inWord = false
-    for (i in 0 until text.length) {
-        val ws = text[i].isWhitespace()
+    for (i in 0 until clean.length) {
+        val ws = clean[i].isWhitespace()
         if (!ws && !inWord) {
             count++
             inWord = true
@@ -732,7 +733,8 @@ fun countWords(text: String): Int {
 fun deriveDisplayTitle(explicitTitle: String, content: String): String {
     val cleanTitle = explicitTitle.trim()
     if (cleanTitle.isNotEmpty()) return cleanTitle
-    val firstLine = content.lineSequence()
+    val cleanContent = VaelithParagraphAlignCodec.stripMetadata(content)
+    val firstLine = cleanContent.lineSequence()
         .map { it.trim().trimStart('#', '>', '-', '*', ' ', '\t') }
         .firstOrNull { it.isNotBlank() }
         .orEmpty()

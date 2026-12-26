@@ -456,6 +456,14 @@ internal fun ReadingBlockCard(
     onClickWikiLink: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
+    val effectiveAlign = when (block.align) {
+        com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
+        com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
+        com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
+        com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
+        com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> textAlign
+    }
+    val textAlign = effectiveAlign
     when (block) {
         is ReadingBlock.Heading -> {
             val style = when (block.level) {

@@ -51,15 +51,35 @@ enum class CalloutKind(val key: String, val labelAr: String) {
 }
 
 sealed interface ReadingBlock {
-    data class Heading(val level: Int, val text: String) : ReadingBlock
+    val align: com.moryjin.moriyumi.core.model.WritingTextAlign? get() = null
+
+    data class Heading(
+        val level: Int,
+        val text: String,
+        override val align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) : ReadingBlock
     data class Callout(val kind: CalloutKind, val title: String, val bodyLines: List<String>) : ReadingBlock
     data class CodeBlock(val language: String, val code: String) : ReadingBlock
     data class Table(val headers: List<String>, val rows: List<List<String>>) : ReadingBlock
-    data class Quote(val text: String) : ReadingBlock
-    data class ChecklistItem(val lineIndex: Int, val checked: Boolean, val text: String) : ReadingBlock
-    data class BulletItem(val text: String) : ReadingBlock
+    data class Quote(
+        val text: String,
+        override val align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) : ReadingBlock
+    data class ChecklistItem(
+        val lineIndex: Int,
+        val checked: Boolean,
+        val text: String,
+        override val align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) : ReadingBlock
+    data class BulletItem(
+        val text: String,
+        override val align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) : ReadingBlock
     data object Divider : ReadingBlock
-    data class Paragraph(val text: String) : ReadingBlock
+    data class Paragraph(
+        val text: String,
+        override val align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) : ReadingBlock
 }
 
 enum class TemplateCategory(val labelAr: String) {
@@ -295,7 +315,9 @@ object MoriyumiKnowledgeEngine {
     }
 
     fun parseReadingBlocks(content: String): List<ReadingBlock> {
-        val lines = content.lines()
+        val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(content)
+        val lines = decoded.text.lines()
+        val lineAligns = decoded.alignments
         val blocks = mutableListOf<ReadingBlock>()
         var i = 0
         while (i < lines.size) {
@@ -346,6 +368,7 @@ object MoriyumiKnowledgeEngine {
                     ReadingBlock.Heading(
                         level = headingMatch.groupValues[1].length.coerceIn(1, 6),
                         text = headingMatch.groupValues[2].trim(),
+                        align = lineAligns[i],
                     ),
                 )
                 i++
@@ -360,6 +383,7 @@ object MoriyumiKnowledgeEngine {
                         lineIndex = i,
                         checked = checked,
                         text = checkMatch.groupValues[2].trim(),
+                        align = lineAligns[i],
                     ),
                 )
                 i++
@@ -385,22 +409,23 @@ object MoriyumiKnowledgeEngine {
             }
             // Blockquote
             if (trimmed.startsWith(">")) {
+                val quoteStartLine = i
                 val quoteLines = mutableListOf<String>()
                 while (i < lines.size && lines[i].trimStart().startsWith(">") && calloutHeaderRegex.find(lines[i].trim()) == null) {
                     quoteLines.add(lines[i].trimStart().removePrefix(">").trim())
                     i++
                 }
-                blocks.add(ReadingBlock.Quote(quoteLines.joinToString("\n")))
+                blocks.add(ReadingBlock.Quote(quoteLines.joinToString("\n"), align = lineAligns[quoteStartLine]))
                 continue
             }
             // Bullet list item
             if ((trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) && checklistRegex.find(line) == null) {
-                blocks.add(ReadingBlock.BulletItem(trimmed.drop(2).trim()))
+                blocks.add(ReadingBlock.BulletItem(trimmed.drop(2).trim(), align = lineAligns[i]))
                 i++
                 continue
             }
             // Standard paragraph
-            blocks.add(ReadingBlock.Paragraph(trimmed))
+            blocks.add(ReadingBlock.Paragraph(trimmed, align = lineAligns[i]))
             i++
         }
         return blocks

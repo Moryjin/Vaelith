@@ -451,6 +451,9 @@ fun NoteEditorScreen(
 
     var isTrashedOut by remember(noteId) { mutableStateOf(false) }
     var noteLoadFinished by remember(noteId) { mutableStateOf(false) }
+    var paragraphAlignments by remember(noteId) {
+        mutableStateOf<Map<Int, WritingTextAlign>>(emptyMap())
+    }
 
     val externalMutations by vm.externallyMutatedNoteIds.collectAsState()
 
@@ -461,9 +464,11 @@ fun NoteEditorScreen(
             vm.openTab(noteId)
             loadedNote = n
             title = n.title
-            bodyField = TextFieldValue(n.content, selection = TextRange(0))
+            val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(n.content)
+            bodyField = TextFieldValue(decoded.text, selection = TextRange(0))
+            paragraphAlignments = decoded.alignments
             externalEditVersion += 1
-            lastRecordedUndoText = n.content
+            lastRecordedUndoText = decoded.text
             folderId = n.folderId
             isPinned = n.isPinned
             isFavorite = n.isFavorite
@@ -472,7 +477,7 @@ fun NoteEditorScreen(
             checklistItems = n.checklistItems
             initialWordCount = n.wordCount
             elapsedSecHolder[0] = n.timeSpentSec
-            useSectionedMode = n.content.length >= MASSIVE_TEXT_THRESHOLD_CHARS
+            useSectionedMode = decoded.text.length >= MASSIVE_TEXT_THRESHOLD_CHARS
         } else {
             loadedNote = null
         }
@@ -484,11 +489,15 @@ fun NoteEditorScreen(
         val (ts, ids) = externalMutations
         if (ts > 0L && noteId in ids) {
             val fresh = vm.loadNoteById(noteId)
-            if (fresh != null && !fresh.isTrashed && fresh.content != bodyField.text) {
-                loadedNote = fresh
-                bodyField = TextFieldValue(fresh.content, selection = TextRange(0))
-                externalEditVersion += 1
-                lastRecordedUndoText = fresh.content
+            if (fresh != null && !fresh.isTrashed) {
+                val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(fresh.content)
+                if (decoded.text != bodyField.text || decoded.alignments != paragraphAlignments) {
+                    loadedNote = fresh
+                    bodyField = TextFieldValue(decoded.text, selection = TextRange(0))
+                    paragraphAlignments = decoded.alignments
+                    externalEditVersion += 1
+                    lastRecordedUndoText = decoded.text
+                }
             }
         }
     }
@@ -561,6 +570,13 @@ fun NoteEditorScreen(
             undoStack.add(currentBody)
             redoStack.clear()
             lastRecordedUndoText = newText
+            if (paragraphAlignments.isNotEmpty()) {
+                paragraphAlignments = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                    oldText = currentBody,
+                    newText = newText,
+                    oldAlignments = paragraphAlignments,
+                )
+            }
             bodyField = TextFieldValue(newText, TextRange(cursorPos.coerceIn(0, newText.length)))
             externalEditVersion += 1
         }
@@ -576,10 +592,14 @@ fun NoteEditorScreen(
         // Never overwrite or snapshot a sealed Time Capsule before its unlock time
         val unlockAt = base.timeCapsuleUnlockAtMs
         if (unlockAt != null && unlockAt > System.currentTimeMillis() && !timeCapsuleEarlyOpened) return null
-        val contentText = flushActiveSectionToBody()
+        val cleanContentText = flushActiveSectionToBody()
+        val encodedContent = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(
+            cleanText = cleanContentText,
+            alignments = paragraphAlignments,
+        )
         return base.copy(
             title = title,
-            content = contentText,
+            content = encodedContent,
             folderId = folderId,
             isPinned = isPinned,
             isFavorite = isFavorite,
@@ -622,11 +642,15 @@ fun NoteEditorScreen(
         }
     }
 
-    // Layer 1: Fast 500ms debounced auto-save after any typing or metadata edit
-    LaunchedEffect(title, bodyField.text, folderId, isPinned, isFavorite, attachments, noteKind, checklistItems) {
+    // Layer 1: Fast 500ms debounced auto-save after any typing, paragraph alignment, or metadata edit
+    LaunchedEffect(title, bodyField.text, paragraphAlignments, folderId, isPinned, isFavorite, attachments, noteKind, checklistItems) {
         val base = loadedNote ?: return@LaunchedEffect
+        val encodedNow = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(
+            cleanText = bodyField.text,
+            alignments = paragraphAlignments,
+        )
         val dirty = title != base.title ||
-            bodyField.text != base.content ||
+            encodedNow != base.content ||
             folderId != base.folderId ||
             isPinned != base.isPinned ||
             isFavorite != base.isFavorite ||
@@ -683,15 +707,18 @@ fun NoteEditorScreen(
         }
     }
 
-    fun buildExportBodyWithChecklists(baseText: String): String = buildString {
-        if (baseText.isNotBlank()) append(baseText.trim())
-        if (checklistItems.isNotEmpty()) {
-            if (isNotEmpty()) append("\n\n")
-            checklistItems.forEach { item ->
-                append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+    fun buildExportBodyWithChecklists(baseText: String): String {
+        val combinedClean = buildString {
+            if (baseText.isNotBlank()) append(baseText.trim())
+            if (checklistItems.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                checklistItems.forEach { item ->
+                    append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+                }
             }
-        }
-    }.trim()
+        }.trim()
+        return com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(combinedClean, paragraphAlignments)
+    }
 
     // Export Launchers: Arabic RTL PDF, Microsoft Word (.docx), and Markdown (.md)
     val pdfExportLauncher = rememberLauncherForActivityResult(
@@ -774,6 +801,7 @@ fun NoteEditorScreen(
 
                 title = ""
                 bodyField = TextFieldValue("")
+                paragraphAlignments = emptyMap()
                 externalEditVersion += 1
                 activeSectionDraft = ""
                 sections = emptyList()
@@ -923,8 +951,9 @@ fun NoteEditorScreen(
 
     // Off-Main-Thread Debounced Indexing to keep main-thread work off the typing path
     var asyncIndex by remember(noteId) { mutableStateOf(EditorAsyncIndex()) }
-    LaunchedEffect(bodyField.text, title, isReadingMode) {
+    LaunchedEffect(bodyField.text, paragraphAlignments, title, isReadingMode) {
         val textSnapshot = bodyField.text
+        val alignSnapshot = paragraphAlignments
         val readingModeNow = isReadingMode
         if (textSnapshot.length > 4_000) delay(280L)
         val resolvedReading = if (readingModeNow && textSnapshot.contains("![[")) {
@@ -932,13 +961,18 @@ fun NoteEditorScreen(
         } else {
             textSnapshot
         }
+        val readingSource = if (readingModeNow && alignSnapshot.isNotEmpty() && resolvedReading == textSnapshot) {
+            com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(resolvedReading, alignSnapshot)
+        } else {
+            resolvedReading
+        }
         val computed = withContext(Dispatchers.Default) {
             val wc = countWords(textSnapshot)
             val mins = estimateReadingTimeMinutes(textSnapshot)
             val links = if (textSnapshot.contains("[[")) MoriyumiKnowledgeEngine.extractWikiLinks(textSnapshot) else emptyList()
             val tags = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractInlineTags(textSnapshot) else emptyList()
             val outlineList = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractOutline(textSnapshot) else emptyList()
-            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(resolvedReading) else emptyList()
+            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(readingSource) else emptyList()
             val checks = if (textSnapshot.contains("[ ]") || textSnapshot.contains("[x]", true)) {
                 MoriyumiNoteTools.parseChecklistItems(textSnapshot)
             } else emptyList()
@@ -1136,9 +1170,35 @@ fun NoteEditorScreen(
         WritingFontFamily.MONO -> Typeface.MONOSPACE
         WritingFontFamily.SANS -> Typeface.SANS_SERIF
     }
-    val activeVisualTransformation = remember(settings.focusParagraphMode, bodyField.selection.start, paperTextColor) {
-        if (settings.focusParagraphMode) {
-            ParagraphFocusVisualTransformation(bodyField.selection.start, paperTextColor)
+    val isEditorRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val activeCursorLine = remember(bodyField.text, bodyField.selection.start) {
+        com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.lineIndexAtOffset(bodyField.text, bodyField.selection.start)
+    }
+    val activeCursorTextAlign = remember(paragraphAlignments, activeCursorLine, settings.resolvedWritingTextAlign, isEditorRtl) {
+        val explicit = paragraphAlignments[activeCursorLine]
+        if (explicit != null) {
+            explicit
+        } else if (settings.resolvedWritingTextAlign == WritingTextAlign.START) {
+            if (isEditorRtl) WritingTextAlign.RIGHT else WritingTextAlign.LEFT
+        } else {
+            settings.resolvedWritingTextAlign
+        }
+    }
+    val activeVisualTransformation = remember(
+        paragraphAlignments,
+        editorTextAlign,
+        settings.focusParagraphMode,
+        bodyField.selection.start,
+        paperTextColor,
+    ) {
+        if (paragraphAlignments.isNotEmpty() || settings.focusParagraphMode) {
+            ParagraphAlignAndFocusVisualTransformation(
+                alignments = paragraphAlignments,
+                defaultTextAlign = editorTextAlign,
+                focusParagraphMode = settings.focusParagraphMode,
+                cursorOffset = bodyField.selection.start,
+                textColor = paperTextColor,
+            )
         } else {
             VisualTransformation.None
         }
@@ -1337,14 +1397,31 @@ fun NoteEditorScreen(
             hasFolder = folderId != null,
             isFindOpen = showFindReplace,
             isFocusActive = focusSession.isActive,
-            currentTextAlign = settings.resolvedWritingTextAlign,
-            onSelectTextAlign = { vm.setWritingTextAlign(it) },
+            currentTextAlign = activeCursorTextAlign,
+            onSelectTextAlign = { chosenAlign ->
+                val baseText = flushActiveSectionToBody()
+                paragraphAlignments = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.applyAlignmentToSelection(
+                    text = baseText,
+                    alignments = paragraphAlignments,
+                    selStart = bodyField.selection.start,
+                    selEnd = bodyField.selection.end,
+                    align = chosenAlign,
+                )
+                hasUnsavedChanges = true
+            },
             onUndo = {
                 if (undoStack.isNotEmpty()) {
                     val current = flushActiveSectionToBody()
                     val prev = undoStack.removeAt(undoStack.lastIndex)
                     redoStack.add(current)
                     lastRecordedUndoText = prev
+                    if (paragraphAlignments.isNotEmpty()) {
+                        paragraphAlignments = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                            oldText = current,
+                            newText = prev,
+                            oldAlignments = paragraphAlignments,
+                        )
+                    }
                     bodyField = TextFieldValue(prev, TextRange(prev.length))
                     externalEditVersion += 1
                 }
@@ -1355,6 +1432,13 @@ fun NoteEditorScreen(
                     val next = redoStack.removeAt(redoStack.lastIndex)
                     undoStack.add(current)
                     lastRecordedUndoText = next
+                    if (paragraphAlignments.isNotEmpty()) {
+                        paragraphAlignments = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                            oldText = current,
+                            newText = next,
+                            oldAlignments = paragraphAlignments,
+                        )
+                    }
                     bodyField = TextFieldValue(next, TextRange(next.length))
                     externalEditVersion += 1
                 }
@@ -2460,9 +2544,29 @@ fun NoteEditorScreen(
                         }
                     }
 
+                    val emptyLineAlign = if (bodyField.text.isEmpty()) {
+                        when (paragraphAlignments[0]) {
+                            WritingTextAlign.RIGHT -> TextAlign.Right
+                            WritingTextAlign.CENTER -> TextAlign.Center
+                            WritingTextAlign.LEFT -> TextAlign.Left
+                            WritingTextAlign.JUSTIFY -> TextAlign.Justify
+                            WritingTextAlign.START, null -> editorTextAlign
+                        }
+                    } else {
+                        editorTextAlign
+                    }
                     BasicTextField(
                         value = bodyField,
-                        onValueChange = { bodyField = it },
+                        onValueChange = { nextField ->
+                            if (nextField.text != bodyField.text && paragraphAlignments.isNotEmpty()) {
+                                paragraphAlignments = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                                    oldText = bodyField.text,
+                                    newText = nextField.text,
+                                    oldAlignments = paragraphAlignments,
+                                )
+                            }
+                            bodyField = nextField
+                        },
                         visualTransformation = activeVisualTransformation,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
@@ -2472,7 +2576,7 @@ fun NoteEditorScreen(
                             color = paperTextColor,
                             fontSize = settings.fontSizeSp.sp,
                             lineHeight = editorLineHeightSp.sp,
-                            textAlign = editorTextAlign,
+                            textAlign = emptyLineAlign,
                             textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
@@ -2488,7 +2592,7 @@ fun NoteEditorScreen(
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontSize = settings.fontSizeSp.sp,
                                         lineHeight = editorLineHeightSp.sp,
-                                        textAlign = editorTextAlign,
+                                        textAlign = emptyLineAlign,
                                         textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                                         fontFamily = editorFontFamily,
                                     ),

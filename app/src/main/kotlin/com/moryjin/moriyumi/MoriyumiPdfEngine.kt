@@ -237,8 +237,10 @@ object MoriyumiPdfEngine {
                 textSize = 9.5f
             }
 
-            val cleanTitle = deriveDisplayTitle(title, content)
-            val lines = content.replace("\r\n", "\n").split("\n")
+            val decodedContent = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(content)
+            val cleanTitle = deriveDisplayTitle(title, decodedContent.text)
+            val lines = decodedContent.text.replace("\r\n", "\n").split("\n")
+            val lineAligns = decodedContent.alignments
 
             var pageNum = 1
             var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
@@ -277,12 +279,12 @@ object MoriyumiPdfEngine {
 
             var cursorY = 58f + titleLayout.height
 
-            for (raw in lines) {
+            lines.forEachIndexed { lineIdx, raw ->
                 val trimmed = raw.trim()
                 if (trimmed.isEmpty()) {
                     cursorY += 10f
                     if (cursorY > pageHeight - 64) cursorY = nextPage()
-                    continue
+                    return@forEachIndexed
                 }
                 val (paint, displayText, extraTop) = when {
                     trimmed.startsWith("# ") -> Triple(h1Paint, trimmed.drop(2), 8f)
@@ -294,12 +296,20 @@ object MoriyumiPdfEngine {
                     else -> Triple(bodyPaint, trimmed.replace("**", ""), 0f)
                 }
                 val isRtl = hasArabic(displayText)
+                val lineLayoutAlign = when (lineAligns[lineIdx]) {
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT ->
+                        if (isRtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT ->
+                        if (isRtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+                    else -> Layout.Alignment.ALIGN_NORMAL
+                }
                 val layout = StaticLayout.Builder.obtain(displayText, 0, displayText.length, paint, textWidth)
                     .setTextDirection(
                         if (isRtl) android.text.TextDirectionHeuristics.RTL
                         else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR,
                     )
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setAlignment(lineLayoutAlign)
                     .setLineSpacing(3f, 1.25f)
                     .build()
 
@@ -661,7 +671,9 @@ object MoriyumiPdfEngine {
                         }
                     }
                 }
-                val paragraphs = combinedChapter.replace("\r\n", "\n").split("\n")
+                val paragraphs = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(combinedChapter)
+                    .replace("\r\n", "\n")
+                    .split("\n")
                 for (raw in paragraphs) {
                     val trimmed = raw.trim()
                     if (trimmed.isEmpty()) {

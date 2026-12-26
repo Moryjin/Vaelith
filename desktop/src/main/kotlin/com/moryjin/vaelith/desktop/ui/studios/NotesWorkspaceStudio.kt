@@ -1194,17 +1194,30 @@ private fun CenterNoteEditorArea(
         return
     }
 
+    val initialDecoded = remember(note.id) {
+        com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(note.content)
+    }
     var contentFieldValue by remember(note.id) {
-        mutableStateOf(TextFieldValue(note.content, TextRange(note.content.length)))
+        mutableStateOf(TextFieldValue(initialDecoded.text, TextRange(initialDecoded.text.length)))
+    }
+    var desktopParagraphAligns by remember(note.id) {
+        mutableStateOf(initialDecoded.alignments)
     }
     val desktopSettings by controller.repo.settings.collectAsState()
     val desktopAlign = desktopSettings.resolvedWritingTextAlign
     val isRtlDir = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val effectiveDesktopAlign = if (desktopAlign == com.moryjin.moriyumi.core.model.WritingTextAlign.START) {
+    val defaultDesktopAlign = if (desktopAlign == com.moryjin.moriyumi.core.model.WritingTextAlign.START) {
         if (isRtlDir) com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT else com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT
     } else {
         desktopAlign
     }
+    val desktopCursorLine = remember(contentFieldValue.text, contentFieldValue.selection.start) {
+        com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.lineIndexAtOffset(
+            contentFieldValue.text,
+            contentFieldValue.selection.start,
+        )
+    }
+    val effectiveDesktopAlign = desktopParagraphAligns[desktopCursorLine] ?: defaultDesktopAlign
     var showTableBuilder by remember { mutableStateOf(false) }
     var showProofread by remember { mutableStateOf(false) }
     var isDictating by remember(note.id) { mutableStateOf(false) }
@@ -1221,12 +1234,14 @@ private fun CenterNoteEditorArea(
         else Regex(Regex.escape(q), RegexOption.IGNORE_CASE).findAll(contentFieldValue.text).map { it.range }.toList()
     }
     LaunchedEffect(note.id, note.content) {
-        if (contentFieldValue.text != note.content) {
+        val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(note.content)
+        if (contentFieldValue.text != decoded.text || desktopParagraphAligns != decoded.alignments) {
+            desktopParagraphAligns = decoded.alignments
             contentFieldValue = TextFieldValue(
-                text = note.content,
+                text = decoded.text,
                 selection = TextRange(
-                    contentFieldValue.selection.start.coerceIn(0, note.content.length),
-                    contentFieldValue.selection.end.coerceIn(0, note.content.length),
+                    contentFieldValue.selection.start.coerceIn(0, decoded.text.length),
+                    contentFieldValue.selection.end.coerceIn(0, decoded.text.length),
                 ),
             )
         }
@@ -1428,7 +1443,21 @@ private fun CenterNoteEditorArea(
                                     color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .clickable { uiScope.launch { controller.setWritingTextAlign(al) } },
+                                        .clickable {
+                                            val updatedAligns = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.applyAlignmentToSelection(
+                                                text = contentFieldValue.text,
+                                                alignments = desktopParagraphAligns,
+                                                selStart = contentFieldValue.selection.start,
+                                                selEnd = contentFieldValue.selection.end,
+                                                align = al,
+                                            )
+                                            desktopParagraphAligns = updatedAligns
+                                            val encoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(
+                                                contentFieldValue.text,
+                                                updatedAligns,
+                                            )
+                                            controller.updateActiveNote { it.copy(content = encoded) }
+                                        },
                                 ) {
                                     Text(
                                         text = lbl,
@@ -1616,14 +1645,63 @@ private fun CenterNoteEditorArea(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                        val desktopAlignTransformation = remember(desktopParagraphAligns, resolvedDesktopTextAlign) {
+                            if (desktopParagraphAligns.isEmpty()) {
+                                androidx.compose.ui.text.input.VisualTransformation.None
+                            } else {
+                                androidx.compose.ui.text.input.VisualTransformation { text ->
+                                    val raw = text.text
+                                    if (raw.isEmpty()) {
+                                        androidx.compose.ui.text.input.TransformedText(text, androidx.compose.ui.text.input.OffsetMapping.Identity)
+                                    } else {
+                                        val styled = androidx.compose.ui.text.buildAnnotatedString {
+                                            append(raw)
+                                            var lineIdx = 0
+                                            var lineStart = 0
+                                            while (lineStart <= raw.length) {
+                                                val nl = raw.indexOf('\n', lineStart)
+                                                val spanEnd = if (nl < 0) raw.length else nl + 1
+                                                val nextStart = if (nl < 0) raw.length + 1 else nl + 1
+                                                val la = desktopParagraphAligns[lineIdx]
+                                                if (la != null && lineStart < spanEnd) {
+                                                    val ca = when (la) {
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> androidx.compose.ui.text.style.TextAlign.Right
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> androidx.compose.ui.text.style.TextAlign.Left
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> androidx.compose.ui.text.style.TextAlign.Justify
+                                                        com.moryjin.moriyumi.core.model.WritingTextAlign.START -> resolvedDesktopTextAlign
+                                                    }
+                                                    addStyle(androidx.compose.ui.text.ParagraphStyle(textAlign = ca), lineStart, spanEnd)
+                                                }
+                                                lineIdx++
+                                                lineStart = nextStart
+                                            }
+                                        }
+                                        androidx.compose.ui.text.input.TransformedText(styled, androidx.compose.ui.text.input.OffsetMapping.Identity)
+                                    }
+                                }
+                            }
+                        }
                         BasicTextField(
                             value = contentFieldValue,
                             onValueChange = { next ->
+                                if (next.text != contentFieldValue.text && desktopParagraphAligns.isNotEmpty()) {
+                                    desktopParagraphAligns = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                                        oldText = contentFieldValue.text,
+                                        newText = next.text,
+                                        oldAlignments = desktopParagraphAligns,
+                                    )
+                                }
                                 contentFieldValue = next
-                                if (next.text != note.content) {
-                                    controller.updateActiveNote { it.copy(content = next.text) }
+                                val encoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(
+                                    next.text,
+                                    desktopParagraphAligns,
+                                )
+                                if (encoded != note.content) {
+                                    controller.updateActiveNote { it.copy(content = encoded) }
                                 }
                             },
+                            visualTransformation = desktopAlignTransformation,
                             cursorBrush = SolidColor(c.primary),
                             textStyle = TextStyle(
                                 fontFamily = VaelithBodyFont,
@@ -2042,6 +2120,14 @@ private fun LiveMarkdownReadingPreview(
             )
         } else {
             blocks.forEach { block ->
+                val blockTextAlign = when (block.align) {
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> TextAlign.Right
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> TextAlign.Center
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> TextAlign.Left
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> TextAlign.Justify
+                    com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> textAlign
+                }
+                val textAlign = blockTextAlign
                 when (block) {
                     is ReadingBlock.Heading -> {
                         val size = when (block.level) {

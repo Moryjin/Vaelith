@@ -521,7 +521,10 @@ object MoriyumiDocxEngine {
     }
 
     private fun buildDocumentXml(title: String, content: String): String {
-        val sb = StringBuilder(content.length * 2 + 1024)
+        val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(content)
+        val cleanContent = decoded.text
+        val lineAligns = decoded.alignments
+        val sb = StringBuilder(cleanContent.length * 2 + 1024)
         sb.append(
             """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -533,43 +536,60 @@ object MoriyumiDocxEngine {
         if (cleanTitle.isNotEmpty()) {
             appendParagraphXml(sb, cleanTitle, style = "Heading1", bold = true)
         }
-        val lines = content.replace("\r\n", "\n").split("\n")
-        for (rawLine in lines) {
+        val lines = cleanContent.replace("\r\n", "\n").split("\n")
+        lines.forEachIndexed { lineIdx, rawLine ->
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty()) {
                 sb.append("<w:p/>")
-                continue
+                return@forEachIndexed
             }
+            val align = lineAligns[lineIdx]
             when {
-                trimmed.startsWith("### ") -> appendParagraphXml(sb, trimmed.drop(4), style = "Heading3", bold = true)
-                trimmed.startsWith("## ") -> appendParagraphXml(sb, trimmed.drop(3), style = "Heading2", bold = true)
-                trimmed.startsWith("# ") -> appendParagraphXml(sb, trimmed.drop(2), style = "Heading1", bold = true)
+                trimmed.startsWith("### ") -> appendParagraphXml(sb, trimmed.drop(4), style = "Heading3", bold = true, align = align)
+                trimmed.startsWith("## ") -> appendParagraphXml(sb, trimmed.drop(3), style = "Heading2", bold = true, align = align)
+                trimmed.startsWith("# ") -> appendParagraphXml(sb, trimmed.drop(2), style = "Heading1", bold = true, align = align)
                 trimmed.startsWith("- [x] ") || trimmed.startsWith("- [X] ") ->
-                    appendParagraphXml(sb, "☑ ${trimmed.drop(6)}", style = null, bold = false)
+                    appendParagraphXml(sb, "☑ ${trimmed.drop(6)}", style = null, bold = false, align = align)
                 trimmed.startsWith("- [ ] ") ->
-                    appendParagraphXml(sb, "☐ ${trimmed.drop(6)}", style = null, bold = false)
+                    appendParagraphXml(sb, "☐ ${trimmed.drop(6)}", style = null, bold = false, align = align)
                 trimmed.startsWith("- ") || trimmed.startsWith("* ") ->
-                    appendParagraphXml(sb, "• ${trimmed.drop(2)}", style = null, bold = false)
+                    appendParagraphXml(sb, "• ${trimmed.drop(2)}", style = null, bold = false, align = align)
                 trimmed.startsWith("> ") ->
-                    appendParagraphXml(sb, trimmed.drop(2), style = "Quote", bold = false)
+                    appendParagraphXml(sb, trimmed.drop(2), style = "Quote", bold = false, align = align)
                 else ->
-                    appendParagraphXml(sb, trimmed.replace("**", ""), style = null, bold = false)
+                    appendParagraphXml(sb, trimmed.replace("**", ""), style = null, bold = false, align = align)
             }
         }
-        val docHasRtl = containsArabic(cleanTitle) || containsArabic(content)
+        val docHasRtl = containsArabic(cleanTitle) || containsArabic(cleanContent)
         sb.append(if (docHasRtl) "<w:sectPr><w:bidi/></w:sectPr>" else "<w:sectPr/>")
         sb.append("</w:body></w:document>")
         return sb.toString()
     }
 
-    private fun appendParagraphXml(sb: StringBuilder, text: String, style: String?, bold: Boolean) {
+    private fun appendParagraphXml(
+        sb: StringBuilder,
+        text: String,
+        style: String?,
+        bold: Boolean,
+        align: com.moryjin.moriyumi.core.model.WritingTextAlign? = null,
+    ) {
         val isRtl = containsArabic(text)
         sb.append("<w:p><w:pPr>")
         if (style != null) {
             sb.append("<w:pStyle w:val=\"").append(style).append("\"/>")
         }
         if (isRtl) {
-            sb.append("<w:bidi/><w:jc w:val=\"right\"/>")
+            sb.append("<w:bidi/>")
+        }
+        val jcVal = when (align) {
+            com.moryjin.moriyumi.core.model.WritingTextAlign.CENTER -> "center"
+            com.moryjin.moriyumi.core.model.WritingTextAlign.RIGHT -> "right"
+            com.moryjin.moriyumi.core.model.WritingTextAlign.LEFT -> "left"
+            com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY -> "both"
+            com.moryjin.moriyumi.core.model.WritingTextAlign.START, null -> if (isRtl) "right" else null
+        }
+        if (jcVal != null) {
+            sb.append("<w:jc w:val=\"").append(jcVal).append("\"/>")
         }
         sb.append("</w:pPr><w:r><w:rPr>")
         if (bold) sb.append("<w:b/><w:bCs/>")
