@@ -57,7 +57,7 @@ data class DesktopAppSettings(
     val uiScale: Float = 1.0f,
     val vaultName: String = "خزنة فاليث",
     val reduceMotion: Boolean = false,
-    val quietAchievements: Boolean = true,
+    val quietAchievements: Boolean = false,
     val securityEnabled: Boolean = false,
     val autoLockMinutes: Int = 5,
     val minimizeToTrayOnClose: Boolean = true,

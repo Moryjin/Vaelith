@@ -1112,13 +1112,20 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             val today = dateKeyOffset(0)
             val yesterday = dateKeyOffset(-1)
             var newlyUnlocked: StickerDef? = null
+            var newlyCrossedMilestoneRarity: StickerRarity? = null
             var newlyMetGoal: Pair<Int, Int>? = null
             var escalatedGoalTo: Int? = null
             storage.updateGamification { cur ->
                 val wasMetBefore = cur.dailyGoalLastMetDate == today
                 val oldGoal = cur.dailyWordGoal
+                val oldMilestoneIds = cur.unlockedMilestones.toSet()
                 val (nextState, unlocked) = MoriyumiGamificationEngine.recordWritingSession(cur, deltaWords, today, yesterday)
                 newlyUnlocked = unlocked
+                val newMilestoneId = nextState.unlockedMilestones.firstOrNull { it !in oldMilestoneIds }
+                if (newMilestoneId != null) {
+                    newlyCrossedMilestoneRarity = MoriyumiGamificationEngine.MILESTONES
+                        .firstOrNull { it.id == newMilestoneId }?.rarity ?: StickerRarity.RARE
+                }
                 if (!wasMetBefore && nextState.dailyGoalLastMetDate == today) {
                     newlyMetGoal = nextState.dailyGoalStreak to oldGoal
                     if (nextState.dailyWordGoal > oldGoal) {
@@ -1135,13 +1142,18 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             }
             focusCoordinator.addSessionWords(deltaWords)
             val isQuiet = settings.value.quietAchievements
+            var playedAchievementAudio = false
             if (newlyUnlocked != null && !isQuiet) {
                 achievementSounds.playForRarity(newlyUnlocked!!.rarity)
                 _recentUnlockedSticker.value = newlyUnlocked
+                playedAchievementAudio = true
+            } else if (newlyCrossedMilestoneRarity != null && !isQuiet) {
+                achievementSounds.playForRarity(newlyCrossedMilestoneRarity!!)
+                playedAchievementAudio = true
             }
             newlyMetGoal?.let { (streakDays, metGoal) ->
                 if (!isQuiet) {
-                    if (newlyUnlocked == null) {
+                    if (!playedAchievementAudio) {
                         achievementSounds.playDailyGoalFanfare()
                     }
                     val escNote = escalatedGoalTo?.let { trf(" · تم ترقية هدفك القادم تلقائياً إلى %1\$s كلمة!", it) }.orEmpty()
@@ -1352,7 +1364,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
         }
 
     fun playAchievementPreviewSound() {
-        achievementSounds.playForRarity(StickerRarity.EPIC)
+        achievementSounds.playForRarity(StickerRarity.EPIC, isUserPreview = true)
     }
 
     fun createFolder(name: String, colorHex: String = "#7BE3FF") {

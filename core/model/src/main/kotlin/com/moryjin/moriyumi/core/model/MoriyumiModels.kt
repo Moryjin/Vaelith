@@ -641,8 +641,8 @@ data class MoriyumiSettings(
     val focusRepeatWarningMinutes: Int = 2,
     val focusCustomReturnMessage: String = "",
     val hasCompletedOnboardingTour: Boolean = false,
-    // v6.0 «ريماي» Quiet Achievements (silent unlock + subtle drawer badge, zero interruptions)
-    val quietAchievements: Boolean = true,
+    // Quiet Achievements mode (optional silent unlock without sound/banner interruptions; off by default so achievement chimes & celebrations work out of the box)
+    val quietAchievements: Boolean = false,
     // v7.0 «رين» Zen Mori Glass, Home View Mode, Bionic Reading, SAF Folder Mirror
     val homeViewMode: String = "LIST",
     val bionicReadingEnabled: Boolean = false,

@@ -346,11 +346,21 @@ fun GamificationScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
                                 }
-                                AtelierChip(
-                                    label = if (settings.quietAchievements) tr("هادئ بلا مقاطعة") else tr("تنبيه فوري"),
-                                    containerColor = c.secondarySoft,
-                                    contentColor = c.secondary,
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = c.secondarySoft,
+                                    border = BorderStroke(1.dp, c.secondary.copy(alpha = 0.35f)),
+                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                        vm.setQuietAchievements(!settings.quietAchievements)
+                                    },
+                                ) {
+                                    Text(
+                                        text = if (settings.quietAchievements) tr("هادئ بلا مقاطعة") else tr("تنبيه فوري"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.secondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))

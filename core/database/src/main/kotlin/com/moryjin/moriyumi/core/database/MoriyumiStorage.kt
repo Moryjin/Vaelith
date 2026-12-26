@@ -112,7 +112,7 @@ class MoriyumiStorage(context: Context) {
             focusRepeatWarningMinutes = (p[KEY_FOCUS_REPEAT_MIN] ?: 2).coerceIn(1, 30),
             focusCustomReturnMessage = p[KEY_FOCUS_CUSTOM_MSG].orEmpty(),
             hasCompletedOnboardingTour = p[KEY_TOUR_COMPLETED] ?: false,
-            quietAchievements = p[KEY_QUIET_ACHIEVEMENTS] ?: true,
+            quietAchievements = p[KEY_QUIET_ACHIEVEMENTS] ?: false,
             homeViewMode = p[KEY_HOME_VIEW_MODE] ?: "LIST",
             bionicReadingEnabled = p[KEY_BIONIC_READING] ?: false,
             safMirrorTreeUri = p[KEY_SAF_MIRROR_URI].orEmpty(),

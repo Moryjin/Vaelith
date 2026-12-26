@@ -34,14 +34,22 @@ class MoriyumiAppUnitTest {
     fun achievementSoundSynthesizerProducesValidNonSilentPcmWithoutClipping() {
         val pcm = com.moryjin.moriyumi.media.AchievementSoundPlayer.synthesizePcm16(
             listOf(
-                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(523.25, 0.0, 0.3, 0.35),
-                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(783.99, 0.1, 0.35, 0.38),
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(523.25, 0.0, 0.3, 0.58),
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(783.99, 0.1, 0.35, 0.68),
             ),
         )
         assertTrue(pcm.size > 15_000)
-        assertTrue(pcm.any { kotlin.math.abs(it.toInt()) > 2_000 })
+        assertTrue(pcm.any { kotlin.math.abs(it.toInt()) > 8_000 })
         // Tail fade-out reaches near zero so no audio click occurs
         assertTrue(kotlin.math.abs(pcm.last().toInt()) < 200)
+        // Stereo expansion preserves both channels and appends exact trailing silence frames
+        val stereo = com.moryjin.moriyumi.media.AchievementSoundPlayer.toStereoWithTailSilence(pcm, 1_000)
+        assertEquals((pcm.size + 1_000) * 2, stereo.size)
+        assertEquals(pcm[1_000], stereo[2_000])
+        assertEquals(pcm[1_000], stereo[2_001])
+        assertEquals(0.toShort(), stereo.last())
+        // Fresh installs should enable achievement sound & celebrations by default
+        assertEquals(false, com.moryjin.moriyumi.core.model.MoriyumiSettings().quietAchievements)
     }
 
     @Test
