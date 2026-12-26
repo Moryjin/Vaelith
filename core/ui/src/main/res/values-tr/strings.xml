@@ -2020,7 +2020,7 @@
     <string name="vx_2018">Dosya geçerli bir TTF veya OTF yazı tipi içermiyor (veya 15 MB sınırını aşıyor).</string>
     <string name="vx_2019">Güvenli olmayan yazı tipi dosya yolu</string>
     <string name="vx_2020">Yazı tipi yüklenemedi; dosya bozuk olabilir.</string>
-    <string name="vx_2021">Tarih: %1$s  |  Kelime: %2$d</string>
+    <string name="vx_2021">Tarih: %1$s | Kelime: %2$d</string>
     <string name="vx_2022">Görev listesi:</string>
     <string name="vx_2023">Etiketler: %1$s</string>
     <string name="vx_2024">Ekler (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Parola gereklidir ve en az 4 karakter olmalıdır</string>
     <string name="vx_2243">Dosyayı korumak için parola (zorunlu)</string>
     <string name="vx_2244">Lütfen tekrar deneyin</string>
-    <string name="vx_2245">Europa (Uydu)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

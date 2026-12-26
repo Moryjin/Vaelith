@@ -2020,7 +2020,7 @@
     <string name="vx_2018">Файл не содержит корректный шрифт TTF/OTF (или превышает 15 MB).</string>
     <string name="vx_2019">Небезопасный путь к файлу шрифта</string>
     <string name="vx_2020">Не удалось загрузить шрифт; возможно, файл повреждён.</string>
-    <string name="vx_2021">Дата: %1$s  |  Слова: %2$d</string>
+    <string name="vx_2021">Дата: %1$s | Слова: %2$d</string>
     <string name="vx_2022">Список задач:</string>
     <string name="vx_2023">Теги: %1$s</string>
     <string name="vx_2024">Вложения (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Требуется пароль не короче 4 символов</string>
     <string name="vx_2243">Пароль для защиты файла (обязательно)</string>
     <string name="vx_2244">Пожалуйста, попробуйте ещё раз</string>
-    <string name="vx_2245">Европа (спутник)</string>
+    <string name="vx_2245">Европа</string>
 </resources>

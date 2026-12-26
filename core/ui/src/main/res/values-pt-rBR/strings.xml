@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Análise de causa raiz (5 Porquês)</string>
     <string name="vx_1552">Investigação objetiva sem culpados com plano de prevenção</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Análise de incidente — {{date}}</string>
     <string name="vx_1554">Análise</string>
     <string name="vx_1555">Proposta comercial para cliente</string>
     <string name="vx_1556">Necessidades do cliente, escopo, cronograma e orçamento</string>
@@ -1902,7 +1902,7 @@
     <string name="vx_1900" formatted="false">dias</string>
     <string name="vx_1901" formatted="false">Quadriculado</string>
     <string name="vx_1902" formatted="false">Pontilhado</string>
-    <string name="vx_1903" formatted="false">Backups · Drive · Obsidian</string>
+    <string name="vx_1903" formatted="false">Backup · Drive · Obsidian</string>
     <string name="vx_1904" formatted="false">5 minutos escrevendo valem mais que uma hora rolando a tela!</string>
     <string name="vx_1905" formatted="false">Volte para sua página agora!</string>
     <string name="vx_1906" formatted="false">Sequência: 1 dia</string>
@@ -2020,7 +2020,7 @@
     <string name="vx_2018">O arquivo não contém uma fonte TTF ou OTF válida (ou excede 15 MB).</string>
     <string name="vx_2019">Caminho de arquivo de fonte inseguro</string>
     <string name="vx_2020">Não foi possível carregar a fonte; o arquivo pode estar corrompido.</string>
-    <string name="vx_2021">Data: %1$s  |  Palavras: %2$d</string>
+    <string name="vx_2021">Data: %1$s | Palavras: %2$d</string>
     <string name="vx_2022">Lista de tarefas:</string>
     <string name="vx_2023">Tags: %1$s</string>
     <string name="vx_2024">Anexos (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Senha obrigatória (mínimo de 4 caracteres)</string>
     <string name="vx_2243">Senha para proteger o arquivo (obrigatória)</string>
     <string name="vx_2244">Tente novamente</string>
-    <string name="vx_2245">Europa (Lua)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

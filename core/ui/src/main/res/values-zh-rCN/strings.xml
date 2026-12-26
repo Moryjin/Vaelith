@@ -2020,7 +2020,7 @@
     <string name="vx_2018">文件不包含有效的 TTF 或 OTF 字体（或超过 15 MB 安全上限）。</string>
     <string name="vx_2019">不安全的字体文件路径</string>
     <string name="vx_2020">无法加载字体，文件可能已损坏。</string>
-    <string name="vx_2021">日期：%1$s  |  字数：%2$d</string>
+    <string name="vx_2021">日期：%1$s | 字数：%2$d</string>
     <string name="vx_2022">任务清单：</string>
     <string name="vx_2023">标签：%1$s</string>
     <string name="vx_2024">附件 (%1$d)：</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">必须设置密码，且至少为 4 个字符</string>
     <string name="vx_2243">用于保护文件的密码（必填）</string>
     <string name="vx_2244">请重试</string>
-    <string name="vx_2245">木卫二 (欧罗巴)</string>
+    <string name="vx_2245">木卫二</string>
 </resources>

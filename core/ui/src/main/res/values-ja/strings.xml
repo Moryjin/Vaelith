@@ -2020,7 +2020,7 @@
     <string name="vx_2018">有効な TTF/OTF フォントが含まれていないか、15 MB の上限を超えています。</string>
     <string name="vx_2019">安全ではないフォントファイルパスです</string>
     <string name="vx_2020">フォントを読み込めませんでした。ファイルが破損している可能性があります。</string>
-    <string name="vx_2021">日付: %1$s  |  語数: %2$d</string>
+    <string name="vx_2021">日付: %1$s | 語数: %2$d</string>
     <string name="vx_2022">チェックリスト:</string>
     <string name="vx_2023">タグ: %1$s</string>
     <string name="vx_2024">添付ファイル (%1$d):</string>

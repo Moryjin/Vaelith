@@ -2020,7 +2020,7 @@
     <string name="vx_2018">유효한 TTF 또는 OTF 글꼴이 없거나 15 MB 안전 한도를 초과했습니다.</string>
     <string name="vx_2019">안전하지 않은 글꼴 파일 경로입니다</string>
     <string name="vx_2020">글꼴을 불러올 수 없습니다. 파일이 손상되었을 수 있습니다.</string>
-    <string name="vx_2021">날짜: %1$s  |  단어 수: %2$d</string>
+    <string name="vx_2021">날짜: %1$s | 단어 수: %2$d</string>
     <string name="vx_2022">체크리스트:</string>
     <string name="vx_2023">태그: %1$s</string>
     <string name="vx_2024">첨부 파일 (%1$d):</string>

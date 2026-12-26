@@ -2020,7 +2020,7 @@
     <string name="vx_2018">File does not contain a valid TTF or OTF font (or exceeds the 15 MB safe limit).</string>
     <string name="vx_2019">Unsafe font file path</string>
     <string name="vx_2020">Could not load font into the system; the file may be corrupted.</string>
-    <string name="vx_2021">Date: %1$s  |  Words: %2$d</string>
+    <string name="vx_2021">Date: %1$s | Words: %2$d</string>
     <string name="vx_2022">Checklist:</string>
     <string name="vx_2023">Tags: %1$s</string>
     <string name="vx_2024">Attachments (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Passphrase is required and must be at least 4 characters</string>
     <string name="vx_2243">Passphrase to protect file (required)</string>
     <string name="vx_2244">Please try again</string>
-    <string name="vx_2245">Europa (Moon)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

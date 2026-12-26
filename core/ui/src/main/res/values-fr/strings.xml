@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Analyse cause racine (5 Pourquoi)</string>
     <string name="vx_1552">Enquête objective sans blâme avec plan de prévention durable</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Analyse d\'incident — {{date}}</string>
     <string name="vx_1554">Analyse</string>
     <string name="vx_1555">Proposition commerciale client</string>
     <string name="vx_1556">Besoin client, livrables, calendrier et tarification claire</string>
@@ -2020,7 +2020,7 @@
     <string name="vx_2018">Le fichier ne contient pas de police TTF ou OTF valide (ou dépasse 15 MB).</string>
     <string name="vx_2019">Chemin de fichier de police non sécurisé</string>
     <string name="vx_2020">Impossible de charger la police ; le fichier est peut-être corrompu.</string>
-    <string name="vx_2021">Date : %1$s  |  Mots : %2$d</string>
+    <string name="vx_2021">Date : %1$s | Mots : %2$d</string>
     <string name="vx_2022">Liste de tâches :</string>
     <string name="vx_2023">Étiquettes : %1$s</string>
     <string name="vx_2024">Pièces jointes (%1$d) :</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Mot de passe requis (au moins 4 caractères)</string>
     <string name="vx_2243">Mot de passe pour protéger le fichier (requis)</string>
     <string name="vx_2244">Veuillez réessayer</string>
-    <string name="vx_2245">Europe (Lune)</string>
+    <string name="vx_2245">Europe</string>
 </resources>

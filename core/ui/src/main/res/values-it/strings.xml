@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Analisi causa radice (5 Perché)</string>
     <string name="vx_1552">Analisi oggettiva senza colpe di incidenti con piano preventivo</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Analisi incidente — {{date}}</string>
     <string name="vx_1554">Analisi</string>
     <string name="vx_1555">Proposta commerciale e preventivo</string>
     <string name="vx_1556">Esigenze cliente, ambito lavoro, tempistiche e costi</string>
@@ -2020,7 +2020,7 @@
     <string name="vx_2018">Il file non contiene un font TTF o OTF valido (o supera il limite di 15 MB).</string>
     <string name="vx_2019">Percorso del file di font non sicuro</string>
     <string name="vx_2020">Impossibile caricare il font; il file potrebbe essere danneggiato.</string>
-    <string name="vx_2021">Data: %1$s  |  Parole: %2$d</string>
+    <string name="vx_2021">Data: %1$s | Parole: %2$d</string>
     <string name="vx_2022">Elenco attività:</string>
     <string name="vx_2023">Tag: %1$s</string>
     <string name="vx_2024">Allegati (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Password richiesta (almeno 4 caratteri)</string>
     <string name="vx_2243">Password per proteggere il file (obbligatoria)</string>
     <string name="vx_2244">Riprova</string>
-    <string name="vx_2245">Europa (Luna)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

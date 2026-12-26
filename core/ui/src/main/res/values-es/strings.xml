@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Análisis de causa raíz (5 Porqués)</string>
     <string name="vx_1552">Investigación objetiva sin culpas con plan para evitar recurrencia</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Análisis de incidente — {{date}}</string>
     <string name="vx_1554">Análisis</string>
     <string name="vx_1555">Propuesta comercial para cliente</string>
     <string name="vx_1556">Necesidades del cliente, alcance, cronograma y presupuesto</string>
@@ -2020,7 +2020,7 @@
     <string name="vx_2018">El archivo no contiene una fuente TTF u OTF válida (o supera el límite de 15 MB).</string>
     <string name="vx_2019">Ruta de archivo de fuente no segura</string>
     <string name="vx_2020">No se pudo cargar la fuente; el archivo puede estar dañado.</string>
-    <string name="vx_2021">Fecha: %1$s  |  Palabras: %2$d</string>
+    <string name="vx_2021">Fecha: %1$s | Palabras: %2$d</string>
     <string name="vx_2022">Lista de tareas:</string>
     <string name="vx_2023">Etiquetas: %1$s</string>
     <string name="vx_2024">Archivos adjuntos (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Se requiere una contraseña de al menos 4 caracteres</string>
     <string name="vx_2243">Contraseña para proteger el archivo (obligatoria)</string>
     <string name="vx_2244">Inténtalo de nuevo</string>
-    <string name="vx_2245">Europa (Luna)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

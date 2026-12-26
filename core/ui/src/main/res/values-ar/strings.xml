@@ -2020,7 +2020,7 @@
     <string name="vx_2018">الملف لا يحتوي على خط TTF أو OTF صالح (أو تجاوز الحد الآمن 15 MB).</string>
     <string name="vx_2019">مسار ملف خط غير آمن</string>
     <string name="vx_2020">تعذّر تحميل الخط داخل النظام، قد يكون الملف تالفاً.</string>
-    <string name="vx_2021">التاريخ: %1$s  |  الكلمات: %2$d</string>
+    <string name="vx_2021">التاريخ: %1$s | الكلمات: %2$d</string>
     <string name="vx_2022">قائمة المهام:</string>
     <string name="vx_2023">الوسوم: %1$s</string>
     <string name="vx_2024">المرفقات (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">كلمة المرور مطلوبة وتجب أن لا تقل عن 4 أحرف</string>
     <string name="vx_2243">كلمة مرور لحماية النسخة (إلزامي)</string>
     <string name="vx_2244">يرجى المحاولة مرة أخرى</string>
-    <string name="vx_2245">قمر أوروبا</string>
+    <string name="vx_2245">أوروبا</string>
 </resources>

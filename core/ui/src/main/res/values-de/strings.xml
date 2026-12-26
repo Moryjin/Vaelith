@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Ursachenanalyse (5-Why-Postmortem)</string>
     <string name="vx_1552">Sachliche Fehleranalyse ohne Schuldzuweisung mit Präventionsplan</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Vorfallanalyse — {{date}}</string>
     <string name="vx_1554">Analyse</string>
     <string name="vx_1555">Kundenangebot &amp; Projektvorschlag</string>
     <string name="vx_1556">Kundenbedarf, Leistungsumfang, Zeitplan und Preisübersicht</string>
@@ -1902,7 +1902,7 @@
     <string name="vx_1900" formatted="false">Tage</string>
     <string name="vx_1901" formatted="false">Kariert</string>
     <string name="vx_1902" formatted="false">Gepunktet</string>
-    <string name="vx_1903" formatted="false">Backups · Drive · Obsidian</string>
+    <string name="vx_1903" formatted="false">Sicherungen · Drive · Obsidian</string>
     <string name="vx_1904" formatted="false">5 Minuten Schreiben sind besser als eine Stunde Scrollen!</string>
     <string name="vx_1905" formatted="false">Kehre jetzt zu deiner Seite zurück!</string>
     <string name="vx_1906" formatted="false">Serie: 1 Tag</string>
@@ -2020,7 +2020,7 @@
     <string name="vx_2018">Die Datei enthält keine gültige TTF- oder OTF-Schriftart (oder überschreitet 15 MB).</string>
     <string name="vx_2019">Unsicherer Schriftart-Dateipfad</string>
     <string name="vx_2020">Schriftart konnte nicht geladen werden; die Datei ist möglicherweise beschädigt.</string>
-    <string name="vx_2021">Datum: %1$s  |  Wörter: %2$d</string>
+    <string name="vx_2021">Datum: %1$s | Wörter: %2$d</string>
     <string name="vx_2022">Aufgabenliste:</string>
     <string name="vx_2023">Tags: %1$s</string>
     <string name="vx_2024">Anhänge (%1$d):</string>
@@ -2244,5 +2244,5 @@
     <string name="vx_2242">Passwort erforderlich (mindestens 4 Zeichen)</string>
     <string name="vx_2243">Passwort zum Schutz der Datei (erforderlich)</string>
     <string name="vx_2244">Bitte erneut versuchen</string>
-    <string name="vx_2245">Europa (Mond)</string>
+    <string name="vx_2245">Europa</string>
 </resources>

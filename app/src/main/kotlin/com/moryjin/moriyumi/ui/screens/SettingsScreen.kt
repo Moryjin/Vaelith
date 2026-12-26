@@ -1429,7 +1429,11 @@ fun SettingsScreen(
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(tr("المطوّر ومؤسس المشروع"), style = MaterialTheme.typography.labelSmall, color = c.muted)
                                 Text(
-                                    text = "${MoriyumiReleaseInfo.DEVELOPER_AR} (${MoriyumiReleaseInfo.DEVELOPER_EN})",
+                                    text = if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) {
+                                        "${MoriyumiReleaseInfo.DEVELOPER_AR} (${MoriyumiReleaseInfo.DEVELOPER_EN})"
+                                    } else {
+                                        MoriyumiReleaseInfo.DEVELOPER_EN
+                                    },
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = c.primary,
                                 )
@@ -1448,7 +1452,12 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR.forEachIndexed { idx, contributor ->
+                            val contributors = if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) {
+                                MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR
+                            } else {
+                                MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_EN
+                            }
+                            contributors.forEachIndexed { idx, contributor ->
                                 val isHighlight = idx < 4
                                 AtelierChip(
                                     label = contributor,
