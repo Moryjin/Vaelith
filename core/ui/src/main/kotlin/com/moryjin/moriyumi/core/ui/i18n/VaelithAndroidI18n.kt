@@ -21,13 +21,31 @@ object VaelithAndroidI18n {
     private const val PREFS_NAME = "vaelith_locale_prefs"
     private const val KEY_LANG = "app_language"
 
-    @Volatile
-    private var cachedTag: String? = null
+    private data class LocaleSnapshot(
+        val tag: String,
+        val resources: Resources,
+    )
 
     @Volatile
-    private var cachedResources: Resources? = null
+    private var snapshot: LocaleSnapshot? = null
+
+    private fun readAndroid13PerAppLocaleTag(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return runCatching {
+            val lm = context.getSystemService(LocaleManager::class.java)
+            val appLocales = lm?.applicationLocales
+            if (appLocales != null && !appLocales.isEmpty) {
+                val loc = appLocales[0]
+                VaelithLanguage.resolveEffective(VaelithLanguage.SYSTEM.tag, loc).tag
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
 
     fun readSavedLanguageTag(context: Context): String {
+        val sysPerApp = readAndroid13PerAppLocaleTag(context)
+        if (!sysPerApp.isNullOrBlank()) return sysPerApp
         return runCatching {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -63,14 +81,23 @@ object VaelithAndroidI18n {
         else -> Locale.forLanguageTag(effective.tag)
     }
 
-    fun wrapContext(base: Context, settingTag: String = readSavedLanguageTag(base)): Context {
+    private fun resolveDeviceOrPerAppEffective(context: Context, settingTag: String): VaelithLanguage {
+        val effectiveSetting = if (settingTag.equals(VaelithLanguage.SYSTEM.tag, ignoreCase = true) || settingTag.isBlank()) {
+            readAndroid13PerAppLocaleTag(context) ?: VaelithLanguage.SYSTEM.tag
+        } else {
+            settingTag
+        }
         val deviceLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             Resources.getSystem().configuration.locales[0]
         } else {
             @Suppress("DEPRECATION")
             Resources.getSystem().configuration.locale
         }
-        val effective = VaelithLanguage.resolveEffective(settingTag, deviceLocale)
+        return VaelithLanguage.resolveEffective(effectiveSetting, deviceLocale)
+    }
+
+    fun wrapContext(base: Context, settingTag: String = readSavedLanguageTag(base)): Context {
+        val effective = resolveDeviceOrPerAppEffective(base, settingTag)
         val locale = localeFor(effective)
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
@@ -79,23 +106,23 @@ object VaelithAndroidI18n {
     }
 
     fun applyLocale(context: Context, settingTag: String): VaelithLanguage {
-        val deviceLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Resources.getSystem().configuration.locales[0]
-        } else {
-            @Suppress("DEPRECATION")
-            Resources.getSystem().configuration.locale
+        val effective = resolveDeviceOrPerAppEffective(context, settingTag)
+        val snap = synchronized(this) {
+            val cur = snapshot
+            if (cur != null && cur.tag == effective.tag) {
+                cur
+            } else {
+                val localizedCtx = wrapContext(context.applicationContext, effective.tag)
+                val created = LocaleSnapshot(effective.tag, localizedCtx.resources)
+                snapshot = created
+                created
+            }
         }
-        val effective = VaelithLanguage.resolveEffective(settingTag, deviceLocale)
-        if (cachedTag != effective.tag || cachedResources == null) {
-            val localizedCtx = wrapContext(context.applicationContext, effective.tag)
-            cachedResources = localizedCtx.resources
-            cachedTag = effective.tag
-        }
-        val res = cachedResources
-        VaelithI18n.activeLanguageTag = effective.tag
+        val res = snap.resources
+        VaelithI18n.activeLanguageTag = snap.tag
         VaelithI18n.resolver = { key ->
             val id = VaelithStringMap.lookupResId(key)
-            if (id != 0 && res != null) {
+            if (id != 0) {
                 runCatching { res.getString(id) }.getOrDefault(key)
             } else {
                 key

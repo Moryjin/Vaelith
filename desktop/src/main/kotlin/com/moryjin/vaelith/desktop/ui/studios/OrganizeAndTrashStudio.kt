@@ -152,7 +152,7 @@ fun OrganizeFoldersAndTagsStudio(
                             VaelithIconPill(
                                 icon = Icons.Rounded.DeleteForever,
                                 contentDescription = "حذف المجلد",
-                                onClick = { uiScope.launch { controller.repo.deleteFolder(folder.id) } },
+                                onClick = { uiScope.launch { controller.deleteFolder(folder.id) } },
                             )
                         }
                     }
@@ -211,7 +211,7 @@ fun OrganizeFoldersAndTagsStudio(
                         color = c.surfaceElevated,
                         border = BorderStroke(1.dp, c.border),
                         modifier = Modifier.fillMaxWidth().clickable {
-                            controller.setSearchQuery("#${tag.name}")
+                            controller.setTagFilter(tag.id)
                             controller.tabs.openStudio(DesktopStudio.NOTES)
                         },
                     ) {
@@ -227,7 +227,7 @@ fun OrganizeFoldersAndTagsStudio(
                             VaelithIconPill(
                                 icon = Icons.Rounded.DeleteForever,
                                 contentDescription = "حذف الوسم",
-                                onClick = { uiScope.launch { controller.repo.deleteTag(tag.id) } },
+                                onClick = { uiScope.launch { controller.deleteTag(tag.id) } },
                             )
                         }
                     }
@@ -304,12 +304,25 @@ fun TrashStudio(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
                                     Text(
-                                        text = if (note.isSecretLocked) "ملاحظة سرّية" else deriveDisplayTitle(note.title, note.content),
+                                        text = when {
+                                            note.isSecretLocked -> "ملاحظة سرّية"
+                                            isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                            else -> deriveDisplayTitle(note.title, note.content)
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = c.foreground,
                                     )
-                                    Text("${note.wordCount} كلمة", style = MaterialTheme.typography.labelSmall, color = c.muted)
+                                    Text(
+                                        text = when {
+                                            note.isSecretLocked -> "مشفّر"
+                                            isCapsuleSealed -> "كبسولة مختومة"
+                                            else -> "${note.wordCount} كلمة"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.muted,
+                                    )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VaelithIconPill(

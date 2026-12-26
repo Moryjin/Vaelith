@@ -47,7 +47,8 @@
                 android:textColor="#7BE3FF"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                android:paddingStart="8dp" />
+                android:paddingStart="8dp"
+                android:paddingEnd="0dp" />
         </LinearLayout>
 
         <TextView

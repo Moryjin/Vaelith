@@ -132,26 +132,39 @@ fun SolarSystemAndEarthScreen(
     val scope = rememberCoroutineScope()
 
     val notes by vm.activeNotes.collectAsState()
+    val settings by vm.settings.collectAsState()
     val customPlanets by vm.customPlanets.collectAsState()
     val planets = remember(customPlanets) { DefaultSolarSystem.mergeWithCustom(customPlanets) }
 
     val noteCountsByPlanet = remember(notes) { SolarWorldKeplerEngine.groupNoteCountsByPlanet(notes) }
     val earthNotePins = remember(notes) {
+        val nowMs = System.currentTimeMillis()
         notes.asSequence()
-            .filter { !it.isTrashed && it.planetId == DefaultSolarSystem.EARTH_ID && it.moonId == null }
+            .filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    it.planetId == DefaultSolarSystem.EARTH_ID &&
+                    it.moonId == null
+            }
             .mapNotNull { n -> SolarWorldKeplerEngine.resolveEarthCoordinates(n)?.let { n to it } }
             .toList()
     }
-    val earthNoteArcs = remember(notes) { SolarWorldKeplerEngine.computeEarthNoteArcs(notes) }
+    val earthNoteArcs = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        SolarWorldKeplerEngine.computeEarthNoteArcs(
+            notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs },
+        )
+    }
 
     var stage by remember { mutableStateOf(CelestialStage.ORRERY) }
     var activePlanetId by remember { mutableStateOf(DefaultSolarSystem.EARTH_ID) }
     var activeMoonId by remember { mutableStateOf<String?>(null) }
     var focusedEarthNoteId by remember { mutableStateOf<String?>(null) }
 
-    // Orbital Time Controls (Kepler simulation)
+    // Orbital Time Controls (Kepler simulation) — persisted in settings.solarSpeedMultiplier
     var orbitsRunning by remember { mutableStateOf(true) }
-    var timeSpeed by remember { mutableFloatStateOf(1f) }
+    var timeSpeed by remember(settings.solarSpeedMultiplier) { mutableFloatStateOf(settings.solarSpeedMultiplier) }
     var simElapsedSec by remember { mutableFloatStateOf(0f) }
     var orreryTilt by remember { mutableFloatStateOf(0.48f) }
     var orreryZoom by remember { mutableFloatStateOf(1f) }
@@ -205,22 +218,25 @@ fun SolarSystemAndEarthScreen(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             val label = if (moon != null) trf("جارٍ الانتقال إلى قمر %1\$s...", tr(moon.nameAr)) else trf("جارٍ الانتقال إلى %1\$s...", tr(planet.nameAr))
             travelBannerText = label
-            if (!reduceMotion) {
-                travelAnim.snapTo(0f)
-                travelAnim.animateTo(0.5f, tween(340, easing = FastOutSlowInEasing))
-                activePlanetId = planet.id
-                activeMoonId = moon?.id
-                focusedEarthNoteId = null
-                stage = CelestialStage.PLANET_DETAIL
-                travelAnim.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
-                travelAnim.snapTo(0f)
-            } else {
-                activePlanetId = planet.id
-                activeMoonId = moon?.id
-                focusedEarthNoteId = null
-                stage = CelestialStage.PLANET_DETAIL
+            try {
+                if (!reduceMotion) {
+                    travelAnim.snapTo(0f)
+                    travelAnim.animateTo(0.5f, tween(340, easing = FastOutSlowInEasing))
+                    activePlanetId = planet.id
+                    activeMoonId = moon?.id
+                    focusedEarthNoteId = null
+                    stage = CelestialStage.PLANET_DETAIL
+                    travelAnim.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+                    travelAnim.snapTo(0f)
+                } else {
+                    activePlanetId = planet.id
+                    activeMoonId = moon?.id
+                    focusedEarthNoteId = null
+                    stage = CelestialStage.PLANET_DETAIL
+                }
+            } finally {
+                travelBannerText = null
             }
-            travelBannerText = null
         }
     }
 
@@ -257,9 +273,15 @@ fun SolarSystemAndEarthScreen(
         }
     }
 
-    // Filtered notes for current celestial body (Moon or Planet)
+    // Filtered notes for current celestial body (Moon or Planet) — strictly excludes secret & sealed Time Capsule notes
     val bodyNotes = remember(notes, activePlanetId, activeMoonId, stage) {
-        val active = notes.filterNot { it.isTrashed }
+        val nowMs = System.currentTimeMillis()
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                !it.isLockedContentUnavailable &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         when {
             stage == CelestialStage.ORRERY -> active.take(6)
             activeMoonId != null -> active.filter { it.planetId == activePlanetId && it.moonId == activeMoonId }
@@ -291,12 +313,13 @@ fun SolarSystemAndEarthScreen(
                         }
                     }
                 }
-                .pointerInput(stage, activePlanetId, planets, earthNotePins) {
+                .pointerInput(stage, activePlanetId, activeMoon?.id, planets, earthNotePins) {
                     detectTapGestures { tap ->
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.42f
                         if (stage == CelestialStage.ORRERY) {
-                            val maxOrbit = min(size.width, size.height) * 0.44f * orreryZoom
+                            val maxDist = planets.maxOfOrNull { it.orbitDistance }?.coerceAtLeast(1f) ?: 1f
+                            val maxOrbit = (min(size.width, size.height) * 0.44f * orreryZoom) / maxDist
                             val hit = planets.minByOrNull { p ->
                                 val pos = SolarWorldKeplerEngine.planetPosition2D(p, simElapsedSec, maxOrbit, orreryTilt)
                                 hypot(tap.x - (cx + pos.x), tap.y - (cy + pos.y))
@@ -320,11 +343,14 @@ fun SolarSystemAndEarthScreen(
                                 flyEarthTo(hitPin.second.latDeg, hitPin.second.lonDeg, targetZoom = 1.24f, noteId = hitPin.first.id)
                             }
                         } else if (activeMoon == null && activePlanet.moons.isNotEmpty()) {
-                            // Hit-test orbiting moons around non-Earth planet!
-                            val radius = min(size.width, size.height) * 0.26f * activePlanet.radiusScale.coerceIn(0.65f, 1.45f)
+                            // Hit-test front-side orbiting moons using the same viewport-clamped orbit radius as rendering
+                            val hostR = (min(size.width, size.height) * 0.29f * globeZoom * activePlanet.radiusScale.coerceIn(0.65f, 1.45f))
+                                .coerceIn(70f, min(size.width, size.height) * 0.41f)
+                            val maxFactor = activePlanet.moons.maxOfOrNull { it.orbitRadiusFactor }?.coerceAtLeast(1.2f) ?: 1.5f
+                            val moonOrbitBase = min(hostR, (size.width * 0.42f) / maxFactor)
                             val hitMoon = activePlanet.moons.firstOrNull { m ->
-                                val mp = SolarWorldKeplerEngine.moonPosition3D(m, simElapsedSec, radius)
-                                hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 48f
+                                val mp = SolarWorldKeplerEngine.moonPosition3D(m, simElapsedSec, moonOrbitBase)
+                                mp.dz >= 0f && hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 54f
                             }
                             if (hitMoon != null) travelToPlanet(activePlanet, hitMoon)
                         }
@@ -339,7 +365,8 @@ fun SolarSystemAndEarthScreen(
             drawStarfieldWithWarp(stars, warpIntensity, simElapsedSec)
 
             if (stage == CelestialStage.ORRERY) {
-                val maxOrbit = min(size.width, size.height) * 0.44f * orreryZoom
+                val maxDist = planets.maxOfOrNull { it.orbitDistance }?.coerceAtLeast(1f) ?: 1f
+                val maxOrbit = (min(size.width, size.height) * 0.44f * orreryZoom) / maxDist
                 // Draw Elliptical Orbits
                 planets.filterNot { it.isSun }.forEach { planet ->
                     val a = planet.orbitDistance * maxOrbit
@@ -377,11 +404,14 @@ fun SolarSystemAndEarthScreen(
                     val moonCol = parseHexColor(activeMoon.primaryColorHex, Color(0xFFE2E8F0))
                     drawMoonHero(Offset(cx, cy), hostRadius * 0.78f, moonCol, tr(activeMoon.nameAr))
                 } else {
+                    val maxMoonFactor = activePlanet.moons.maxOfOrNull { it.orbitRadiusFactor }?.coerceAtLeast(1.2f) ?: 1.5f
+                    val moonOrbitBase = min(hostRadius, (size.width * 0.42f) / maxMoonFactor)
+
                     // Back-side orbiting moons (z < 0)
                     activePlanet.moons.forEach { moon ->
-                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, hostRadius)
+                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, moonOrbitBase)
                         if (mp.dz < 0f) {
-                            drawOrbitingMoon(Offset(cx + mp.dx, cy + mp.dy), (hostRadius * moon.radiusFactor).coerceIn(10f, 26f), moon)
+                            drawOrbitingMoon(Offset(cx + mp.dx, cy + mp.dy), (hostRadius * moon.radiusFactor).coerceIn(10f, 24f), moon)
                         }
                     }
 
@@ -403,12 +433,13 @@ fun SolarSystemAndEarthScreen(
                         drawCinematicPlanetBody(activePlanet, Offset(cx, cy), hostRadius, simElapsedSec, showMoonsInMini = false)
                     }
 
-                    // Front-side orbiting moons (z >= 0)
+                    // Front-side orbiting moons (z >= 0) — clamped safely inside horizontal viewport margins
                     activePlanet.moons.forEach { moon ->
-                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, hostRadius)
+                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, moonOrbitBase)
                         if (mp.dz >= 0f) {
-                            val mc = Offset(cx + mp.dx, cy + mp.dy)
-                            val mr = (hostRadius * moon.radiusFactor).coerceIn(11f, 28f)
+                            val mr = (hostRadius * moon.radiusFactor).coerceIn(11f, 26f)
+                            val clampedX = (cx + mp.dx).coerceIn(mr + 54f, size.width - mr - 54f)
+                            val mc = Offset(clampedX, cy + mp.dy)
                             drawOrbitingMoon(mc, mr, moon)
                             drawArabicLabel("🌙 ${tr(moon.nameAr)}", mc.x, mc.y + mr + 22f, Color(0xFFCBD5E1), 24f)
                         }
@@ -472,7 +503,7 @@ fun SolarSystemAndEarthScreen(
                         )
                         Text(
                             text = if (stage == CelestialStage.ORRERY) tr("مدارات كبلر · انقر أي كوكب للانتقال إليه")
-                            else activeMoon?.subtitleAr ?: tr(activePlanet.subtitleAr),
+                            else activeMoon?.subtitleAr?.let { tr(it) } ?: tr(activePlanet.subtitleAr),
                             style = MaterialTheme.typography.labelSmall,
                             color = VaelithPrimitives.Platinum400,
                             maxLines = 1,
@@ -585,21 +616,24 @@ fun SolarSystemAndEarthScreen(
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Orbital Speed Controls in Orrery OR Active Planet Action Bar
                 if (stage == CelestialStage.ORRERY) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(trf("سرعة الدورة الفلكية: %1\$sx", "%.1f".format(timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0.5f, 1f, 3f, 8f).forEach { spd ->
+                        Text(trf("سرعة الدورة الفلكية: %1\$sx", String.format(java.util.Locale.US, "%.2f", timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(com.moryjin.moriyumi.core.model.SolarSpeedPreset.entries) { preset ->
+                                val active = kotlin.math.abs(timeSpeed - preset.multiplier) < 0.02f
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (timeSpeed == spd) VaelithPrimitives.Violet400.copy(alpha = 0.24f) else VaelithPrimitives.Midnight800,
-                                    border = BorderStroke(1.dp, if (timeSpeed == spd) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { timeSpeed = spd },
+                                    color = if (active) VaelithPrimitives.Violet400.copy(alpha = 0.24f) else VaelithPrimitives.Midnight800,
+                                    border = BorderStroke(1.dp, if (active) VaelithPrimitives.Violet400 else VaelithPrimitives.Midnight600),
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                        timeSpeed = preset.multiplier
+                                        vm.setSolarSpeedMultiplier(preset.multiplier)
+                                    },
                                 ) {
-                                    Text("${spd}x", fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Text(preset.label, fontSize = 11.sp, color = VaelithPrimitives.Platinum50, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
                             }
                         }
@@ -626,7 +660,8 @@ fun SolarSystemAndEarthScreen(
                                     border = BorderStroke(1.dp, if (isCur) VaelithPrimitives.Violet300 else VaelithPrimitives.Midnight600),
                                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { travelToPlanet(activePlanet, m) },
                                 ) {
-                                    Text(trf("قمر %1\$s", tr(m.nameAr)), style = MaterialTheme.typography.labelSmall, color = VaelithPrimitives.Platinum200, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                    val moonChipLabel = if (m.nameAr == "القمر") tr(m.nameAr) else trf("قمر %1\$s", tr(m.nameAr))
+                                    Text(moonChipLabel, style = MaterialTheme.typography.labelSmall, color = VaelithPrimitives.Platinum200, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                 }
                             }
                         }
@@ -640,7 +675,7 @@ fun SolarSystemAndEarthScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
-                                    activeMoon != null -> trf("ملاحظات قمر %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size)
+                                    activeMoon != null -> if (activeMoon.nameAr == "القمر") trf("ملاحظات %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size) else trf("ملاحظات قمر %1\$s (%2\$s)", tr(activeMoon.nameAr), bodyNotes.size)
                                     else -> trf("ملاحظات %1\$s (%2\$s)", tr(activePlanet.nameAr), bodyNotes.size)
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -688,8 +723,13 @@ fun SolarSystemAndEarthScreen(
                                         modifier = Modifier.padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
                                         Text(
-                                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(note.title, note.content),
+                                            text = when {
+                                                note.isSecretLocked -> tr("ملاحظة سرّية")
+                                                isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مختومة") }
+                                                else -> deriveDisplayTitle(note.title, note.content)
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = VaelithPrimitives.Platinum50,
                                             maxLines = 1,
@@ -737,6 +777,9 @@ fun SolarSystemAndEarthScreen(
                             TextButton(
                                 onClick = {
                                     vm.deleteCustomPlanet(activePlanet.id)
+                                    activeMoonId = null
+                                    activePlanetId = DefaultSolarSystem.EARTH_ID
+                                    focusedEarthNoteId = null
                                     stage = CelestialStage.ORRERY
                                     showResizeDialog = false
                                 },
@@ -763,7 +806,13 @@ fun SolarSystemAndEarthScreen(
         Dialog(onDismissRequest = { transferNoteTarget = null }) {
             Surface(shape = RoundedCornerShape(24.dp), color = c.surface, border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f))) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(trf("🚀 نقل «%1\$s»", deriveDisplayTitle(movingNote.title, movingNote.content)), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
+                    val movingSealed = (movingNote.timeCapsuleUnlockAtMs ?: 0L) > System.currentTimeMillis()
+                    val transferTitle = when {
+                        movingNote.isSecretLocked -> tr("ملاحظة سرّية")
+                        movingSealed -> movingNote.title.ifBlank { tr("كبسولة زمنية مختومة") }
+                        else -> deriveDisplayTitle(movingNote.title, movingNote.content)
+                    }
+                    Text(trf("🚀 نقل «%1\$s»", transferTitle), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
                     LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(planets) { p ->
                             Surface(

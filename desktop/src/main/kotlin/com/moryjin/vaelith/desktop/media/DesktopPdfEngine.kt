@@ -7,6 +7,8 @@ import com.moryjin.moriyumi.core.model.InkPage
 import com.moryjin.moriyumi.core.model.InkToolType
 import com.moryjin.moriyumi.core.model.PaperTemplate
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.multipdf.PDFMergerUtility
+import org.apache.pdfbox.multipdf.Splitter
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
@@ -22,10 +24,25 @@ import java.nio.file.Path
  * Pure-JVM PDF rendering and vector Ink annotation export engine backed by Apache PDFBox 3.0.4.
  */
 object DesktopPdfEngine {
+    private const val MAX_PDF_FILE_BYTES = 100L * 1024L * 1024L
+    private const val MAX_RENDER_WIDTH_PX = 2400f
+    private const val MAX_RENDER_HEIGHT_PX = 3200f
+
+    private fun validatePdfFileSize(pdfPath: Path) {
+        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
+        val size = Files.size(pdfPath)
+        require(size in 1L..MAX_PDF_FILE_BYTES) { "حجم ملف PDF يتجاوز الحد الآمن (100 MB)." }
+    }
 
     fun getPageCount(pdfPath: Path): Int {
-        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
-        return Loader.loadPDF(pdfPath.toFile()).use { it.numberOfPages }
+        validatePdfFileSize(pdfPath)
+        return Loader.loadPDF(
+            pdfPath.toFile(),
+            "",
+            null,
+            null,
+            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+        ).use { it.numberOfPages }
     }
 
     fun renderPageToBufferedImage(
@@ -33,11 +50,24 @@ object DesktopPdfEngine {
         pageIndex: Int,
         dpi: Float = 144f,
     ): BufferedImage {
-        require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
-        return Loader.loadPDF(pdfPath.toFile()).use { doc ->
-            val clamped = pageIndex.coerceIn(0, (doc.numberOfPages - 1).coerceAtLeast(0))
+        validatePdfFileSize(pdfPath)
+        return Loader.loadPDF(
+            pdfPath.toFile(),
+            "",
+            null,
+            null,
+            org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+        ).use { doc ->
+            require(doc.numberOfPages > 0) { "ملف PDF لا يحتوي على صفحات." }
+            val clamped = pageIndex.coerceIn(0, doc.numberOfPages - 1)
+            val box = doc.getPage(clamped).mediaBox
+            val ptW = box.width.coerceAtLeast(1f)
+            val ptH = box.height.coerceAtLeast(1f)
+            val maxDpiByW = (MAX_RENDER_WIDTH_PX * 72f) / ptW
+            val maxDpiByH = (MAX_RENDER_HEIGHT_PX * 72f) / ptH
+            val safeDpi = minOf(dpi.coerceIn(48f, 300f), maxDpiByW, maxDpiByH).coerceAtLeast(36f)
             val renderer = PDFRenderer(doc)
-            renderer.renderImageWithDPI(clamped, dpi.coerceIn(48f, 300f))
+            renderer.renderImageWithDPI(clamped, safeDpi)
         }
     }
 
@@ -57,31 +87,38 @@ object DesktopPdfEngine {
         outputPdf: Path,
     ) {
         outputPdf.parent?.let { Files.createDirectories(it) }
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_ink_", ".pdf.tmp")
         val pagesByIndex = notebook.pages.associateBy { it.pageIndex }
 
-        if (sourcePdf != null && Files.isRegularFile(sourcePdf)) {
-            Loader.loadPDF(sourcePdf.toFile()).use { doc ->
-                for (idx in 0 until doc.numberOfPages) {
-                    val inkPage = pagesByIndex[idx] ?: continue
-                    val pdPage = doc.getPage(idx)
-                    PDPageContentStream(doc, pdPage, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                        drawInkPageContent(cs, pdPage.mediaBox, inkPage, drawPaper = false, template = notebook.paperTemplate)
+        try {
+            if (sourcePdf != null && Files.isRegularFile(sourcePdf)) {
+                Loader.loadPDF(sourcePdf.toFile()).use { doc ->
+                    for (idx in 0 until doc.numberOfPages) {
+                        val inkPage = pagesByIndex[idx] ?: continue
+                        val pdPage = doc.getPage(idx)
+                        PDPageContentStream(doc, pdPage, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                            drawInkPageContent(cs, pdPage.mediaBox, inkPage, drawPaper = false, template = notebook.paperTemplate)
+                        }
                     }
+                    doc.save(tmpOut.toFile())
                 }
-                doc.save(outputPdf.toFile())
-            }
-        } else {
-            PDDocument().use { doc ->
-                val sortedPages = notebook.pages.sortedBy { it.pageIndex }.ifEmpty { listOf(InkPage(0)) }
-                for (inkPage in sortedPages) {
-                    val pdPage = PDPage(PDRectangle.A4)
-                    doc.addPage(pdPage)
-                    PDPageContentStream(doc, pdPage).use { cs ->
-                        drawInkPageContent(cs, pdPage.mediaBox, inkPage, drawPaper = true, template = notebook.paperTemplate)
+            } else {
+                PDDocument().use { doc ->
+                    val sortedPages = notebook.pages.sortedBy { it.pageIndex }.ifEmpty { listOf(InkPage(0)) }
+                    for (inkPage in sortedPages) {
+                        val pdPage = PDPage(PDRectangle.A4)
+                        doc.addPage(pdPage)
+                        PDPageContentStream(doc, pdPage).use { cs ->
+                            drawInkPageContent(cs, pdPage.mediaBox, inkPage, drawPaper = true, template = notebook.paperTemplate)
+                        }
                     }
+                    doc.save(tmpOut.toFile())
                 }
-                doc.save(outputPdf.toFile())
             }
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
         }
     }
 
@@ -212,4 +249,380 @@ object DesktopPdfEngine {
         val rgb = clean.toInt(16)
         Color((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
     }.getOrDefault(fallback)
+
+    /**
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF merge using Apache PDFBox 3.0.4 (atomic temp-file output).
+     */
+    fun mergePdfFiles(inputs: List<Path>, outputPdf: Path) {
+        require(inputs.size in 2..30) { "اختر ملفّين PDF أو أكثر للدمج (الحد الأقصى 30)." }
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_merge_", ".pdf.tmp")
+        try {
+            val merger = PDFMergerUtility()
+            merger.destinationFileName = tmpOut.toAbsolutePath().toString()
+            inputs.forEach { p ->
+                validatePdfFileSize(p)
+                merger.addSource(p.toFile())
+            }
+            merger.mergeDocuments(org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache())
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON» (W6A.3): 100% offline PDF page-range split using Apache PDFBox 3.0.4 (atomic temp-file output).
+     */
+    fun splitPdfRange(sourcePdf: Path, fromPage: Int, toPage: Int, outputPdf: Path) {
+        validatePdfFileSize(sourcePdf)
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_split_", ".pdf.tmp")
+        try {
+            Loader.loadPDF(
+                sourcePdf.toFile(),
+                "",
+                null,
+                null,
+                org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+            ).use { sourceDoc ->
+                val total = sourceDoc.numberOfPages
+                require(total > 0) { "ملف PDF فارغ." }
+                val start = fromPage.coerceIn(1, total)
+                val end = toPage.coerceIn(start, total)
+                val splitter = Splitter().apply {
+                    setStartPage(start)
+                    setEndPage(end)
+                    setSplitAtPage(end - start + 1)
+                }
+                val docs = splitter.split(sourceDoc)
+                require(docs.isNotEmpty()) { "تعذّر استخراج الصفحات المحددة." }
+                try {
+                    docs.first().save(tmpOut.toFile())
+                } finally {
+                    docs.forEach { runCatching { it.close() } }
+                }
+            }
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
+        }
+    }
+
+    /**
+     * Atticus-style Print-Ready Book Typesetting PDF Engine for Windows Desktop (100% offline):
+     * Uses Java2D `LineBreakMeasurer` + native Windows font shaping (perfect Arabic RTL ligatures)
+     * rendered at crisp 180 DPI onto exact trim-size PDFBox pages with mirrored binding gutters,
+     * front/back matter, ornamental chapter openers, and alternating running headers.
+     */
+    fun exportTypesetBookPdf(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        chapterNotes: List<com.moryjin.moriyumi.core.model.NoteItem>,
+        outputPdf: Path,
+    ) {
+        val cfg = book.typesetting
+        val ptW = cfg.trimSize.widthPt.toFloat()
+        val ptH = cfg.trimSize.heightPt.toFloat()
+        val dpiScale = 2.5f // 180 DPI
+        val pxW = (ptW * dpiScale).toInt().coerceAtLeast(300)
+        val pxH = (ptH * dpiScale).toInt().coerceAtLeast(400)
+        val isRtl = book.languageTag.startsWith("ar", ignoreCase = true) ||
+            book.title.any { it in '\u0600'..'\u06FF' }
+        val innerMargin = (if (cfg.mirroredGutterMargins) 56f else 44f) * dpiScale
+        val outerMargin = (if (cfg.mirroredGutterMargins) 38f else 44f) * dpiScale
+        val topMargin = 54f * dpiScale
+        val bottomMargin = 50f * dpiScale
+        val textW = (pxW - innerMargin - outerMargin).coerceAtLeast(160f)
+        val bodySizePx = (cfg.bodyFontSizePt.coerceIn(9f, 16f) * dpiScale)
+        val divider = cfg.dividerStyle.glyph
+
+        val fontFamily = if (isRtl) "Segoe UI" else "Georgia"
+        val titleFont = java.awt.Font(fontFamily, java.awt.Font.BOLD, (bodySizePx * 1.85f).toInt())
+        val chapterFont = java.awt.Font(fontFamily, java.awt.Font.BOLD, (bodySizePx * 1.4f).toInt())
+        val subtitleFont = java.awt.Font(fontFamily, java.awt.Font.ITALIC, (bodySizePx * 1.05f).toInt())
+        val bodyFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, bodySizePx.toInt())
+        val headerFont = java.awt.Font(fontFamily, java.awt.Font.ITALIC, (8.5f * dpiScale).toInt())
+        val folioFont = java.awt.Font(fontFamily, java.awt.Font.PLAIN, (9f * dpiScale).toInt())
+        val ornamentFont = java.awt.Font("Segoe UI Symbol", java.awt.Font.PLAIN, (bodySizePx * 1.1f).toInt())
+        val arabicFallbackFont = java.awt.Font("Segoe UI", java.awt.Font.PLAIN, bodySizePx.toInt())
+
+        val bookTitle = book.title.ifBlank { "VÆLITH" }
+        val bookAuthor = book.author.ifBlank { "VÆLITH Author" }
+        val darkInk = Color(0x1C, 0x19, 0x17)
+        val mutedInk = Color(0x57, 0x53, 0x4E)
+        val accentInk = Color(0x6E, 0x48, 0xDB)
+
+        outputPdf.parent?.let { Files.createDirectories(it) }
+        val tmpOut = Files.createTempFile(outputPdf.parent ?: Path.of("."), "vaelith_book_", ".pdf.tmp")
+        try {
+            // Stream each rendered page straight into PDDocument (temp-file cache) so only 1 page bitmap stays in RAM!
+            PDDocument(org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache()).use { doc ->
+                val pageRect = PDRectangle(ptW, ptH)
+                var pageCount = 0
+                var currentImg: BufferedImage? = null
+                var currentG: java.awt.Graphics2D? = null
+
+                fun leftFor(pageNumber: Int): Float {
+                    if (!cfg.mirroredGutterMargins) return outerMargin
+                    val odd = (pageNumber % 2) == 1
+                    return if (isRtl) {
+                        if (odd) outerMargin else innerMargin
+                    } else {
+                        if (odd) innerMargin else outerMargin
+                    }
+                }
+
+                fun flushCurrentPage() {
+                    val img = currentImg ?: return
+                    val g = currentG
+                    currentImg = null
+                    currentG = null
+                    runCatching { g?.dispose() }
+                    try {
+                        val pdPage = PDPage(pageRect)
+                        doc.addPage(pdPage)
+                        val xObj = org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc, img)
+                        PDPageContentStream(doc, pdPage).use { cs ->
+                            cs.drawImage(xObj, 0f, 0f, ptW, ptH)
+                        }
+                    } finally {
+                        img.flush()
+                    }
+                }
+
+                fun drawSingleLineShaped(
+                    g: java.awt.Graphics2D,
+                    text: String,
+                    font: java.awt.Font,
+                    color: Color,
+                    left: Float,
+                    baselineY: Float,
+                    centered: Boolean,
+                    rtl: Boolean,
+                ) {
+                    if (text.isBlank()) return
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' }) arabicFallbackFont else font
+                    val attr = java.text.AttributedString(text).apply {
+                        addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
+                        addAttribute(
+                            java.awt.font.TextAttribute.RUN_DIRECTION,
+                            if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
+                        )
+                    }
+                    val layout = java.awt.font.TextLayout(attr.iterator, g.fontRenderContext)
+                    val prevClip = g.clip
+                    g.clipRect(left.toInt(), 0, textW.toInt().coerceAtLeast(1), pxH)
+                    g.color = color
+                    val drawX = when {
+                        centered -> left + ((textW - layout.advance) / 2f).coerceAtLeast(0f)
+                        rtl -> left + (textW - layout.advance).coerceAtLeast(0f)
+                        else -> left
+                    }
+                    layout.draw(g, drawX, baselineY)
+                    g.clip = prevClip
+                }
+
+                fun startPage(runningHeader: String?, drawFolio: Boolean): Float {
+                    flushCurrentPage()
+                    pageCount++
+                    val img = BufferedImage(pxW, pxH, BufferedImage.TYPE_INT_RGB)
+                    val g = img.createGraphics()
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+                    // Use grayscale text AA (never LCD subpixel RGB fringing in print PDFs)
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+                    g.color = Color.WHITE
+                    g.fillRect(0, 0, pxW, pxH)
+                    val left = leftFor(pageCount)
+                    if (cfg.runningHeaderEnabled && !runningHeader.isNullOrBlank()) {
+                        val hdr = runningHeader.take(52)
+                        drawSingleLineShaped(
+                            g = g,
+                            text = hdr,
+                            font = headerFont,
+                            color = Color(0x78, 0x71, 0x6C),
+                            left = left,
+                            baselineY = 28f * dpiScale,
+                            centered = true,
+                            rtl = isRtl || hdr.any { it in '\u0600'..'\u06FF' },
+                        )
+                        g.color = Color(0xD6, 0xD3, 0xD1)
+                        g.drawLine(left.toInt(), (36f * dpiScale).toInt(), (left + textW).toInt(), (36f * dpiScale).toInt())
+                    }
+                    if (drawFolio) {
+                        g.font = folioFont
+                        g.color = Color(0x6B, 0x72, 0x80)
+                        val s = pageCount.toString()
+                        val fm = g.fontMetrics
+                        g.drawString(s, (pxW - fm.stringWidth(s)) / 2f, pxH - (22f * dpiScale))
+                    }
+                    currentImg = img
+                    currentG = g
+                    return topMargin
+                }
+
+                // Line-by-line paginating paragraph drawer: zero clipping on huge paragraphs, zero blank pages!
+                fun drawParagraphPaginated(
+                    text: String,
+                    font: java.awt.Font,
+                    color: Color,
+                    startY: Float,
+                    centered: Boolean = false,
+                    rtl: Boolean = isRtl || text.any { it in '\u0600'..'\u06FF' },
+                    nextPageProvider: () -> Float,
+                ): Float {
+                    if (text.isBlank()) return startY + bodySizePx * 0.6f
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' } && font != ornamentFont) arabicFallbackFont else font
+                    val attr = java.text.AttributedString(text).apply {
+                        addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
+                        addAttribute(
+                            java.awt.font.TextAttribute.RUN_DIRECTION,
+                            if (rtl) java.awt.font.TextAttribute.RUN_DIRECTION_RTL else java.awt.font.TextAttribute.RUN_DIRECTION_LTR,
+                        )
+                    }
+                    val initG = currentG ?: return startY
+                    val measurer = java.awt.font.LineBreakMeasurer(attr.iterator, initG.fontRenderContext)
+                    var y = startY
+                    while (measurer.position < text.length) {
+                        val layout = measurer.nextLayout(textW)
+                        val lineH = layout.ascent + layout.descent + layout.leading + (bodySizePx * 0.28f)
+                        if (y + lineH > pxH - bottomMargin && y > topMargin + 1f) {
+                            y = nextPageProvider()
+                        }
+                        val g = currentG ?: break
+                        val left = leftFor(pageCount)
+                        g.color = color
+                        y += layout.ascent
+                        val drawX = when {
+                            centered -> left + ((textW - layout.advance) / 2f).coerceAtLeast(0f)
+                            rtl -> left + (textW - layout.advance).coerceAtLeast(0f)
+                            else -> left
+                        }
+                        layout.draw(g, drawX, y)
+                        y += layout.descent + layout.leading + (bodySizePx * 0.28f)
+                    }
+                    return y
+                }
+
+                try {
+                    // 1. Title page
+                    if (cfg.includeTitlePage) {
+                        startPage(null, drawFolio = false)
+                        var y = pxH * 0.28f
+                        if (book.seriesName.isNotBlank()) {
+                            y = drawParagraphPaginated(book.seriesName.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 12f * dpiScale
+                        }
+                        y = drawParagraphPaginated(bookTitle, titleFont, darkInk, y, centered = true) { startPage(null, false) } + 10f * dpiScale
+                        if (book.subtitle.isNotBlank()) {
+                            y = drawParagraphPaginated(book.subtitle.trim(), subtitleFont, mutedInk, y, centered = true) { startPage(null, false) } + 14f * dpiScale
+                        }
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 8f * dpiScale, centered = true) { startPage(null, false) } + 22f * dpiScale
+                        drawParagraphPaginated(bookAuthor, chapterFont, darkInk, y, centered = true) { startPage(null, false) }
+                        flushCurrentPage()
+                    }
+
+                    // 2. Copyright page
+                    if (cfg.includeCopyrightPage) {
+                        startPage(null, drawFolio = false)
+                        var y = pxH * 0.62f
+                        val year = cfg.copyrightYear.ifBlank { "2026" }
+                        val lines = if (isRtl) {
+                            listOf(bookTitle, "جميع الحقوق محفوظة © $year $bookAuthor", "تم التنسيق والإخراج للطباعة أوفلاين عبر VÆLITH.")
+                        } else {
+                            listOf(bookTitle, "Copyright © $year $bookAuthor. All rights reserved.", "Typeset offline with VÆLITH.")
+                        }
+                        lines.forEach { ln ->
+                            y = drawParagraphPaginated(ln, subtitleFont, mutedInk, y) { startPage(null, false) } + 6f * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 3. Dedication (split multi-line paragraphs cleanly so LineBreakMeasurer never renders \n tofu boxes)
+                    if (cfg.dedicationText.isNotBlank()) {
+                        startPage(null, drawFolio = false)
+                        val dedText = cfg.dedicationText.trim()
+                        var dedY = if (dedText.length > 260) topMargin + 20f * dpiScale else pxH * 0.36f
+                        for (ln in dedText.replace("\r\n", "\n").split("\n")) {
+                            dedY = if (ln.isBlank()) {
+                                dedY + bodySizePx * 0.6f
+                            } else {
+                                drawParagraphPaginated(ln.trim(), subtitleFont, mutedInk, dedY, centered = true) { startPage(null, false) } + 4f * dpiScale
+                            }
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 4. Table of contents
+                    val chapters = chapterNotes.ifEmpty {
+                        listOf(com.moryjin.moriyumi.core.model.NoteItem(id = "empty", title = bookTitle, content = ""))
+                    }
+                    if (cfg.includeTableOfContents && chapters.size > 1) {
+                        var y = startPage(null, drawFolio = false)
+                        y = drawParagraphPaginated(if (isRtl) "فهرس الفصول" else "Table of Contents", chapterFont, darkInk, y + 10f * dpiScale, centered = true) { startPage(null, false) }
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true) { startPage(null, false) } + 14f * dpiScale
+                        chapters.forEachIndexed { idx, ch ->
+                            val label = "${idx + 1}.  ${ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }}"
+                            y = drawParagraphPaginated(label, bodyFont, darkInk, y) { startPage(null, false) } + 4f * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 5. Chapters
+                    chapters.forEachIndexed { idx, ch ->
+                        val chTitle = ch.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" }
+                        var y = startPage(null, drawFolio = true)
+                        val nextChapterPage = {
+                            val hdr = if ((pageCount + 1) % 2 == 0) bookTitle else chTitle
+                            startPage(hdr, drawFolio = true)
+                        }
+                        y = drawParagraphPaginated(chTitle, chapterFont, darkInk, y + 18f * dpiScale, centered = true, nextPageProvider = nextChapterPage)
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextChapterPage) + 16f * dpiScale
+
+                        for (raw in ch.content.replace("\r\n", "\n").split("\n")) {
+                            val trimmed = raw.trim()
+                            if (trimmed.isEmpty()) {
+                                y += 5f * dpiScale
+                                continue
+                            }
+                            val isBreak = trimmed == "***" || trimmed == "---" || trimmed == "* * *"
+                            val display = if (isBreak) divider else trimmed.removePrefix("# ").removePrefix("## ").removePrefix("### ").replace("**", "")
+                            val font = if (isBreak) ornamentFont else bodyFont
+                            val color = if (isBreak) accentInk else darkInk
+                            y = drawParagraphPaginated(display, font, color, y, centered = isBreak, nextPageProvider = nextChapterPage) + (if (isBreak) 8f else 4f) * dpiScale
+                        }
+                        flushCurrentPage()
+                    }
+
+                    // 6. Back Matter (split multi-line paragraphs cleanly)
+                    if (cfg.aboutAuthorText.isNotBlank()) {
+                        var y = startPage(null, drawFolio = true)
+                        val nextBackPage = { startPage(null, drawFolio = true) }
+                        y = drawParagraphPaginated(if (isRtl) "عن المؤلف" else "About the Author", chapterFont, darkInk, y + 16f * dpiScale, centered = true, nextPageProvider = nextBackPage)
+                        y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextBackPage) + 16f * dpiScale
+                        for (ln in cfg.aboutAuthorText.trim().replace("\r\n", "\n").split("\n")) {
+                            y = if (ln.isBlank()) {
+                                y + 5f * dpiScale
+                            } else {
+                                drawParagraphPaginated(ln.trim(), bodyFont, darkInk, y, nextPageProvider = nextBackPage) + 4f * dpiScale
+                            }
+                        }
+                        flushCurrentPage()
+                    }
+
+                    flushCurrentPage()
+                    doc.save(tmpOut.toFile())
+                } finally {
+                    runCatching { currentG?.dispose() }
+                    runCatching { currentImg?.flush() }
+                    currentG = null
+                    currentImg = null
+                }
+            }
+            Files.move(tmpOut, outputPdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpOut) }
+            throw t
+        }
+    }
 }

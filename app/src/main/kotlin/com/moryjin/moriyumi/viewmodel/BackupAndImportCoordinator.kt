@@ -7,8 +7,10 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import com.moryjin.moriyumi.IntentInputValidator
 import com.moryjin.moriyumi.MoriyumiPdfEngine
 import com.moryjin.moriyumi.MoriyumiStickyNoteWidget
+import com.moryjin.moriyumi.NoteReminderScheduler
 import com.moryjin.moriyumi.core.data.ImageSafetyValidator
 import com.moryjin.moriyumi.core.data.MoriyumiBackupEngine
 import com.moryjin.moriyumi.core.data.MoriyumiDocxEngine
@@ -31,6 +33,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
+
+class VaultLockedForRestoreException(message: String) : IllegalStateException(message)
 
 /**
  * Isolated coordinator for offline document/media import (DOCX, PDF, Markdown, Images),
@@ -120,13 +124,63 @@ internal class BackupAndImportCoordinator(
 
     suspend fun exportBackupJson(passphrase: String? = null): String = withContext(Dispatchers.Default) {
         val includeSecrets = !passphrase.isNullOrBlank()
+        // Auto-unlock device-keystore DEK when App Lock is OFF (fails closed and returns null if PIN-protected)
+        if (includeSecrets && !storage.secretKeyManager.isUnlocked()) {
+            val provisioned = storage.secretKeyManager.getOrProvisionActiveDekForWrite()
+            MoriyumiSecurityEngine.wipe(provisioned)
+        }
         val (notes, flds, tgs) = storage.snapshotAllForBackup(includeDecryptedSecrets = includeSecrets)
-        val safeNotes = if (includeSecrets) notes else notes.filterNot { it.isSecretLocked }
+        val nowMs = System.currentTimeMillis()
+        val safeNotes = if (includeSecrets) {
+            val lockedUnavailable = notes.count { it.isSecretLocked && it.isLockedContentUnavailable }
+            if (lockedUnavailable > 0) {
+                throw VaultLockedForRestoreException(
+                    tr("يجب فتح القفل أولاً لتضمين الملاحظات السرية داخل النسخة المشفّرة"),
+                )
+            }
+            notes
+        } else {
+            notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+        }
+        val excludedNoteIds = if (!passphrase.isNullOrBlank()) {
+            emptySet()
+        } else {
+            notes.filter { it.isSecretLocked || (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs }
+                .map { it.id }
+                .toSet()
+        }
         val gam = storage.currentGamificationOnce()
+        val rawAuthorStudio = storage.currentAuthorStudioOnce()
+        val authorStudio = if (excludedNoteIds.isEmpty()) {
+            rawAuthorStudio
+        } else {
+            val booksReferencingExcluded = rawAuthorStudio.books
+                .filter { bk -> bk.chapters.any { it.noteId in excludedNoteIds } }
+                .map { it.id }
+                .toSet()
+            rawAuthorStudio.copy(
+                books = rawAuthorStudio.books.map { bk ->
+                    val filtered = bk.chapters.filterNot { it.noteId in excludedNoteIds }
+                    if (filtered.size == bk.chapters.size) bk
+                    else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+                },
+                entities = rawAuthorStudio.entities.map { ent ->
+                    if (ent.linkedNoteId in excludedNoteIds) ent.copy(linkedNoteId = null) else ent
+                },
+                timelineEvents = rawAuthorStudio.timelineEvents.map { ev ->
+                    if (ev.linkedChapterNoteId in excludedNoteIds) ev.copy(linkedChapterNoteId = null) else ev
+                },
+                mapPins = rawAuthorStudio.mapPins.map { pin ->
+                    if (pin.linkedNoteId in excludedNoteIds) pin.copy(linkedNoteId = null) else pin
+                },
+                reviewCommentsByBookId = rawAuthorStudio.reviewCommentsByBookId.filterKeys { it !in booksReferencingExcluded },
+            )
+        }
         val allDiagrams = storage.getAllDiagramsOnce()
         val allNotebooks = storage.getAllInkNotebooksOnce()
-        val allCards = storage.getAllFlashcardsOnce()
+        val allCards = storage.getAllFlashcardsOnce().filterNot { it.noteId in excludedNoteIds }
         val allPlanets = storage.getAllCustomPlanetsOnce()
+        val allSnapshots = storage.getAllSnapshotsOnce().filterNot { it.noteId in excludedNoteIds }
         val raw = MoriyumiBackupEngine.encode(
             MoriyumiBackupBundle(
                 version = 7,
@@ -138,21 +192,32 @@ internal class BackupAndImportCoordinator(
                 flashcards = allCards,
                 customPlanets = allPlanets,
                 gamification = gam,
+                authorStudio = authorStudio,
+                snapshots = allSnapshots,
             ),
         )
-        if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptAesGcmHex(raw, passphrase) else raw
+        if (!passphrase.isNullOrBlank()) MoriyumiSecurityEngine.encryptBackupV4(raw, passphrase) else raw
     }
 
     suspend fun importBackupJson(payload: String, passphrase: String? = null): Result<Int> = withContext(Dispatchers.Default) {
         runCatching {
             val trimmed = payload.trim()
-            val plain = if (trimmed.startsWith("MYV3:") || trimmed.startsWith("MYV2:")) {
+            val plain = if (trimmed.startsWith("MYV4:") || trimmed.startsWith("MYV3:") || trimmed.startsWith("MYV2:")) {
                 require(!passphrase.isNullOrBlank()) { tr("هذه النسخة مشفّرة وتتطلب كلمة المرور") }
                 MoriyumiSecurityEngine.decryptAesGcmHex(trimmed, passphrase).getOrThrow()
             } else {
                 payload
             }
             val bundle = MoriyumiBackupEngine.decode(plain).getOrThrow()
+            if (bundle.notes.any { it.isSecretLocked } && !storage.secretKeyManager.isUnlocked()) {
+                // On fresh installs / vaults with App Lock OFF, safely provision/unwrap device DEK automatically;
+                // when PIN protection IS configured, getOrProvisionActiveDekForWrite() fails closed and returns null.
+                val provisioned = storage.secretKeyManager.getOrProvisionActiveDekForWrite()
+                MoriyumiSecurityEngine.wipe(provisioned)
+                if (!storage.secretKeyManager.isUnlocked()) {
+                    throw VaultLockedForRestoreException(tr("يجب فتح القفل أولاً لاستعادة الملاحظات السرية"))
+                }
+            }
             storage.restoreFromBackup(
                 notes = bundle.notes,
                 folders = bundle.folders,
@@ -162,7 +227,15 @@ internal class BackupAndImportCoordinator(
                 inkNotebooks = bundle.inkNotebooks,
                 flashcards = bundle.flashcards,
                 customPlanets = bundle.customPlanets,
+                authorStudio = bundle.authorStudio,
+                snapshots = bundle.snapshots,
             )
+            // Reschedule active future reminders on restored notes immediately (don't wait for device reboot)
+            val nowMs = System.currentTimeMillis()
+            bundle.notes.filter { !it.isTrashed && (it.reminderAtMs ?: 0L) > nowMs + 3_000L }.forEach { restoredNote ->
+                val at = restoredNote.reminderAtMs ?: return@forEach
+                NoteReminderScheduler.scheduleReminder(appContext, restoredNote.id, at, restoredNote.reminderRepeat)
+            }
             onRefreshStickyWidget()
             bundle.notes.size
         }
@@ -171,6 +244,14 @@ internal class BackupAndImportCoordinator(
     suspend fun copyImageUriToLocalFile(sourceUri: Uri): Pair<String, Long>? = withContext(Dispatchers.IO) {
         var outFile: File? = null
         runCatching {
+            val resolvedMime = runCatching { appContext.contentResolver.getType(sourceUri) }.getOrNull()
+            IntentInputValidator.validateSharedImageUri(
+                declaredMime = resolvedMime ?: "image/*",
+                scheme = sourceUri.scheme,
+                authority = sourceUri.authority,
+                appPackageName = appContext.packageName,
+                resolvedMime = resolvedMime,
+            ).getOrThrow()
             val reportedSize = queryUriSizeBytes(sourceUri)
             require(reportedSize <= MAX_IMPORT_IMAGE_BYTES) { tr("حجم الصورة يتجاوز الحد المسموح (25 ميجابايت)") }
             val mediaDir = File(appContext.filesDir, "moriyumi_media").apply { mkdirs() }
@@ -248,29 +329,96 @@ internal class BackupAndImportCoordinator(
 
     suspend fun mirrorVaultMarkdownToSafFolder(treeUri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            val nowMs = System.currentTimeMillis()
             val (notes, _, _) = storage.snapshotAllForBackup()
-            val active = notes.filter { !it.isTrashed && !it.isSecretLocked }
+            val active = notes.filter {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
             val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            val existingChildren = HashMap<String, Uri>()
+            runCatching {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+                appContext.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        if (idIdx >= 0 && nameIdx >= 0) {
+                            val childId = cursor.getString(idIdx)
+                            val childName = cursor.getString(nameIdx)
+                            if (!childId.isNullOrBlank() && !childName.isNullOrBlank()) {
+                                existingChildren[childName] = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                            }
+                        }
+                    }
+                }
+            }
             var count = 0
+            val usedNames = HashSet<String>()
+            val existingTaskRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
             active.forEach { note ->
                 val safeName = deriveDisplayTitle(note.title, note.content)
-                    .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
+                    .trim().trimEnd('.')
                     .take(48)
-                    .ifBlank { "note_${note.id.take(6)}" }
-                val fileName = "${safeName}_${note.id.take(5)}.md"
-                val createdUri = DocumentsContract.createDocument(
+                    .ifBlank { "note" }
+                val idSuffix = note.id.removePrefix("note-").replace(Regex("""[^A-Za-z0-9]"""), "").take(8)
+                    .ifBlank { note.id.takeLast(8) }
+                var candidateName = "${safeName}_${idSuffix}.md"
+                var collisionIdx = 1
+                while (candidateName.lowercase() in usedNames) {
+                    candidateName = "${safeName}_${idSuffix}_${collisionIdx++}.md"
+                }
+                usedNames.add(candidateName.lowercase())
+                val fileName = candidateName
+                val targetUri = existingChildren[fileName] ?: DocumentsContract.createDocument(
                     appContext.contentResolver,
                     parentDocUri,
                     "text/markdown",
                     fileName,
                 )
-                if (createdUri != null) {
-                    appContext.contentResolver.openOutputStream(createdUri, "wt")?.use { out ->
-                        val front = "# ${deriveDisplayTitle(note.title, note.content)}\n\n${note.content}"
-                        out.write(front.toByteArray(Charsets.UTF_8))
+                if (targetUri != null) {
+                    appContext.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+                        val bodyBuilder = StringBuilder()
+                        bodyBuilder.append("# ").append(deriveDisplayTitle(note.title, note.content)).append("\n\n")
+                        val trimmed = note.content.trim()
+                        if (trimmed.isNotEmpty()) {
+                            bodyBuilder.append(trimmed).append("\n")
+                        }
+                        val existingTasks = if (trimmed.isEmpty()) {
+                            emptySet()
+                        } else {
+                            trimmed.lines().mapNotNull { line ->
+                                existingTaskRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+                            }.toHashSet()
+                        }
+                        val extraChecklist = note.checklistItems.filterNot { it.text.trim() in existingTasks }
+                        if (extraChecklist.isNotEmpty()) {
+                            if (trimmed.isNotEmpty()) bodyBuilder.append("\n")
+                            extraChecklist.forEach { item ->
+                                bodyBuilder.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+                            }
+                        }
+                        out.write(bodyBuilder.toString().toByteArray(Charsets.UTF_8))
                     }
+                    existingChildren[fileName] = targetUri
                     count++
+                }
+            }
+            // Remove stale mirrored `.md` files belonging to renamed, trashed, or newly secret-locked notes
+            val mirroredPattern = Regex("""^.+_[A-Za-z0-9]{6,8}(?:_\d+)?\.md$""")
+            existingChildren.forEach { (existingName, existingUri) ->
+                if (existingName.lowercase() !in usedNames && mirroredPattern.matches(existingName)) {
+                    runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, existingUri) }
                 }
             }
             storage.updateSettings { it.copy(safMirrorTreeUri = treeUri.toString()) }

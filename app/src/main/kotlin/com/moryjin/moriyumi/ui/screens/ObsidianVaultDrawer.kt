@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,6 +115,7 @@ import com.moryjin.moriyumi.core.ui.theme.parseHexColor
 fun ObsidianVaultDrawerContent(
     vm: MoriyumiViewModel,
     onCloseDrawer: () -> Unit,
+    onSelectWorkspaceFilter: () -> Unit = {},
     onOpenNote: (String) -> Unit,
     onOpenDailyNote: () -> Unit,
     onOpenGraph: () -> Unit,
@@ -138,6 +140,7 @@ fun ObsidianVaultDrawerContent(
     val gam by vm.gamification.collectAsState()
     val notes by vm.activeSummaries.collectAsState()
     val folders by vm.folders.collectAsState()
+    val vaultTags by vm.tags.collectAsState()
     val selectedFolderId by vm.selectedFolderFilter.collectAsState()
     val selectedTag by vm.selectedInlineTagFilter.collectAsState()
 
@@ -145,14 +148,42 @@ fun ObsidianVaultDrawerContent(
         MORIYUMI_STICKERS_POOL.firstOrNull { it.id == settings.pinnedEmblemId }
     }
     val expandedFolders = remember { mutableStateMapOf<String, Boolean>() }
-    val inlineTags = remember(notes) {
-        val counts = LinkedHashMap<String, Int>()
-        notes.forEach { n ->
-            if (!n.isSecretLocked) {
-                n.cachedInlineTags.forEach { t -> counts[t] = (counts[t] ?: 0) + 1 }
+    val inlineTags = remember(notes, vaultTags) {
+        val tagNameById = vaultTags.associate { it.id to it.name.trim().removePrefix("#") }
+        val displayByLower = LinkedHashMap<String, String>()
+        val countsByLower = LinkedHashMap<String, Int>()
+        vaultTags.forEach { t ->
+            val clean = t.name.trim().removePrefix("#")
+            val lower = clean.lowercase(java.util.Locale.ROOT)
+            if (lower.isNotEmpty()) {
+                displayByLower.putIfAbsent(lower, clean)
+                countsByLower.putIfAbsent(lower, 0)
             }
         }
-        counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
+        notes.forEach { n ->
+            if (!n.isSecretLocked) {
+                val perNoteLower = LinkedHashSet<String>()
+                n.cachedInlineTags.forEach { raw ->
+                    val clean = raw.trim().removePrefix("#")
+                    val lower = clean.lowercase(java.util.Locale.ROOT)
+                    if (lower.isNotEmpty()) {
+                        displayByLower.putIfAbsent(lower, clean)
+                        perNoteLower.add(lower)
+                    }
+                }
+                n.tagIds.mapNotNull { tagNameById[it] }.forEach { clean ->
+                    val lower = clean.lowercase(java.util.Locale.ROOT)
+                    if (lower.isNotEmpty()) {
+                        displayByLower.putIfAbsent(lower, clean)
+                        perNoteLower.add(lower)
+                    }
+                }
+                perNoteLower.forEach { lower -> countsByLower[lower] = (countsByLower[lower] ?: 0) + 1 }
+            }
+        }
+        countsByLower.entries
+            .map { (lower, count) -> (displayByLower[lower] ?: lower) to count }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase(java.util.Locale.ROOT) })
     }
     val totalLinks = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedLinkCount } }
     val totalWords = remember(notes) { notes.sumOf { if (it.isSecretLocked) 0 else it.cachedWordCount } }
@@ -199,10 +230,11 @@ fun ObsidianVaultDrawerContent(
                                 modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = pinnedEmblem.badgeCode,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                        color = emblemColor,
+                                    Icon(
+                                        imageVector = stickerCollectionIcon(pinnedEmblem.collection),
+                                        contentDescription = tr(pinnedEmblem.nameAr),
+                                        tint = emblemColor,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
@@ -231,7 +263,7 @@ fun ObsidianVaultDrawerContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR else "${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME} v${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME} «${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN}»"} · ${tr(settings.themeMode.labelAr)}",
+                                text = if (com.moryjin.moriyumi.core.model.VaelithI18n.isRtl) com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DISPLAY_TAG_AR else "${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME} v${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME} «${com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN}»",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.primary,
                                 maxLines = 1,
@@ -273,7 +305,7 @@ fun ObsidianVaultDrawerContent(
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // Quick Actions Strip
@@ -331,7 +363,7 @@ fun ObsidianVaultDrawerContent(
                         DrawerRowItem(
                             icon = Icons.Rounded.Draw,
                             iconTint = c.primary,
-                            label = tr("دفاتر الحبر والورق (Jnotes)"),
+                            label = tr("دفاتر الحبر والورق"),
                             onClick = { onCloseDrawer(); onOpenInkNotebooks() },
                         )
                     }
@@ -339,7 +371,7 @@ fun ObsidianVaultDrawerContent(
                         DrawerRowItem(
                             icon = Icons.Rounded.Style,
                             iconTint = c.secondary,
-                            label = tr("بطاقات الحفظ (SM-2)"),
+                            label = tr("بطاقات الحفظ"),
                             onClick = { onCloseDrawer(); onOpenFlashcards() },
                         )
                     }
@@ -381,7 +413,7 @@ fun ObsidianVaultDrawerContent(
                             icon = Icons.Rounded.Timer,
                             iconTint = c.secondary,
                             label = tr("مؤقت التركيز والهدف اليومي"),
-                            badge = "${gam.dailyWordGoal}",
+                            badge = trf("%1\$s كلمة", gam.dailyWordGoal),
                             onClick = {
                                 onCloseDrawer()
                                 onOpenFocusTimer()
@@ -394,8 +426,8 @@ fun ObsidianVaultDrawerContent(
                             icon = Icons.Rounded.EmojiEvents,
                             iconTint = c.primary,
                             label = tr("صالة الإنجازات"),
-                            badge = if (gam.unseenAchievementsCount > 0) "+${gam.unseenAchievementsCount}" else "${gam.unlockedStickerIds.size}",
-                            selected = gam.unseenAchievementsCount > 0,
+                            badge = if (gam.unseenAchievementsCount > 0) "\u2066+${gam.unseenAchievementsCount}\u2069" else "${gam.unlockedStickerIds.size}",
+                            selected = false,
                             onClick = {
                                 onCloseDrawer()
                                 onOpenRewards()
@@ -411,7 +443,7 @@ fun ObsidianVaultDrawerContent(
                     DrawerRowItem(
                         icon = Icons.Rounded.AutoStories,
                         iconTint = c.primary,
-                        label = tr("مُجمّع الرواية والكتاب (PDF · Word)"),
+                        label = tr("تجميع الرواية والكتاب"),
                         onClick = {
                             onCloseDrawer()
                             onOpenBookCompiler()
@@ -422,7 +454,7 @@ fun ObsidianVaultDrawerContent(
                     DrawerRowItem(
                         icon = Icons.Rounded.UploadFile,
                         iconTint = c.secondary,
-                        label = tr("استيراد ملف (MD · PDF · Word)"),
+                        label = tr("استيراد مستند"),
                         onClick = {
                             onCloseDrawer()
                             onImportDocument()
@@ -452,6 +484,7 @@ fun ObsidianVaultDrawerContent(
                         onClick = {
                             vm.clearWorkspaceFilters()
                             onCloseDrawer()
+                            onSelectWorkspaceFilter()
                         },
                     )
                 }
@@ -511,6 +544,7 @@ fun ObsidianVaultDrawerContent(
                                 .clickable {
                                     expandedFolders[folder.id] = !isExpanded
                                     vm.selectFolderFilter(if (isSelected) null else folder.id)
+                                    onSelectWorkspaceFilter()
                                 },
                         ) {
                             Row(
@@ -597,6 +631,7 @@ fun ObsidianVaultDrawerContent(
                             onClick = {
                                 vm.selectInlineTagFilter(if (selectedTag == tag) null else tag)
                                 onCloseDrawer()
+                                onSelectWorkspaceFilter()
                             },
                         )
                     }
@@ -770,6 +805,7 @@ fun QuickSwitcherDialog(
             Triple(tr("/كوكب"), tr("فتح كوكب الخريطة الذهنية 3D"), "graph"),
             Triple(tr("/استيراد"), tr("استيراد ملف MD أو PDF أو Word"), "import"),
             Triple(tr("/قالب"), tr("إنشاء ملاحظة من قالب جاهز"), "template"),
+            Triple(tr("/كتاب"), tr("تجميع الرواية والكتاب"), "book"),
             Triple(tr("/مظهر"), tr("تبديل مظهر الاستوديو فوراً"), "theme"),
         )
     }
@@ -783,13 +819,16 @@ fun QuickSwitcherDialog(
     }
 
     val matchingNotes = remember(notes, trimmed) {
+        val nowMs = System.currentTimeMillis()
         if (trimmed.startsWith("/")) {
             emptyList()
         } else if (trimmed.isBlank()) {
             notes.take(8)
         } else {
             notes.filter {
-                !it.isSecretLocked && (it.title.contains(trimmed, true) || it.excerpt.contains(trimmed, true))
+                !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    (it.title.contains(trimmed, true) || it.excerpt.contains(trimmed, true))
             }.take(12)
         }
     }
@@ -901,6 +940,7 @@ fun QuickSwitcherDialog(
                                                 "graph" -> onOpenGraph()
                                                 "import" -> onImportDocument()
                                                 "template" -> onOpenTemplates()
+                                                "book" -> onOpenBookCompiler()
                                                 "theme" -> vm.cycleThemeMode()
                                             }
                                         },
@@ -934,15 +974,20 @@ fun QuickSwitcherDialog(
                                             onOpenNote(note.id)
                                         },
                                 ) {
+                                    val isSealedCapsule = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > System.currentTimeMillis()
                                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                         Text(
-                                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(note.title, note.excerpt),
+                                            text = when {
+                                                note.isSecretLocked -> tr("ملاحظة سرّية")
+                                                isSealedCapsule -> note.title.ifBlank { tr("كبسولة زمنية مغلقة") }
+                                                else -> deriveDisplayTitle(note.title, note.excerpt)
+                                            },
                                             style = MaterialTheme.typography.titleSmall,
                                             color = c.foreground,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (!note.isSecretLocked && note.excerpt.isNotBlank()) {
+                                        if (!note.isSecretLocked && !isSealedCapsule && note.excerpt.isNotBlank()) {
                                             Text(
                                                 text = note.excerpt.replace("\n", " ").take(90),
                                                 style = MaterialTheme.typography.bodySmall,
@@ -976,6 +1021,24 @@ fun TemplatesPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var previewingId by remember { mutableStateOf<String?>(null) }
 
+    val previewDateKey = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
+    val previewTimeLabel = remember {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+    }
+    val previewDayAr = remember {
+        when (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)) {
+            java.util.Calendar.SATURDAY -> tr("السبت")
+            java.util.Calendar.SUNDAY -> tr("الأحد")
+            java.util.Calendar.MONDAY -> tr("الاثنين")
+            java.util.Calendar.TUESDAY -> tr("الثلاثاء")
+            java.util.Calendar.WEDNESDAY -> tr("الأربعاء")
+            java.util.Calendar.THURSDAY -> tr("الخميس")
+            else -> tr("الجمعة")
+        }
+    }
+
     val visibleTemplates = remember(allTemplates, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
         allTemplates.filter { tpl ->
@@ -984,8 +1047,10 @@ fun TemplatesPickerDialog(
                 tr(tpl.nameAr).contains(q, ignoreCase = true) ||
                 tr(tpl.subtitleAr).contains(q, ignoreCase = true) ||
                 tr(tpl.badge).contains(q, ignoreCase = true) ||
+                tr(tpl.category.labelAr).contains(q, ignoreCase = true) ||
                 tpl.nameAr.contains(q, ignoreCase = true) ||
-                tpl.subtitleAr.contains(q, ignoreCase = true)
+                tpl.subtitleAr.contains(q, ignoreCase = true) ||
+                tpl.bodyTemplate.contains(q, ignoreCase = true)
             matchCat && matchQ
         }
     }
@@ -996,7 +1061,7 @@ fun TemplatesPickerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = c.surface,
+            color = c.surface.copy(alpha = 0.98f),
             border = BorderStroke(1.dp, c.primary.copy(alpha = 0.35f)),
             shadowElevation = 14.dp,
             modifier = Modifier
@@ -1112,108 +1177,176 @@ fun TemplatesPickerDialog(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.height(420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(visibleTemplates, key = { it.id }, contentType = { "template_card" }) { tpl ->
-                        val interaction = remember { MutableInteractionSource() }
-                        val isPreviewing = previewingId == tpl.id
-                        val catColor = when (tpl.category) {
-                            TemplateCategory.NOVEL -> c.primary
-                            TemplateCategory.STUDY -> c.secondary
-                            TemplateCategory.WORK -> Color(0xFF4F8FF7)
-                            TemplateCategory.LIFE -> Color(0xFF5AD6A0)
-                            TemplateCategory.CREATIVE -> Color(0xFFF5A623)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isPreviewing) c.surfaceTint.copy(alpha = 0.6f) else c.background.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, if (isPreviewing) catColor.copy(alpha = 0.75f) else c.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .tactilePressScale(interaction)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    onDismiss()
-                                    onSelectTemplate(tpl)
-                                },
+                if (visibleTemplates.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(260.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(modifier = Modifier.padding(13.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.dp)
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(catColor),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tr(tpl.nameAr),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = c.foreground,
-                                        )
-                                        Text(
-                                            text = tr(tpl.subtitleAr),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = c.muted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    AtelierChip(
-                                        label = tr(tpl.badge),
-                                        containerColor = catColor.copy(alpha = 0.14f),
-                                        contentColor = catColor,
-                                    )
-                                    IconButton(
-                                        onClick = { previewingId = if (isPreviewing) null else tpl.id },
-                                        modifier = Modifier.size(30.dp),
+                            Text(
+                                text = tr("لا توجد قوالب مطابقة"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.foreground,
+                            )
+                            Text(
+                                text = tr("جرّب كلمة أخرى أو استعرض جميع المجالات الخمسة."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    selectedCategory = null
+                                },
+                                border = BorderStroke(1.dp, c.primary),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(tr("مسح البحث"), color = c.primary)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(420.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visibleTemplates, key = { it.id }, contentType = { "template_card" }) { tpl ->
+                            val interaction = remember { MutableInteractionSource() }
+                            val isPreviewing = previewingId == tpl.id
+                            val catColor = when (tpl.category) {
+                                TemplateCategory.NOVEL -> c.primary
+                                TemplateCategory.STUDY -> c.secondary
+                                TemplateCategory.WORK -> Color(0xFF4F8FF7)
+                                TemplateCategory.LIFE -> Color(0xFF5AD6A0)
+                                TemplateCategory.CREATIVE -> Color(0xFFF5A623)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isPreviewing) c.surfaceTint.copy(alpha = 0.65f) else c.background.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, if (isPreviewing) catColor.copy(alpha = 0.78f) else c.border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactilePressScale(interaction)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    // Tapping the card safely toggles structured live preview (zero accidental note spawns!)
+                                    .clickable(interactionSource = interaction, indication = null) {
+                                        previewingId = if (isPreviewing) null else tpl.id
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(13.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Visibility,
-                                            contentDescription = tr("معاينة القالب"),
-                                            tint = if (isPreviewing) catColor else c.muted,
-                                            modifier = Modifier.size(17.dp),
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(catColor),
                                         )
-                                    }
-                                }
-
-                                AnimatedVisibility(
-                                    visible = isPreviewing,
-                                    enter = expandVertically(MoriyumiMotion.snappySpring()) + fadeIn(),
-                                    exit = shrinkVertically(MoriyumiMotion.snappySpring()) + fadeOut(),
-                                ) {
-                                    Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = c.surface,
-                                            border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = tpl.bodyTemplate.lineSequence().take(12).joinToString("\n"),
-                                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                                color = c.foreground.copy(alpha = 0.88f),
-                                                modifier = Modifier.padding(10.dp),
+                                                text = tr(tpl.nameAr),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = c.foreground,
+                                            )
+                                            Text(
+                                                text = tr(tpl.subtitleAr),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = c.muted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Button(
-                                            onClick = {
-                                                onDismiss()
-                                                onSelectTemplate(tpl)
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                                        AtelierChip(
+                                            label = tr(tpl.badge),
+                                            containerColor = catColor.copy(alpha = 0.14f),
+                                            contentColor = catColor,
+                                        )
+                                        // 40.dp dedicated 1-tap quick-use button on the row
+                                        Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth(),
+                                            color = catColor.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, catColor.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    onDismiss()
+                                                    onSelectTemplate(tpl)
+                                                },
                                         ) {
-                                            Text(tr("استخدام هذا القالب الآن"), fontWeight = FontWeight.Bold)
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = tr("استخدام هذا القالب الآن"),
+                                                    tint = catColor,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = isPreviewing,
+                                        enter = expandVertically(MoriyumiMotion.snappySpring()) + fadeIn(),
+                                        exit = shrinkVertically(MoriyumiMotion.snappySpring()) + fadeOut(),
+                                    ) {
+                                        val expandedPreviewBlocks = remember(tpl.id, previewDateKey, previewDayAr) {
+                                            val resolvedTitle = MoriyumiKnowledgeEngine.expandTemplate(
+                                                template = tr(tpl.defaultTitle),
+                                                title = tr(tpl.nameAr),
+                                                dateKey = previewDateKey,
+                                                timeLabel = previewTimeLabel,
+                                                dayNameAr = previewDayAr,
+                                            )
+                                            val expandedBody = MoriyumiKnowledgeEngine.expandTemplate(
+                                                template = tpl.bodyTemplate,
+                                                title = resolvedTitle,
+                                                dateKey = previewDateKey,
+                                                timeLabel = previewTimeLabel,
+                                                dayNameAr = previewDayAr,
+                                            )
+                                            MoriyumiKnowledgeEngine.parseReadingBlocks(expandedBody).take(7)
+                                        }
+                                        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = c.surface,
+                                                border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(11.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    expandedPreviewBlocks.forEach { block ->
+                                                        ReadingBlockCard(
+                                                            block = block,
+                                                            fontSizeSp = 13f,
+                                                            onToggleChecklist = {},
+                                                            onClickWikiLink = {},
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onSelectTemplate(tpl)
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text(tr("استخدام هذا القالب الآن"), fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }

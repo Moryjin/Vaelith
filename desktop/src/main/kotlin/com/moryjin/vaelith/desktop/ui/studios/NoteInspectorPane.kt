@@ -86,6 +86,8 @@ import com.moryjin.moriyumi.core.model.NoteAttachment
 import com.moryjin.moriyumi.core.model.NoteColorPalette
 import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.NoteSnapshot
+import com.moryjin.moriyumi.core.model.ReminderRepeat
+import com.moryjin.moriyumi.core.model.TagItem
 import com.moryjin.moriyumi.core.model.WorldCountryDirectory
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import com.moryjin.vaelith.desktop.state.NoteEditorSession
@@ -168,6 +170,10 @@ fun NoteInspectorPane(
     allNotes: List<NoteItem> = emptyList(),
     onLinkUnlinkedMention: (sourceNoteId: String, targetTitle: String) -> Unit = { _, _ -> },
     onSelectPlanetAndCountry: (planetId: String?, countryCode: String?) -> Unit = { _, _ -> },
+    tags: List<TagItem> = emptyList(),
+    onToggleTag: (String) -> Unit = {},
+    onSetReminder: (Long?, ReminderRepeat) -> Unit = { _, _ -> },
+    onClickNestedTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = VaelithDesktopTheme.colors
@@ -693,7 +699,7 @@ fun NoteInspectorPane(
                                             label = "#$tag",
                                             icon = Icons.Rounded.Tag,
                                             selected = true,
-                                            onClick = {},
+                                            onClick = { onClickNestedTag(tag) },
                                         )
                                     }
                                 }
@@ -788,6 +794,74 @@ fun NoteInspectorPane(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    if (tags.isNotEmpty()) {
+                        InspectorSection(title = "الوسوم المخصصة (${note.tagIds.size})") {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                tags.forEach { tag ->
+                                    val selected = tag.id in note.tagIds
+                                    InspectorChip(
+                                        label = "#${tag.name}",
+                                        icon = Icons.Rounded.Tag,
+                                        selected = selected,
+                                        onClick = { onToggleTag(tag.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    InspectorSection(title = "التذكير") {
+                        val rem = note.reminderAtMs
+                        if (rem != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = c.surfaceTint,
+                                border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(formatDateTimeAr(rem), style = MaterialTheme.typography.labelSmall, color = c.primary)
+                                    IconButton(
+                                        onClick = { onSetReminder(null, ReminderRepeat.NONE) },
+                                        modifier = Modifier.size(22.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "إلغاء التذكير", tint = c.muted, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                InspectorChip(
+                                    label = "+1 ساعة",
+                                    icon = Icons.Rounded.HourglassTop,
+                                    selected = false,
+                                    onClick = { onSetReminder(System.currentTimeMillis() + 3_600_000L, ReminderRepeat.NONE) },
+                                )
+                                InspectorChip(
+                                    label = "غداً",
+                                    icon = Icons.Rounded.HourglassTop,
+                                    selected = false,
+                                    onClick = { onSetReminder(System.currentTimeMillis() + 86_400_000L, ReminderRepeat.NONE) },
+                                )
+                                InspectorChip(
+                                    label = "يومي",
+                                    icon = Icons.Rounded.HourglassTop,
+                                    selected = false,
+                                    onClick = { onSetReminder(System.currentTimeMillis() + 86_400_000L, ReminderRepeat.DAILY) },
+                                )
                             }
                         }
                     }

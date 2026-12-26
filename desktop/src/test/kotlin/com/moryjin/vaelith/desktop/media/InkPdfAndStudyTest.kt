@@ -2,12 +2,16 @@ package com.moryjin.vaelith.desktop.media
 
 import com.moryjin.moriyumi.core.data.FlashcardSm2Engine
 import com.moryjin.moriyumi.core.data.InkNotebookEngine
+import com.moryjin.moriyumi.core.model.BookProjectRecord
+import com.moryjin.moriyumi.core.model.BookTrimSize
+import com.moryjin.moriyumi.core.model.BookTypesettingConfig
 import com.moryjin.moriyumi.core.model.FlashcardGrade
 import com.moryjin.moriyumi.core.model.FlashcardItem
 import com.moryjin.moriyumi.core.model.InkNotebook
 import com.moryjin.moriyumi.core.model.InkPoint
 import com.moryjin.moriyumi.core.model.InkStroke
 import com.moryjin.moriyumi.core.model.InkToolType
+import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.PaperTemplate
 import com.moryjin.moriyumi.core.model.StudyTapeStrip
 import com.moryjin.vaelith.desktop.ui.studios.QuoteCardPngExporter
@@ -74,19 +78,19 @@ class InkPdfAndStudyTest {
 
         val afterGood1 = FlashcardSm2Engine.review(extracted.first(), FlashcardGrade.GOOD, now)
         assertEquals(1, afterGood1.repetitions)
-        assertEquals(1, afterGood1.intervalDays)
+        assertEquals(2, afterGood1.intervalDays)
 
-        val afterGood2 = FlashcardSm2Engine.review(afterGood1, FlashcardGrade.GOOD, now + 86_400_000L)
+        val afterGood2 = FlashcardSm2Engine.review(afterGood1, FlashcardGrade.GOOD, now + 2 * 86_400_000L)
         assertEquals(2, afterGood2.repetitions)
         assertEquals(6, afterGood2.intervalDays)
 
-        val afterEasy = FlashcardSm2Engine.review(afterGood2, FlashcardGrade.EASY, now + 7 * 86_400_000L)
+        val afterEasy = FlashcardSm2Engine.review(afterGood2, FlashcardGrade.EASY, now + 8 * 86_400_000L)
         assertTrue(afterEasy.intervalDays > 6)
 
         val afterAgain = FlashcardSm2Engine.review(afterEasy, FlashcardGrade.AGAIN, now + 20 * 86_400_000L)
         assertEquals(0, afterAgain.repetitions)
-        assertEquals(1, afterAgain.intervalDays)
-        assertFalse(afterAgain.nextReviewAtMs <= now)
+        assertEquals(0, afterAgain.intervalDays)
+        assertTrue(afterAgain.nextReviewAtMs > now + 20 * 86_400_000L)
 
         val pngOut = Files.createTempDirectory("vaelith-quote-test").resolve("quote.png")
         QuoteCardPngExporter.exportPng(
@@ -100,5 +104,33 @@ class InkPdfAndStudyTest {
         val img = ImageIO.read(pngOut.toFile())
         assertEquals(1080, img.width)
         assertEquals(1350, img.height)
+    }
+
+    @Test
+    fun typesetBookPdfStreamsLongArabicParagraphAcrossMultiplePagesCleanly() {
+        val longParagraph = (1..220).joinToString(" ") { "كلمة_اختبار_طباعة_$it" }
+        val book = BookProjectRecord(
+            id = "b_pdf_stream",
+            title = "اختبار التصفح الممتد",
+            author = "موري",
+            typesetting = BookTypesettingConfig(
+                trimSize = BookTrimSize.TRIM_5X8,
+                includeTitlePage = true,
+                includeCopyrightPage = true,
+                includeTableOfContents = true,
+                runningHeaderEnabled = true,
+            ),
+        )
+        val outPdf = Files.createTempDirectory("vaelith-book-pdf").resolve("typeset-book.pdf")
+        DesktopPdfEngine.exportTypesetBookPdf(
+            book = book,
+            chapterNotes = listOf(NoteItem(id = "ch1", title = "الفصل الأول", content = longParagraph)),
+            outputPdf = outPdf,
+        )
+        assertTrue(Files.isRegularFile(outPdf))
+        Loader.loadPDF(outPdf.toFile()).use { doc ->
+            // Title + Copyright + TOC + at least 2 content pages for 220 long Arabic words on 5x8 trim
+            assertTrue("Expected multi-page streaming pagination, got ${doc.numberOfPages}", doc.numberOfPages >= 5)
+        }
     }
 }

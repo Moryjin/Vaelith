@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,9 @@ import com.moryjin.moriyumi.core.model.DiagramNodeShape
 import com.moryjin.moriyumi.core.ui.components.AtelierCard
 import com.moryjin.moriyumi.core.ui.components.AtelierTopBar
 import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -104,6 +107,7 @@ fun DiagramStudioScreen(
     val scope = rememberCoroutineScope()
 
     val diagrams by vm.diagrams.collectAsState()
+    val vaultNotes by vm.activeSummaries.collectAsState()
     var activeDiagramId by remember { mutableStateOf<String?>(null) }
     var workingDoc by remember { mutableStateOf<DiagramDocument?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
@@ -117,12 +121,19 @@ fun DiagramStudioScreen(
     var nodeLabelInput by remember { mutableStateOf("") }
     var nodeShapeInput by remember { mutableStateOf(DiagramNodeShape.PROCESS) }
     var nodeColorInput by remember { mutableStateOf(DIAGRAM_COLORS.first()) }
+    var nodeLinkedNoteIdInput by remember { mutableStateOf<String?>(null) }
     var editingNodeId by remember { mutableStateOf<String?>(null) }
 
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var draggingNodeId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteDiagram by remember { mutableStateOf<DiagramDocument?>(null) }
+
+    androidx.activity.compose.BackHandler(enabled = workingDoc != null) {
+        workingDoc = null
+        activeDiagramId = null
+    }
 
     LaunchedEffect(activeDiagramId, diagrams) {
         val targetId = activeDiagramId ?: return@LaunchedEffect
@@ -154,16 +165,27 @@ fun DiagramStudioScreen(
             },
             actions = {
                 if (cur != null) {
+                    val exportScope = rememberCoroutineScope()
                     IconButton(onClick = {
-                        MoriyumiNoteTools.exportDiagramToPngFile(context, cur)
-                            .onSuccess { file ->
-                                MoriyumiNoteTools.shareCacheFile(context, file, "image/png", tr("تصدير ومشاركة الخطاطة كصورة PNG"))
+                        val snapshot = cur
+                        exportScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                MoriyumiNoteTools.exportDiagramToPngFile(context, snapshot)
                             }
-                            .onFailure { Toast.makeText(context, tr("تعذر تصدير الصورة"), Toast.LENGTH_SHORT).show() }
+                            res.onSuccess { file ->
+                                vm.markExternalPickerOrShareInFlight()
+                                MoriyumiNoteTools.shareCacheFile(context, file, "image/png", tr("تصدير ومشاركة الخطاطة كصورة PNG"))
+                                    .onFailure {
+                                        Toast.makeText(context, tr("تعذر تصدير الصورة"), Toast.LENGTH_SHORT).show()
+                                    }
+                            }.onFailure {
+                                Toast.makeText(context, tr("تعذر تصدير الصورة"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }) {
                         Icon(Icons.Rounded.Share, contentDescription = tr("تصدير PNG"), tint = c.primary)
                     }
-                } else {
+                } else if (diagrams.isNotEmpty()) {
                     Button(
                         onClick = { showNewDiagramDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -181,13 +203,13 @@ fun DiagramStudioScreen(
         if (cur == null) {
             if (diagrams.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 112.dp), contentAlignment = Alignment.Center) {
-                    AtelierCard(contentPadding = PaddingValues(24.dp), borderColor = c.secondary.copy(alpha = 0.45f)) {
+                    AtelierCard(contentPadding = PaddingValues(24.dp), borderColor = c.primary.copy(alpha = 0.45f)) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = c.secondary, modifier = Modifier.size(44.dp))
+                            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = c.primary, modifier = Modifier.size(44.dp))
                             Text(tr("صانع الخطاطات والمخططات الانسيابية"), style = MaterialTheme.typography.headlineSmall, color = c.foreground, textAlign = TextAlign.Center)
                             Text(
                                 tr("أضف عُقداً بأشكال متعددة (فكرة، قرار، بداية/نهاية، ملاحظة)، اسحبها بحرية على اللوحة، اربطها بأسهم مُعنونة، وصدّرها كصورة PNG عالية الدقة."),
@@ -213,7 +235,17 @@ fun DiagramStudioScreen(
                 ) {
                     items(diagrams, key = { it.id }) { d ->
                         AtelierCard(
-                            onClick = { activeDiagramId = d.id; workingDoc = d },
+                            onClick = {
+                                if (workingDoc?.id != d.id) {
+                                    panX = 0f
+                                    panY = 0f
+                                    zoom = 1f
+                                    selectedNodeId = null
+                                    connectSourceId = null
+                                }
+                                activeDiagramId = d.id
+                                workingDoc = d
+                            },
                             contentPadding = PaddingValues(16.dp),
                         ) {
                             Row(
@@ -225,7 +257,7 @@ fun DiagramStudioScreen(
                                     Text(d.title, style = MaterialTheme.typography.titleMedium, color = c.foreground)
                                     Text(trf("%1\$s عقدة · %2\$s رابط سهمي", d.nodes.size, d.edges.size), style = MaterialTheme.typography.bodySmall, color = c.muted)
                                 }
-                                IconButton(onClick = { vm.deleteDiagram(d.id) }) {
+                                IconButton(onClick = { pendingDeleteDiagram = d }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = tr("حذف الخطاطة"), tint = c.error)
                                 }
                             }
@@ -244,6 +276,8 @@ fun DiagramStudioScreen(
                         onClick = {
                             editingNodeId = null
                             nodeLabelInput = ""
+                            nodeShapeInput = DiagramNodeShape.PROCESS
+                            nodeLinkedNoteIdInput = null
                             showAddNodeDialog = true
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -277,6 +311,22 @@ fun DiagramStudioScreen(
                     }
                 }
                 if (selectedNodeId != null) {
+                    val selectedNode = cur.nodes.firstOrNull { it.id == selectedNodeId }
+                    val linkedTargetId = selectedNode?.linkedNoteId
+                    if (!linkedTargetId.isNullOrBlank()) {
+                        item {
+                            Button(
+                                onClick = { onOpenNote(linkedTargetId) },
+                                colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(tr("فتح الملاحظة"))
+                            }
+                        }
+                    }
                     item {
                         OutlinedButton(
                             onClick = {
@@ -285,6 +335,7 @@ fun DiagramStudioScreen(
                                 nodeLabelInput = sel.label
                                 nodeShapeInput = sel.shape
                                 nodeColorInput = sel.colorHex
+                                nodeLinkedNoteIdInput = sel.linkedNoteId
                                 showAddNodeDialog = true
                             },
                             border = BorderStroke(1.dp, c.border),
@@ -330,6 +381,11 @@ fun DiagramStudioScreen(
             }
 
             // Interactive 60fps Pan/Zoom/Drag Flowchart Canvas
+            val latestDoc by rememberUpdatedState(cur)
+            val latestZoom by rememberUpdatedState(zoom)
+            val latestPanX by rememberUpdatedState(panX)
+            val latestPanY by rememberUpdatedState(panY)
+            val latestConnectSource by rememberUpdatedState(connectSourceId)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -341,24 +397,24 @@ fun DiagramStudioScreen(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(cur.id, zoom, panX, panY, connectSourceId) {
+                        .pointerInput(cur.id) {
                             detectTapGestures { tap ->
-                                val cx = size.width / 2f + panX
-                                val cy = size.height / 2f + panY
-                                val hit = cur.nodes.lastOrNull { n ->
-                                    val nx = cx + n.x * zoom
-                                    val ny = cy + n.y * zoom
-                                    abs(tap.x - nx) <= 84f * zoom && abs(tap.y - ny) <= 34f * zoom
+                                val z = latestZoom
+                                val cx = size.width / 2f + latestPanX
+                                val cy = size.height / 2f + latestPanY
+                                val hit = latestDoc.nodes.lastOrNull { n ->
+                                    val nx = cx + n.x * z
+                                    val ny = cy + n.y * z
+                                    abs(tap.x - nx) <= 84f * z && abs(tap.y - ny) <= 34f * z
                                 }
                                 if (hit != null) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val src = connectSourceId
+                                    val src = latestConnectSource
                                     if (src != null && src != hit.id) {
                                         pendingEdgeToId = hit.id
                                         edgeLabelInput = ""
                                     } else {
                                         selectedNodeId = hit.id
-                                        hit.linkedNoteId?.let { linked -> onOpenNote(linked) }
                                     }
                                 } else {
                                     selectedNodeId = null
@@ -371,7 +427,7 @@ fun DiagramStudioScreen(
                                 onDragStart = { start ->
                                     val cx = size.width / 2f + panX
                                     val cy = size.height / 2f + panY
-                                    val hit = cur.nodes.lastOrNull { n ->
+                                    val hit = latestDoc.nodes.lastOrNull { n ->
                                         val nx = cx + n.x * zoom
                                         val ny = cy + n.y * zoom
                                         abs(start.x - nx) <= 88f * zoom && abs(start.y - ny) <= 38f * zoom
@@ -391,7 +447,18 @@ fun DiagramStudioScreen(
                                         }
                                     }
                                 },
-                                onDragCancel = { draggingNodeId = null },
+                                onDragCancel = {
+                                    val dragged = draggingNodeId
+                                    draggingNodeId = null
+                                    if (dragged != null) {
+                                        workingDoc?.let { d ->
+                                            val node = d.nodes.firstOrNull { it.id == dragged }
+                                            if (node != null) {
+                                                commitDoc(MoriyumiDiagramEngine.moveNode(d, dragged, node.x, node.y, snapToGrid = true))
+                                            }
+                                        }
+                                    }
+                                },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     val dragged = draggingNodeId
@@ -618,6 +685,37 @@ fun DiagramStudioScreen(
                             ) {}
                         }
                     }
+                    if (nodeShapeInput == DiagramNodeShape.VAULT_LINK) {
+                        val linkableNotes = remember(vaultNotes) {
+                            val nowMs = System.currentTimeMillis()
+                            vaultNotes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }.take(20)
+                        }
+                        if (linkableNotes.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(linkableNotes, key = { it.id }) { summary ->
+                                    val chosen = nodeLinkedNoteIdInput == summary.id
+                                    val label = summary.title.ifBlank { summary.excerpt.take(24).ifBlank { summary.id.take(6) } }
+                                    Surface(
+                                        onClick = {
+                                            nodeLinkedNoteIdInput = if (chosen) null else summary.id
+                                            if (!chosen && nodeLabelInput.isBlank()) nodeLabelInput = label
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (chosen) c.primary.copy(alpha = 0.22f) else c.surfaceElevated,
+                                        border = BorderStroke(1.dp, if (chosen) c.primary else c.border),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (chosen) c.primary else c.foreground,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -625,10 +723,16 @@ fun DiagramStudioScreen(
                     onClick = {
                         val doc = workingDoc ?: return@Button
                         val eId = editingNodeId
+                        val resolvedLinkedId = if (nodeShapeInput == DiagramNodeShape.VAULT_LINK) nodeLinkedNoteIdInput else null
                         val next = if (eId != null) {
                             doc.copy(
                                 nodes = doc.nodes.map {
-                                    if (it.id == eId) it.copy(label = nodeLabelInput.trim().ifBlank { it.label }, shape = nodeShapeInput, colorHex = nodeColorInput) else it
+                                    if (it.id == eId) it.copy(
+                                        label = nodeLabelInput.trim().ifBlank { it.label },
+                                        shape = nodeShapeInput,
+                                        colorHex = nodeColorInput,
+                                        linkedNoteId = resolvedLinkedId,
+                                    ) else it
                                 },
                             )
                         } else {
@@ -639,9 +743,11 @@ fun DiagramStudioScreen(
                                 x = (-panX / zoom),
                                 y = (-panY / zoom),
                                 colorHex = nodeColorInput,
+                                linkedNoteId = resolvedLinkedId,
                             )
                         }
                         commitDoc(next)
+                        nodeLinkedNoteIdInput = null
                         showAddNodeDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
@@ -649,6 +755,32 @@ fun DiagramStudioScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddNodeDialog = false }) { Text(tr("إلغاء"), color = c.muted) }
+            },
+        )
+    }
+
+    val diagramToDelete = pendingDeleteDiagram
+    if (diagramToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteDiagram = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف الخطاطة"), color = c.foreground) },
+            text = { Text(diagramToDelete.title, color = c.muted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteDiagram(diagramToDelete.id)
+                        if (activeDiagramId == diagramToDelete.id) {
+                            activeDiagramId = null
+                            workingDoc = null
+                        }
+                        pendingDeleteDiagram = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteDiagram = null }) { Text(tr("إلغاء"), color = c.muted) }
             },
         )
     }

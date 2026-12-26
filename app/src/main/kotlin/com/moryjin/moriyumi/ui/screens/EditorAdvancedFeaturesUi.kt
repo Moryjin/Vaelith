@@ -36,11 +36,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
@@ -121,7 +121,7 @@ import java.util.Locale
  * iA Writer-style Paragraph Focus VisualTransformation:
  * Dims surrounding paragraphs smoothly while keeping the active paragraph under the cursor crisp.
  */
-internal class ParagraphFocusVisualTransformation(
+internal data class ParagraphFocusVisualTransformation(
     private val cursorOffset: Int,
     private val textColor: Color,
 ) : VisualTransformation {
@@ -277,7 +277,7 @@ private suspend fun decodeDownsampledBitmap(context: Context, uriString: String,
                 return@runCatching null
             }
             var sample = 1
-            while ((bounds.outWidth / sample) > maxDimPx * 2 || (bounds.outHeight / sample) > maxDimPx * 2) {
+            while ((bounds.outWidth / sample) > maxDimPx || (bounds.outHeight / sample) > maxDimPx) {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
@@ -357,12 +357,15 @@ internal fun ImageLightboxDialog(
 ) {
     val context = LocalContext.current
     var bitmap by remember(image.uri) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(image.uri) { mutableStateOf(true) }
     var scale by remember(image.uri) { mutableFloatStateOf(1f) }
     var offsetX by remember(image.uri) { mutableFloatStateOf(0f) }
     var offsetY by remember(image.uri) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(image.uri) {
+        isLoading = true
         bitmap = decodeDownsampledBitmap(context, image.uri, maxDimPx = 1600)
+        isLoading = false
     }
 
     Dialog(
@@ -404,9 +407,16 @@ internal fun ImageLightboxDialog(
                             translationY = offsetY
                         },
                 )
-            } else {
+            } else if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color.White)
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(42.dp))
+                        Text(tr("تعذر تحميل الصورة أو تم نقلها"), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                    }
                 }
             }
 
@@ -451,24 +461,37 @@ internal fun SnapshotVisualDiffDialog(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val report = remember(snapshot.id, currentContent) {
-        VaelithDiffEngine.diffWords(oldText = snapshot.content, newText = currentContent)
+    val reportState by androidx.compose.runtime.produceState<com.moryjin.moriyumi.core.data.DiffReport?>(
+        initialValue = null,
+        key1 = snapshot.id,
+        key2 = currentContent,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            VaelithDiffEngine.diffWords(oldText = snapshot.content, newText = currentContent)
+        }
     }
     val addedBg = Color(0xFF22C55E).copy(alpha = 0.22f)
     val addedFg = Color(0xFF16A34A)
     val removedBg = Color(0xFFEF4444).copy(alpha = 0.20f)
     val removedFg = Color(0xFFDC2626)
 
-    val diffAnnotated = remember(report, c.foreground) {
-        buildAnnotatedString {
-            report.segments.forEach { seg ->
-                when (seg.kind) {
-                    DiffKind.EQUAL -> append(seg.text)
-                    DiffKind.ADDED -> withStyle(SpanStyle(background = addedBg, color = addedFg, fontWeight = FontWeight.SemiBold)) {
-                        append(seg.text)
-                    }
-                    DiffKind.REMOVED -> withStyle(SpanStyle(background = removedBg, color = removedFg, textDecoration = TextDecoration.LineThrough)) {
-                        append(seg.text)
+    val diffAnnotated by androidx.compose.runtime.produceState<AnnotatedString?>(
+        initialValue = null,
+        key1 = reportState,
+        key2 = c.foreground,
+    ) {
+        val report = reportState ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            buildAnnotatedString {
+                report.segments.forEach { seg ->
+                    when (seg.kind) {
+                        DiffKind.EQUAL -> append(seg.text)
+                        DiffKind.ADDED -> withStyle(SpanStyle(background = addedBg, color = addedFg, fontWeight = FontWeight.SemiBold)) {
+                            append(seg.text)
+                        }
+                        DiffKind.REMOVED -> withStyle(SpanStyle(background = removedBg, color = removedFg, textDecoration = TextDecoration.LineThrough)) {
+                            append(seg.text)
+                        }
                     }
                 }
             }
@@ -480,44 +503,62 @@ internal fun SnapshotVisualDiffDialog(
         containerColor = c.surface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.CompareArrows, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
                 Text(tr("مقارنة النسخ بالفارق"), style = MaterialTheme.typography.titleMedium, color = c.foreground)
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = addedBg) {
-                        Text(
-                            text = trf("+%1\$s كلمة مضافة", report.addedWords),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = addedFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                    Surface(shape = RoundedCornerShape(10.dp), color = removedBg) {
-                        Text(
-                            text = trf("-%1\$s كلمة محذوفة", report.removedWords),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = removedFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = c.background.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+            val report = reportState
+            val rendered = diffAnnotated
+            if (report == null || rendered == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (diffAnnotated.isEmpty()) AnnotatedString(tr("لا توجد فروقات بين هذه اللقطة والنص الحالي.")) else diffAnnotated,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.foreground,
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-                    )
+                    androidx.compose.material3.CircularProgressIndicator(color = c.primary, modifier = Modifier.size(28.dp))
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = addedBg) {
+                            Text(
+                                text = trf("+%1\$s كلمة مضافة", report.addedWords),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = addedFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(10.dp), color = removedBg) {
+                            Text(
+                                text = trf("-%1\$s كلمة محذوفة", report.removedWords),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = removedFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (report.truncated) {
+                        Text(
+                            text = "…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.muted,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = c.background.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    ) {
+                        Text(
+                            text = if (rendered.isEmpty()) AnnotatedString(tr("لا توجد فروقات بين هذه اللقطة والنص الحالي.")) else rendered,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.foreground,
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
+                        )
+                    }
                 }
             }
         },
@@ -562,20 +603,39 @@ fun BookCompilerDialog(
     val orderedChapters = remember { mutableStateListOf<NoteItem>() }
     val excludedIds = remember { mutableStateListOf<String>() }
 
+    var lastSyncedFolderKey by remember { mutableStateOf<String?>("__init__") }
     LaunchedEffect(selectedFolderId, allNotes) {
+        val nowMs = System.currentTimeMillis()
         val eligible = allNotes
-            .filter { !it.isTrashed && !it.isSecretLocked && (selectedFolderId == null || it.folderId == selectedFolderId) }
+            .filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    (selectedFolderId == null || it.folderId == selectedFolderId)
+            }
             .sortedBy { it.createdAtMs }
-        orderedChapters.clear()
-        orderedChapters.addAll(eligible)
-        excludedIds.clear()
+        val folderKey = selectedFolderId ?: "__all__"
+        if (lastSyncedFolderKey != folderKey) {
+            lastSyncedFolderKey = folderKey
+            orderedChapters.clear()
+            orderedChapters.addAll(eligible)
+            excludedIds.clear()
+        } else {
+            val eligibleById = eligible.associateBy { it.id }
+            val preserved = orderedChapters.mapNotNull { eligibleById[it.id] }
+            val preservedIds = preserved.map { it.id }.toSet()
+            val added = eligible.filterNot { it.id in preservedIds }
+            orderedChapters.clear()
+            orderedChapters.addAll(preserved + added)
+            excludedIds.removeAll { it !in eligibleById }
+        }
         if (bookTitle.isBlank()) {
             bookTitle = folders.firstOrNull { it.id == selectedFolderId }?.name ?: tr("مخطوطة فاليث")
         }
     }
 
     val includedChapters = orderedChapters.filterNot { it.id in excludedIds }
-    val totalWords = remember(includedChapters.size, excludedIds.size, orderedChapters.size) {
+    val totalWords = remember(includedChapters) {
         includedChapters.sumOf { countWords(it.content) }
     }
 
@@ -631,7 +691,7 @@ fun BookCompilerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = c.surface,
+            color = c.surface.copy(alpha = 0.98f),
             border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
             shadowElevation = 14.dp,
             modifier = Modifier

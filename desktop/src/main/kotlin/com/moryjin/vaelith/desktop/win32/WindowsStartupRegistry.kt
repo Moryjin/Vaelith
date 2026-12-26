@@ -48,7 +48,14 @@ object WindowsStartupRegistry {
     }
 
     fun resolveCurrentExecutablePath(): String? = runCatching {
-        ProcessHandle.current().info().command().orElse(null)?.takeIf { it.isNotBlank() }
+        val cmd = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.isNotBlank() }
+            ?: return@runCatching null
+        val lower = cmd.lowercase(java.util.Locale.ROOT)
+        // Refuse registering generic JVM launchers during dev runs; only packaged app executables qualify.
+        if (lower.endsWith("\\java.exe") || lower.endsWith("\\javaw.exe") || lower.endsWith("/java") || lower.endsWith("/javaw")) {
+            return@runCatching null
+        }
+        cmd
     }.getOrNull()
 
     internal fun formatStartupCommand(exePath: String): String? {

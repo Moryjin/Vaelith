@@ -61,33 +61,36 @@ class MoriyumiTreeWidget : AppWidgetProvider() {
             nodeCount = treeNodes.coerceIn(1, 14),
             progress = progress,
         )
+        try {
+            for (widgetId in appWidgetIds) {
+                val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_tree)
+                views.setTextViewText(R.id.widget_tree_title, treeTitle)
+                views.setTextViewText(R.id.widget_tree_badge, treeStage)
+                views.setTextViewText(
+                    R.id.widget_tree_subtitle,
+                    when {
+                        isLocked -> tr(WidgetRedactor.LOCKED_WIDGET_BODY)
+                        treeCount > 0 -> trf("%1\$s / %2\$s كلمة · %3\$s عقدة · %4\$s شجرة", treeWords, treeGoal, treeNodes, treeCount)
+                        else -> tr("ازرع أول شجرة فكرة في فاليث")
+                    },
+                )
+                views.setImageViewBitmap(R.id.widget_tree_canvas_img, bmp)
 
-        for (widgetId in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_tree)
-            views.setTextViewText(R.id.widget_tree_title, treeTitle)
-            views.setTextViewText(R.id.widget_tree_badge, treeStage)
-            views.setTextViewText(
-                R.id.widget_tree_subtitle,
-                when {
-                    isLocked -> tr(WidgetRedactor.LOCKED_WIDGET_BODY)
-                    treeCount > 0 -> trf("%1\$s / %2\$s كلمة · %3\$s عقدة · %4\$s شجرة", treeWords, treeGoal, treeNodes, treeCount)
-                    else -> tr("ازرع أول شجرة فكرة في فاليث")
-                },
-            )
-            views.setImageViewBitmap(R.id.widget_tree_canvas_img, bmp)
-
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_OPEN_FOREST
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    action = MainActivity.ACTION_OPEN_FOREST
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pending = PendingIntent.getActivity(
+                    context,
+                    201,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                views.setOnClickPendingIntent(R.id.widget_tree_root, pending)
+                appWidgetManager.updateAppWidget(widgetId, views)
             }
-            val pending = PendingIntent.getActivity(
-                context,
-                201,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(R.id.widget_tree_root, pending)
-            appWidgetManager.updateAppWidget(widgetId, views)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
         }
     }
 
@@ -126,33 +129,41 @@ class MoriyumiPlanetWidget : AppWidgetProvider() {
             nodeCount = noteCount.coerceIn(1, 24),
             linkCount = linkCount.coerceIn(0, 18),
         )
-
-        for (widgetId in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_planet)
-            views.setTextViewText(R.id.widget_planet_title, tr("كوكب المعرفة 3D"))
-            views.setTextViewText(R.id.widget_planet_badge, tr("v6 «ريماي»"))
-            views.setTextViewText(
-                R.id.widget_planet_subtitle,
-                when {
-                    isLocked -> tr(WidgetRedactor.LOCKED_WIDGET_BODY)
-                    noteCount > 0 -> trf("%1\$s عقدة معرفية · %2\$s رابط متشابك", noteCount, linkCount)
-                    else -> tr("ابدأ التدوين لتضيء خريطتك المعرفية")
-                },
-            )
-            views.setImageViewBitmap(R.id.widget_planet_canvas_img, bmp)
-
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_OPEN_GRAPH
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        try {
+            val badgeTag = if (isLocked) {
+                tr(WidgetRedactor.LOCKED_WIDGET_BADGE)
+            } else {
+                com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME
             }
-            val pending = PendingIntent.getActivity(
-                context,
-                202,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(R.id.widget_planet_root, pending)
-            appWidgetManager.updateAppWidget(widgetId, views)
+            for (widgetId in appWidgetIds) {
+                val views = RemoteViews(context.packageName, R.layout.widget_moriyumi_planet)
+                views.setTextViewText(R.id.widget_planet_title, tr("كوكب المعرفة 3D"))
+                views.setTextViewText(R.id.widget_planet_badge, badgeTag)
+                views.setTextViewText(
+                    R.id.widget_planet_subtitle,
+                    when {
+                        isLocked -> tr(WidgetRedactor.LOCKED_WIDGET_BODY)
+                        noteCount > 0 -> trf("%1\$s عقدة معرفية · %2\$s رابط متشابك", noteCount, linkCount)
+                        else -> tr("ابدأ التدوين لتضيء خريطتك المعرفية")
+                    },
+                )
+                views.setImageViewBitmap(R.id.widget_planet_canvas_img, bmp)
+
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    action = MainActivity.ACTION_OPEN_GRAPH
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pending = PendingIntent.getActivity(
+                    context,
+                    202,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                views.setOnClickPendingIntent(R.id.widget_planet_root, pending)
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
         }
     }
 
@@ -182,7 +193,12 @@ object MoriyumiVisualWidgets {
                 broadcastUpdate(context, MoriyumiPlanetWidget::class.java)
                 return
             }
-            val publicNotes = activeNotes.filter { !it.isTrashed && !it.isSecretLocked }
+            val nowMs = System.currentTimeMillis()
+            val publicNotes = activeNotes.filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
             val trees = IdeaTreeGrowthEngine.evaluateAllTrees(publicNotes, claimedTreeIds)
             val leadTree = trees.firstOrNull()
             val totalLinks = publicNotes.sumOf { MoriyumiKnowledgeEngine.extractWikiLinks(it.content).size }
@@ -236,6 +252,9 @@ object MoriyumiVisualWidgetRenderer {
         nodeCount: Int,
         progress: Float,
     ): Bitmap {
+        if (style == IdeaTreeVisualStyle.SPHERE_3D) {
+            return renderPlanetBitmap(width, height, nodeCount, (nodeCount - 1).coerceAtLeast(1))
+        }
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val cx = width / 2f
@@ -375,9 +394,7 @@ object MoriyumiVisualWidgetRenderer {
                     canvas.drawCircle(x, y, if (tier == 0) 11f else 8f, p)
                 }
             }
-            IdeaTreeVisualStyle.SPHERE_3D -> {
-                return renderPlanetBitmap(width, height, nodeCount, (nodeCount - 1).coerceAtLeast(1))
-            }
+            IdeaTreeVisualStyle.SPHERE_3D -> Unit
         }
         return bmp
     }

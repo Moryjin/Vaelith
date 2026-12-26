@@ -20,24 +20,37 @@ import java.util.zip.ZipInputStream
 class MoriyumiDataUnitTest {
 
     @Test
-    fun stickersPoolHasExactly100UniqueStickersAcrossFiveTiers() {
-        assertEquals(105, MORIYUMI_STICKERS_POOL.size)
-        assertEquals(105, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
-        assertEquals(35, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.COMMON })
-        assertEquals(29, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.RARE })
-        assertEquals(21, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.EPIC })
-        assertEquals(14, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.LEGENDARY })
-        assertEquals(6, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.MYTHIC })
+    fun stickersPoolHasExactly200UniqueStickersAcrossFiveTiers() {
+        assertEquals(200, MORIYUMI_STICKERS_POOL.size)
+        assertEquals(200, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
+        assertEquals(65, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.COMMON })
+        assertEquals(55, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.RARE })
+        assertEquals(40, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.EPIC })
+        assertEquals(26, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.LEGENDARY })
+        assertEquals(14, MORIYUMI_STICKERS_POOL.count { it.rarity == StickerRarity.MYTHIC })
         // Preserve legacy st_01..st_25 compatibility
         for (i in 1..25) {
             val id = "st_" + i.toString().padStart(2, '0')
             assertTrue("Missing legacy sticker $id", MORIYUMI_STICKERS_POOL.any { it.id == id })
         }
+        // Verify massively expanded 57 milestones across all 6 metrics
+        assertEquals(57, MoriyumiGamificationEngine.MILESTONES.size)
+        assertEquals(57, MoriyumiGamificationEngine.MILESTONES.map { it.id }.toSet().size)
+        MilestoneMetric.entries.forEach { metric ->
+            assertTrue("Missing metric $metric", MoriyumiGamificationEngine.MILESTONES.any { it.metric == metric })
+        }
     }
 
     @Test
     fun gamificationUsesCalmSpacedMilestonesWithoutPer40WordSpam() {
-        val initial = GamificationState(totalXp = 50, totalWords = 80, currentStreak = 3, longestStreak = 3, lastActiveDate = "2026-12-06")
+        val initial = GamificationState(
+            totalXp = 50,
+            totalWords = 80,
+            currentStreak = 3,
+            longestStreak = 3,
+            lastActiveDate = "2026-12-06",
+            unlockedMilestones = listOf("ms_streak_3"),
+        )
         // Crossing 100-word milestone unlocks once cleanly
         val (next, sticker) = MoriyumiGamificationEngine.recordWritingSession(
             current = initial,
@@ -54,22 +67,31 @@ class MoriyumiDataUnitTest {
         assertEquals(1, next.unseenAchievementsCount)
         assertTrue(next.unlockedStickerIds.contains(sticker?.id))
 
-        // Writing another 50 words (105 -> 155) must NOT spam another sticker!
-        val (afterBurst, burstSticker) = MoriyumiGamificationEngine.recordWritingSession(
+        // Bonus XP from the Mythic sticker crossed ms_xp_300 (previously skipped permanently!);
+        // next write cleanly catches up that single queued milestone, and subsequent burst must NOT spam!
+        val (afterCatchup, catchupSticker) = MoriyumiGamificationEngine.recordWritingSession(
             current = next,
-            addedWords = 50,
+            addedWords = 20,
+            todayKey = "2026-12-07",
+            yesterdayKey = "2026-12-06",
+            roll = 0.2,
+        )
+        assertNotNull(catchupSticker)
+        val (afterBurst, burstSticker) = MoriyumiGamificationEngine.recordWritingSession(
+            current = afterCatchup,
+            addedWords = 30,
             todayKey = "2026-12-07",
             yesterdayKey = "2026-12-06",
             roll = 0.2,
         )
         assertNull(burstSticker)
-        assertEquals(1, afterBurst.unseenAchievementsCount)
+        assertEquals(afterCatchup.unseenAchievementsCount, afterBurst.unseenAchievementsCount)
 
         val (afterMilestone, epicSt) = MoriyumiGamificationEngine.unlockMilestoneSticker(afterBurst, StickerRarity.EPIC, roll = 0.3)
         assertNotNull(epicSt)
         assertEquals(StickerRarity.EPIC, epicSt?.rarity)
-        assertEquals(2, afterMilestone.unlockedStickerIds.size)
-        assertEquals(2, afterMilestone.unseenAchievementsCount)
+        assertEquals(afterBurst.unlockedStickerIds.size + 1, afterMilestone.unlockedStickerIds.size)
+        assertEquals(afterBurst.unseenAchievementsCount + 1, afterMilestone.unseenAchievementsCount)
     }
 
     @Test
@@ -416,19 +438,26 @@ class MoriyumiDataUnitTest {
 
     @Test
     fun flashcardSm2ExtractsDoubleColonLinesAndSchedulesReviews() {
-        val text = "عاصمة فلسطين :: القدس\n- رمز الكربون :: C\nسطر عادي بلا بطاقة"
+        val text = "عاصمة فلسطين :: القدس\n- رمز الكربون :: C\n```kotlin\nval ref = Foo::bar\n```\nCSS ::before و IPv6 2001:db8::1\nسطر عادي بلا بطاقة"
         val cards = FlashcardSm2Engine.extractFromNote("n1", text, emptyList(), nowMs = 1_000_000L)
         assertEquals(2, cards.size)
         assertEquals("عاصمة فلسطين", cards[0].front)
         assertEquals("القدس", cards[0].back)
 
-        val reviewed1 = FlashcardSm2Engine.review(cards[0], com.moryjin.moriyumi.core.model.FlashcardGrade.GOOD, nowMs = 1_000_000L)
-        assertEquals(1, reviewed1.repetitions)
-        assertEquals(1, reviewed1.intervalDays)
-        val reviewed2 = FlashcardSm2Engine.review(reviewed1, com.moryjin.moriyumi.core.model.FlashcardGrade.EASY, nowMs = 2_000_000L)
+        val again = FlashcardSm2Engine.review(cards[0], com.moryjin.moriyumi.core.model.FlashcardGrade.AGAIN, nowMs = 1_000_000L)
+        assertEquals(0, again.repetitions)
+        assertEquals(0, again.intervalDays)
+        assertEquals(1_060_000L, again.nextReviewAtMs)
+
+        val hard1 = FlashcardSm2Engine.review(cards[0], com.moryjin.moriyumi.core.model.FlashcardGrade.HARD, nowMs = 1_000_000L)
+        val good1 = FlashcardSm2Engine.review(cards[0], com.moryjin.moriyumi.core.model.FlashcardGrade.GOOD, nowMs = 1_000_000L)
+        val easy1 = FlashcardSm2Engine.review(cards[0], com.moryjin.moriyumi.core.model.FlashcardGrade.EASY, nowMs = 1_000_000L)
+        assertTrue(hard1.intervalDays < good1.intervalDays && good1.intervalDays < easy1.intervalDays)
+
+        val reviewed2 = FlashcardSm2Engine.review(good1, com.moryjin.moriyumi.core.model.FlashcardGrade.EASY, nowMs = 2_000_000L)
         assertEquals(2, reviewed2.repetitions)
-        assertEquals(6, reviewed2.intervalDays)
-        assertTrue(reviewed2.easeFactor > reviewed1.easeFactor)
+        assertEquals(9, reviewed2.intervalDays)
+        assertTrue(reviewed2.easeFactor > good1.easeFactor)
     }
 
     @Test
@@ -445,7 +474,11 @@ class MoriyumiDataUnitTest {
         assertEquals(2, NoteTextPowerEngine.splitCollapsibleSections(md).size)
         val table = NoteTextPowerEngine.buildMarkdownTable(listOf("المصطلح", "المعنى"), listOf(listOf("كبلر", "قانون المدارات")))
         assertTrue(table.contains("| المصطلح | المعنى |"))
-        assertTrue(NoteTextPowerEngine.bionicAnchorLength("موريومي") in 2..4)
+        // Arabic cursive scripts must NOT be split mid-word; Latin words split cleanly without bisecting emojis
+        assertTrue(NoteTextPowerEngine.isCursiveScript("موريومي"))
+        assertNull(NoteTextPowerEngine.bionicSplitRange("موريومي"))
+        assertNull(NoteTextPowerEngine.bionicSplitRange("📝"))
+        assertTrue(NoteTextPowerEngine.bionicAnchorLength("Vaelith") in 2..4)
 
         val compiled = BookCompilerEngine.compileToMarkdown(
             "رواية النور",
@@ -502,7 +535,7 @@ class MoriyumiDataUnitTest {
         assertTrue("OFF must be silent", offBuf.all { it == 0.toShort() })
 
         val activeKinds = AmbientSoundKind.entries.filter { it != AmbientSoundKind.OFF }
-        assertEquals(9, activeKinds.size)
+        assertEquals(13, activeKinds.size)
         for (kind in activeKinds) {
             synth.reset(kind, seed = 99L)
             // Warm up past 220ms fade-in
@@ -621,7 +654,7 @@ class MoriyumiDataUnitTest {
         assertEquals(7, com.moryjin.moriyumi.core.model.WritingPaperTint.entries.size)
         assertEquals(3, com.moryjin.moriyumi.core.model.CounterUnitMode.entries.size)
         assertEquals(3, com.moryjin.moriyumi.core.model.WritingLineSpacing.entries.size)
-        assertEquals(3, com.moryjin.moriyumi.core.model.WritingTextAlign.entries.size)
+        assertEquals(5, com.moryjin.moriyumi.core.model.WritingTextAlign.entries.size)
 
         // Safe fallback on unknown persisted enum strings
         val corrupted = com.moryjin.moriyumi.core.model.MoriyumiSettings(
@@ -664,5 +697,67 @@ class MoriyumiDataUnitTest {
         assertTrue(compiled.contains("موري"))
         assertTrue(compiled.contains("البداية"))
         assertTrue(compiled.contains("الذروة"))
+    }
+
+    @Test
+    fun featureAuditRegressionsStayFixed() {
+        // 1. Eraser hits mid-segment of snapped 2-point line (not vertex-only)
+        val lineStroke = com.moryjin.moriyumi.core.model.InkStroke(
+            id = "s1",
+            points = listOf(
+                com.moryjin.moriyumi.core.model.InkPoint(0.1f, 0.5f),
+                com.moryjin.moriyumi.core.model.InkPoint(0.9f, 0.5f),
+            ),
+        )
+        val nb = com.moryjin.moriyumi.core.model.InkNotebook(
+            id = "nb1",
+            title = "Ink",
+            pages = listOf(com.moryjin.moriyumi.core.model.InkPage(0, strokes = listOf(lineStroke))),
+        )
+        val erased = InkNotebookEngine.eraseStrokesNear(nb, 0, 0.5f, 0.5f, radius = 0.03f)
+        assertTrue("Mid-segment erase must remove snapped line", erased.pages.first().strokes.isEmpty())
+
+        // 2. Transclusion seeds rootTitle, normalizes aliases/spaces, and caps expansion bomb
+        val selfRes = TransclusionResolver.resolve(
+            sourceContent = "Hi ![[Alpha|Alias]]",
+            lookupByTitle = { "Loop body" },
+            rootTitle = "alpha",
+        )
+        assertEquals("Hi [↻ Alpha]", selfRes)
+        val bomb = TransclusionResolver.resolve(
+            sourceContent = "![[B]] ".repeat(40),
+            lookupByTitle = { "X".repeat(5_000) },
+            maxExpansions = 10,
+            maxOutputChars = 20_000,
+        )
+        assertTrue(bomb.length <= 22_000)
+
+        // 3. Backup decoder rejects arbitrary `{}` JSON
+        assertTrue(MoriyumiBackupEngine.decode("{}").isFailure)
+        assertTrue(MoriyumiBackupEngine.decode("""{"title":"keep"}""").isFailure)
+
+        // 4. Universal Importer rejects binary NUL & decodes HTML entities cleanly (&amp; last)
+        val binRes = UniversalImporterEngine.importFile("pic.png", byteArrayOf(0x89.toByte(), 0x50, 0x00, 0x47))
+        assertTrue(binRes.notes.isEmpty())
+        val htmlRes = UniversalImporterEngine.importHtmlNote("a.html", "<title>Tom &amp; Jerry</title><p>&amp;lt;tag&amp;gt; &#39;ok&#39;</p>")
+        assertEquals("Tom & Jerry", htmlRes.notes.first().title)
+        assertEquals("&lt;tag&gt; 'ok'", htmlRes.notes.first().content)
+
+        // 5. Markdown horizontal rule `---` is not mistaken for YAML frontmatter
+        val mdDoc = MoriyumiMarkdownVaultEngine.importMarkdown("---\nفقرة أولى مهمة\n---\nفقرة ثانية", "story.md")
+        assertTrue(mdDoc.content.contains("فقرة أولى مهمة"))
+
+        // 6. Deadline Pacer with 0 writing days remaining marks BEHIND, and deathYear works without birthYear
+        val today = VaelithAuthorSuiteEngine.parseIsoDateToEpochDay("2026-12-25")!!
+        val allRest = listOf(1, 2, 3, 4, 5, 6, 7)
+        val pace = VaelithAuthorSuiteEngine.computeDeadlinePace(10_000, 1_000, today + 5, allRest, today)
+        assertEquals(0, pace.writingDaysRemaining)
+        assertEquals(VaelithAuthorSuiteEngine.DeadlinePaceStatus.BEHIND, pace.status)
+
+        val charNoBirth = com.moryjin.moriyumi.core.model.StoryBibleEntity(
+            id = "e1", bookId = "b1", name = "طارق", birthYear = null, deathYear = 1990,
+        )
+        val ageAfterDeath = VaelithAuthorSuiteEngine.computeCharacterAgeAtYear(charNoBirth, 2005)
+        assertEquals(VaelithAuthorSuiteEngine.CharacterAgeStatus.DECEASED, ageAfterDeath.status)
     }
 }

@@ -19,15 +19,37 @@ class MoriyumiAppUnitTest {
     }
 
     @Test
-    fun stickersPoolContainsAllFiveRaritiesWith100UniqueIds() {
-        assertEquals(105, MORIYUMI_STICKERS_POOL.size)
-        assertEquals(105, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
+    fun stickersPoolContainsAllFiveRaritiesWith200UniqueIds() {
+        assertEquals(200, MORIYUMI_STICKERS_POOL.size)
+        assertEquals(200, MORIYUMI_STICKERS_POOL.map { it.id }.toSet().size)
         assertEquals(5, StickerRarity.entries.size)
         StickerRarity.entries.forEach { rarity ->
             assertTrue(MORIYUMI_STICKERS_POOL.any { it.rarity == rarity })
         }
         val txt = MoriyumiNoteTools.exportPlainText("عنوان", "## مرحباً **موريومي** [[رابط]]")
         assertTrue(txt.contains("مرحباً موريومي رابط"))
+    }
+
+    @Test
+    fun achievementSoundSynthesizerProducesValidNonSilentPcmWithoutClipping() {
+        val pcm = com.moryjin.moriyumi.media.AchievementSoundPlayer.synthesizePcm16(
+            listOf(
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(523.25, 0.0, 0.3, 0.58),
+                com.moryjin.moriyumi.media.AchievementSoundPlayer.ChimeNote(783.99, 0.1, 0.35, 0.68),
+            ),
+        )
+        assertTrue(pcm.size > 15_000)
+        assertTrue(pcm.any { kotlin.math.abs(it.toInt()) > 8_000 })
+        // Tail fade-out reaches near zero so no audio click occurs
+        assertTrue(kotlin.math.abs(pcm.last().toInt()) < 200)
+        // Stereo expansion preserves both channels and appends exact trailing silence frames
+        val stereo = com.moryjin.moriyumi.media.AchievementSoundPlayer.toStereoWithTailSilence(pcm, 1_000)
+        assertEquals((pcm.size + 1_000) * 2, stereo.size)
+        assertEquals(pcm[1_000], stereo[2_000])
+        assertEquals(pcm[1_000], stereo[2_001])
+        assertEquals(0.toShort(), stereo.last())
+        // Fresh installs should enable achievement sound & celebrations by default
+        assertEquals(false, com.moryjin.moriyumi.core.model.MoriyumiSettings().quietAchievements)
     }
 
     @Test
@@ -49,12 +71,12 @@ class MoriyumiAppUnitTest {
     }
 
     @Test
-    fun renV7ReleaseMetadataMoriGlassAndTreeVisualStylesAreConsistent() {
+    fun neonV12ReleaseMetadataMoriGlassAndTreeVisualStylesAreConsistent() {
         assertEquals("VÆLITH", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.BRAND_NAME)
-        assertEquals("1.0.0", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
-        assertEquals(80001, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
-        assertEquals("رين", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_AR)
-        assertEquals("Ren", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN)
+        assertEquals(BuildConfig.VERSION_NAME, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_NAME)
+        assertEquals(BuildConfig.VERSION_CODE, com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.VERSION_CODE)
+        assertEquals("نيون", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("Neon", com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.CODENAME_EN)
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DEVELOPER_AR.contains("عبدالعظيم الشريقي"))
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo.DEVELOPER_EN.contains("Abdelazim Al-Shuraiki"))
         assertTrue(com.moryjin.moriyumi.core.model.MoriyumiThemeMode.entries.contains(com.moryjin.moriyumi.core.model.MoriyumiThemeMode.MORI_GLASS))

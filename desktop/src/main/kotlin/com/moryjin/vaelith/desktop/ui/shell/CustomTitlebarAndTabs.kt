@@ -71,6 +71,7 @@ fun CustomTitlebarAndTabs(
     onOpenCommandPalette: () -> Unit,
     onCycleTheme: () -> Unit,
     onLockNow: () -> Unit,
+    showWindowControls: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = VaelithDesktopTheme.colors
@@ -193,31 +194,33 @@ fun CustomTitlebarAndTabs(
                 onClick = onLockNow,
             )
 
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 6.dp)
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(c.border),
-            )
+            if (showWindowControls) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(c.border),
+                )
 
-            // Native-style frameless window controls
-            TitlebarIconButton(
-                icon = Icons.Rounded.Minimize,
-                contentDescription = "تصغير",
-                onClick = onMinimize,
-            )
-            TitlebarIconButton(
-                icon = if (isMaximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare,
-                contentDescription = if (isMaximized) "استعادة الحجم" else "تكبير",
-                onClick = onToggleMaximize,
-            )
-            TitlebarIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = "إغلاق",
-                isDestructive = true,
-                onClick = onClose,
-            )
+                // Optional frameless window controls (hidden when native Windows 11 titlebar is active)
+                TitlebarIconButton(
+                    icon = Icons.Rounded.Minimize,
+                    contentDescription = "تصغير",
+                    onClick = onMinimize,
+                )
+                TitlebarIconButton(
+                    icon = if (isMaximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare,
+                    contentDescription = if (isMaximized) "استعادة الحجم" else "تكبير",
+                    onClick = onToggleMaximize,
+                )
+                TitlebarIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "إغلاق",
+                    isDestructive = true,
+                    onClick = onClose,
+                )
+            }
         }
 
         Box(

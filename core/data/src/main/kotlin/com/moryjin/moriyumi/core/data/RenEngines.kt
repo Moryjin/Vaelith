@@ -132,21 +132,65 @@ object InkNotebookEngine {
         return notebook.copy(pages = pages, updatedAtMs = System.currentTimeMillis())
     }
 
+    private fun pointToSegmentDistSq(
+        px: Float,
+        py: Float,
+        ax: Float,
+        ay: Float,
+        bx: Float,
+        by: Float,
+    ): Float {
+        val abx = bx - ax
+        val aby = by - ay
+        val abLenSq = abx * abx + aby * aby
+        if (abLenSq <= 1e-10f) {
+            val dx = px - ax
+            val dy = py - ay
+            return dx * dx + dy * dy
+        }
+        val t = (((px - ax) * abx + (py - ay) * aby) / abLenSq).coerceIn(0f, 1f)
+        val cx = ax + t * abx
+        val cy = ay + t * aby
+        val dx = px - cx
+        val dy = py - cy
+        return dx * dx + dy * dy
+    }
+
     fun eraseStrokesNear(notebook: InkNotebook, pageIndex: Int, nx: Float, ny: Float, radius: Float = 0.032f): InkNotebook {
         val rSq = radius * radius
+        var changed = false
         val pages = notebook.pages.map { page ->
             if (page.pageIndex == pageIndex) {
-                page.copy(
-                    strokes = page.strokes.filterNot { stroke ->
-                        stroke.points.any { pt ->
-                            val dx = pt.x - nx
-                            val dy = pt.y - ny
+                val remaining = page.strokes.filterNot { stroke ->
+                    val pts = stroke.points
+                    when {
+                        pts.isEmpty() -> false
+                        pts.size == 1 -> {
+                            val dx = pts[0].x - nx
+                            val dy = pts[0].y - ny
                             dx * dx + dy * dy <= rSq
                         }
-                    },
-                )
+                        else -> {
+                            var hit = false
+                            for (i in 0 until pts.lastIndex) {
+                                if (pointToSegmentDistSq(nx, ny, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= rSq) {
+                                    hit = true
+                                    break
+                                }
+                            }
+                            hit
+                        }
+                    }
+                }
+                if (remaining.size != page.strokes.size) {
+                    changed = true
+                    page.copy(strokes = remaining)
+                } else {
+                    page
+                }
             } else page
         }
+        if (!changed) return notebook
         return notebook.copy(pages = pages, updatedAtMs = System.currentTimeMillis())
     }
 
@@ -202,6 +246,10 @@ object InkNotebookEngine {
  */
 object FlashcardSm2Engine {
     private const val DAY_MS: Long = 86_400_000L
+    private const val REQUEUE_DELAY_MS: Long = 60_000L
+
+    private fun isCodeIdentifierChar(ch: Char): Boolean =
+        ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == ':'
 
     fun extractFromNote(
         noteId: String,
@@ -211,9 +259,29 @@ object FlashcardSm2Engine {
     ): List<FlashcardItem> {
         val existingByKey = existingForNote.associateBy { "${it.front.trim()}::${it.back.trim()}" }
         val result = mutableListOf<FlashcardItem>()
+        var inCodeFence = false
         content.lineSequence().forEach { rawLine ->
+            val stripped = rawLine.trimStart()
+            if (stripped.startsWith("```") || stripped.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+                return@forEach
+            }
+            if (inCodeFence) return@forEach
             val trimmed = rawLine.trim().trimStart('-', '*', '•', ' ')
-            val sepIdx = trimmed.indexOf("::")
+            // Prefer spaced ` :: ` separator to avoid matching C++/Rust/Kotlin `Foo::bar`, CSS `::before`, or IPv6 `::`
+            val spacedIdx = trimmed.indexOf(" :: ")
+            val sepIdx = if (spacedIdx > 0) {
+                spacedIdx + 1
+            } else {
+                val rawIdx = trimmed.indexOf("::")
+                if (rawIdx > 0 && rawIdx < trimmed.length - 2) {
+                    val before = trimmed[rawIdx - 1]
+                    val after = trimmed[rawIdx + 2]
+                    val looksLikeCode = isCodeIdentifierChar(before) && isCodeIdentifierChar(after)
+                    val looksLikeCssPseudo = before.isWhitespace() && isCodeIdentifierChar(after)
+                    if (looksLikeCode || looksLikeCssPseudo) -1 else rawIdx
+                } else -1
+            }
             if (sepIdx > 0 && sepIdx < trimmed.length - 2) {
                 val front = trimmed.substring(0, sepIdx).trim()
                 val back = trimmed.substring(sepIdx + 2).trim()
@@ -237,23 +305,45 @@ object FlashcardSm2Engine {
     fun review(card: FlashcardItem, grade: FlashcardGrade, nowMs: Long = System.currentTimeMillis()): FlashcardItem {
         val q = grade.quality
         val newEase = max(1.3, card.easeFactor + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
-        val (newReps, newInterval) = if (q < 3) {
-            0 to 1
-        } else {
-            val reps = card.repetitions + 1
-            val interval = when (reps) {
-                1 -> 1
-                2 -> 6
-                else -> (card.intervalDays * newEase).toInt().coerceAtLeast(1)
+        if (q < 3) {
+            return card.copy(
+                repetitions = 0,
+                intervalDays = 0,
+                easeFactor = newEase,
+                lastReviewedAtMs = nowMs,
+                nextReviewAtMs = nowMs + REQUEUE_DELAY_MS,
+            )
+        }
+        val reps = card.repetitions + 1
+        val interval = when (reps) {
+            1 -> when (grade) {
+                FlashcardGrade.HARD -> 1
+                FlashcardGrade.GOOD -> 2
+                FlashcardGrade.EASY -> 4
+                else -> 1
             }
-            reps to interval
+            2 -> when (grade) {
+                FlashcardGrade.HARD -> 4
+                FlashcardGrade.GOOD -> 6
+                FlashcardGrade.EASY -> 9
+                else -> 6
+            }
+            else -> {
+                val base = card.intervalDays.coerceAtLeast(1)
+                val mult = when (grade) {
+                    FlashcardGrade.HARD -> 1.2
+                    FlashcardGrade.EASY -> newEase * 1.3
+                    else -> newEase
+                }
+                (base * mult).toInt().coerceAtLeast(base + 1)
+            }
         }
         return card.copy(
-            repetitions = newReps,
-            intervalDays = newInterval,
+            repetitions = reps,
+            intervalDays = interval,
             easeFactor = newEase,
             lastReviewedAtMs = nowMs,
-            nextReviewAtMs = nowMs + newInterval * DAY_MS,
+            nextReviewAtMs = nowMs + interval * DAY_MS,
         )
     }
 
@@ -265,13 +355,13 @@ object FlashcardSm2Engine {
  * Synced Audio Timestamp Marker Engine (`[⏱ MM:SS]`).
  */
 object AudioMarkerParser {
-    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,2}):(\d{2})]""")
+    private val MARKER_REGEX = Regex("""\[⏱\s*(\d{1,3}):(\d{2})\]""")
 
     fun formatTag(seconds: Int): String {
         val safe = seconds.coerceAtLeast(0)
         val mm = safe / 60
         val ss = safe % 60
-        return "[⏱ %02d:%02d]".format(mm, ss)
+        return String.format(java.util.Locale.US, "[⏱ %02d:%02d]", mm, ss)
     }
 
     fun extractMarkers(content: String): List<AudioTimestampMarker> =
@@ -302,27 +392,55 @@ data class CollapsibleSectionBlock(
  * Visual Markdown Table Builder, and Bionic Reading word anchor splitter.
  */
 object NoteTextPowerEngine {
-    private val NESTED_TAG_REGEX = Regex("""#([\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*)""")
+    private val NESTED_TAG_REGEX = Regex("""(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*)""")
+
+    private fun isHexColorToken(tag: String): Boolean {
+        if (tag.contains('/')) return false
+        if (tag.length != 3 && tag.length != 6 && tag.length != 8) return false
+        return tag.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
 
     fun extractTocHeadings(content: String): List<TocHeading> {
         val headings = mutableListOf<TocHeading>()
         var offset = 0
-        content.lines().forEachIndexed { idx, line ->
+        var lineIdx = 0
+        var inCodeFence = false
+        val n = content.length
+        while (offset <= n) {
+            var lineEnd = offset
+            while (lineEnd < n && content[lineEnd] != '\n' && content[lineEnd] != '\r') {
+                lineEnd++
+            }
+            val line = content.substring(offset, lineEnd)
             val trimmed = line.trimStart()
-            val hashes = trimmed.takeWhile { it == '#' }.length
-            if (hashes in 1..3 && trimmed.length > hashes && trimmed[hashes] == ' ') {
-                val title = trimmed.substring(hashes + 1).trim()
-                if (title.isNotEmpty()) {
-                    headings += TocHeading(level = hashes, title = title, lineIndex = idx, charOffset = offset)
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+            } else if (!inCodeFence) {
+                val hashes = trimmed.takeWhile { it == '#' }.length
+                if (hashes in 1..6 && trimmed.length > hashes && trimmed[hashes] == ' ') {
+                    val title = trimmed.substring(hashes + 1).trim()
+                    if (title.isNotEmpty()) {
+                        headings += TocHeading(level = hashes, title = title, lineIndex = lineIdx, charOffset = offset)
+                    }
                 }
             }
-            offset += line.length + 1
+            if (lineEnd >= n) break
+            offset = if (content[lineEnd] == '\r' && lineEnd + 1 < n && content[lineEnd + 1] == '\n') {
+                lineEnd + 2
+            } else {
+                lineEnd + 1
+            }
+            lineIdx++
         }
         return headings
     }
 
     fun extractNestedTags(content: String): List<String> =
-        NESTED_TAG_REGEX.findAll(content).map { it.groupValues[1] }.distinct().toList()
+        NESTED_TAG_REGEX.findAll(content)
+            .map { it.groupValues[1] }
+            .filter { tag -> tag.any { !it.isDigit() } && !isHexColorToken(tag) }
+            .distinct()
+            .toList()
 
     fun groupNestedTagsByRoot(tags: List<String>): Map<String, List<String>> =
         tags.groupBy { it.substringBefore('/') }
@@ -332,6 +450,7 @@ object NoteTextPowerEngine {
         var currentTitle = ""
         var currentLevel = 0
         val currentBody = StringBuilder()
+        var inCodeFence = false
 
         fun flush() {
             val bodyStr = currentBody.toString().trim()
@@ -347,8 +466,13 @@ object NoteTextPowerEngine {
 
         content.lines().forEach { line ->
             val trimmed = line.trimStart()
-            val hashes = trimmed.takeWhile { it == '#' }.length
-            if (hashes in 1..3 && trimmed.length > hashes && trimmed[hashes] == ' ') {
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                inCodeFence = !inCodeFence
+                currentBody.appendLine(line)
+                return@forEach
+            }
+            val hashes = if (!inCodeFence) trimmed.takeWhile { it == '#' }.length else 0
+            if (hashes in 1..6 && trimmed.length > hashes && trimmed[hashes] == ' ') {
                 flush()
                 currentTitle = trimmed.substring(hashes + 1).trim()
                 currentLevel = hashes
@@ -360,28 +484,84 @@ object NoteTextPowerEngine {
         return blocks
     }
 
+    private fun escapeTableCell(raw: String): String =
+        raw.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ').replace("|", "\\|").trim()
+
     fun buildMarkdownTable(headers: List<String>, rows: List<List<String>>): String {
-        val safeHeaders = headers.map { it.trim().ifBlank { tr("عمود") } }
+        val safeHeaders = headers.map { escapeTableCell(it).ifBlank { tr("عمود") } }
         if (safeHeaders.isEmpty()) return ""
         val sb = StringBuilder()
         sb.appendLine("| " + safeHeaders.joinToString(" | ") + " |")
         sb.appendLine("| " + safeHeaders.joinToString(" | ") { "---" } + " |")
         rows.forEach { row ->
-            val padded = safeHeaders.indices.map { i -> row.getOrNull(i)?.trim().orEmpty() }
+            val padded = safeHeaders.indices.map { i -> escapeTableCell(row.getOrNull(i).orEmpty()) }
             sb.appendLine("| " + padded.joinToString(" | ") + " |")
         }
         return sb.toString().trimEnd()
     }
 
-    fun bionicAnchorLength(word: String): Int {
-        val len = word.length
-        return when {
-            len <= 1 -> len
-            len <= 3 -> 1
-            len <= 5 -> 2
-            len <= 8 -> 3
-            else -> (len * 0.42f).toInt().coerceAtLeast(3)
+    fun isCursiveScript(word: String): Boolean = word.any { ch ->
+        ch in '\u0600'..'\u06FF' ||
+            ch in '\u0750'..'\u077F' ||
+            ch in '\u08A0'..'\u08FF' ||
+            ch in '\uFB50'..'\uFDFF' ||
+            ch in '\uFE70'..'\uFEFF'
+    }
+
+    /**
+     * Returns a grapheme-cluster-safe UTF-16 range `[start, endExclusive)` inside [token] to emphasize
+     * for non-cursive scripts (Latin/Cyrillic/Greek). Returns `null` for Arabic/cursive tokens so
+     * HarfBuzz cursive joining, `لا` ligatures, and diacritics (Harakaat) are never broken mid-word.
+     */
+    fun bionicSplitRange(token: String): IntRange? {
+        if (token.isEmpty() || isCursiveScript(token)) return null
+        val bi = java.text.BreakIterator.getCharacterInstance()
+        bi.setText(token)
+        val boundaries = mutableListOf<Int>()
+        var start = bi.first()
+        var end = bi.next()
+        while (end != java.text.BreakIterator.DONE) {
+            boundaries.add(start)
+            start = end
+            end = bi.next()
         }
+        boundaries.add(token.length)
+        val clusterCount = (boundaries.size - 1).coerceAtLeast(0)
+        if (clusterCount == 0) return null
+
+        // Skip leading punctuation / Markdown markers (e.g. `**`, `(`, `«`)
+        var firstLetterCluster = 0
+        while (firstLetterCluster < clusterCount) {
+            val cp = token.codePointAt(boundaries[firstLetterCluster])
+            if (Character.isLetterOrDigit(cp)) break
+            firstLetterCluster++
+        }
+        if (firstLetterCluster >= clusterCount) return null
+
+        var lastLetterCluster = clusterCount - 1
+        while (lastLetterCluster > firstLetterCluster) {
+            val cp = token.codePointAt(boundaries[lastLetterCluster])
+            if (Character.isLetterOrDigit(cp)) break
+            lastLetterCluster--
+        }
+        val letterClusters = (lastLetterCluster - firstLetterCluster) + 1
+        val anchorClusters = when {
+            letterClusters <= 1 -> 1
+            letterClusters <= 3 -> 1
+            letterClusters <= 5 -> 2
+            letterClusters <= 8 -> 3
+            else -> (letterClusters * 0.42f).toInt().coerceAtLeast(3)
+        }.coerceAtMost(letterClusters)
+
+        val startUtf16 = boundaries[firstLetterCluster]
+        val endUtf16 = boundaries[firstLetterCluster + anchorClusters]
+        return if (endUtf16 > startUtf16) startUtf16 until endUtf16 else null
+    }
+
+    fun bionicAnchorLength(word: String): Int {
+        if (word.isEmpty() || isCursiveScript(word)) return 0
+        val range = bionicSplitRange(word) ?: return 0
+        return range.last + 1
     }
 }
 
@@ -410,7 +590,16 @@ object BookCompilerEngine {
             sb.appendLine()
             sb.appendLine(trf("## الفصل %1\$s: %2\$s", idx + 1, chTitle))
             sb.appendLine()
-            sb.appendLine(note.content.trim())
+            val trimmedBody = note.content.trim()
+            if (trimmedBody.isNotEmpty()) {
+                sb.appendLine(trimmedBody)
+            }
+            if (note.checklistItems.isNotEmpty()) {
+                if (trimmedBody.isNotEmpty()) sb.appendLine()
+                note.checklistItems.forEach { item ->
+                    sb.appendLine("${if (item.isDone) "- [x]" else "- [ ]"} ${item.text.trim()}")
+                }
+            }
             sb.appendLine()
         }
         return sb.toString().trim()
@@ -463,16 +652,28 @@ object SolarWorldKeplerEngine {
         }
     }
 
-    fun groupNoteCountsByPlanet(notes: List<NoteItem>): Map<String, Int> =
-        notes.filterNot { it.isTrashed }.groupingBy { it.planetId.ifBlank { DefaultSolarSystem.EARTH_ID } }.eachCount()
+    private fun isPublicCosmosNote(note: NoteItem, nowMs: Long): Boolean =
+        !note.isTrashed &&
+            !note.isSecretLocked &&
+            !note.isLockedContentUnavailable &&
+            (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
 
-    fun groupNoteCountsByMoon(notes: List<NoteItem>, planetId: String): Map<String, Int> =
-        notes.filter { !it.isTrashed && it.planetId == planetId && !it.moonId.isNullOrBlank() }
+    fun groupNoteCountsByPlanet(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): Map<String, Int> =
+        notes.filter { isPublicCosmosNote(it, nowMs) }
+            .groupingBy { it.planetId.ifBlank { DefaultSolarSystem.EARTH_ID } }
+            .eachCount()
+
+    fun groupNoteCountsByMoon(
+        notes: List<NoteItem>,
+        planetId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<String, Int> =
+        notes.filter { isPublicCosmosNote(it, nowMs) && it.planetId == planetId && !it.moonId.isNullOrBlank() }
             .groupingBy { it.moonId.orEmpty() }
             .eachCount()
 
-    fun groupNotesByCountry(notes: List<NoteItem>): Map<String, List<NoteItem>> =
-        notes.filter { !it.isTrashed && !it.countryCode.isNullOrBlank() }
+    fun groupNotesByCountry(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): Map<String, List<NoteItem>> =
+        notes.filter { isPublicCosmosNote(it, nowMs) && !it.countryCode.isNullOrBlank() }
             .groupBy { it.countryCode.orEmpty().uppercase() }
 
     /**
@@ -491,12 +692,18 @@ object SolarWorldKeplerEngine {
     /**
      * Finds coordinate-based orbital arcs between [[WikiLink]]-connected notes placed on Earth.
      */
-    fun computeEarthNoteArcs(notes: List<NoteItem>): List<Pair<GeoPoint, GeoPoint>> {
-        val active = notes.filter { !it.isTrashed && !it.isSecretLocked && it.planetId == DefaultSolarSystem.EARTH_ID && it.moonId == null }
+    fun computeEarthNoteArcs(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): List<Pair<GeoPoint, GeoPoint>> {
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.planetId == DefaultSolarSystem.EARTH_ID &&
+                it.moonId == null
+        }
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<GeoPoint, GeoPoint>>()
         val seen = mutableSetOf<String>()
-        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?]]""")
+        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?\]\]""")
 
         active.forEach { src ->
             val srcPt = resolveEarthCoordinates(src) ?: return@forEach
@@ -518,12 +725,16 @@ object SolarWorldKeplerEngine {
     /**
      * Finds pairs of distinct countries connected via [[WikiLinks]] between notes.
      */
-    fun computeCrossCountryArcs(notes: List<NoteItem>): List<Pair<WorldCountry, WorldCountry>> {
-        val active = notes.filterNot { it.isTrashed }
+    fun computeCrossCountryArcs(notes: List<NoteItem>, nowMs: Long = System.currentTimeMillis()): List<Pair<WorldCountry, WorldCountry>> {
+        val active = notes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
         val byTitle = active.associateBy { it.title.trim().lowercase() }
         val arcs = mutableListOf<Pair<WorldCountry, WorldCountry>>()
         val seen = mutableSetOf<String>()
-        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?]]""")
+        val wikiRegex = Regex("""\[\[([^\]|]+)(?:\|[^\]]+)?\]\]""")
 
         active.forEach { src ->
             val srcCountry = WorldCountryDirectory.byCode(src.countryCode) ?: return@forEach
@@ -575,6 +786,25 @@ object SolarWorldKeplerEngine {
             )
         }
         val sinOmega = sin(omega)
+        if (kotlin.math.abs(sinOmega) < 1e-6) {
+            // Antipodal guard: pick a deterministic orthogonal unit vector to trace a valid great circle
+            var ox = -y1
+            var oy = x1
+            var oz = 0.0
+            val oLen = hypot(ox, oy)
+            if (oLen < 1e-6) {
+                ox = 0.0; oy = -z1; oz = y1
+            } else {
+                ox /= oLen; oy /= oLen
+            }
+            val angle = clamped * PI
+            val x = cos(angle) * x1 + sin(angle) * ox
+            val y = cos(angle) * y1 + sin(angle) * oy
+            val z = cos(angle) * z1 + sin(angle) * oz
+            val lat = atan2(z, hypot(x, y)) * RAD_TO_DEG
+            val lon = atan2(y, x) * RAD_TO_DEG
+            return GeoPoint(lat.toFloat(), lon.toFloat())
+        }
         val w1 = sin((1.0 - clamped) * omega) / sinOmega
         val w2 = sin(clamped * omega) / sinOmega
 
@@ -622,7 +852,7 @@ object JournalAnalyticsEngine {
         val curDay = today.get(Calendar.DAY_OF_MONTH)
 
         return notes.filter { note ->
-            if (note.isTrashed || note.isSecretLocked) return@filter false
+            if (note.isTrashed || note.isSecretLocked || (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) return@filter false
             val cal = Calendar.getInstance().apply { timeInMillis = note.createdAtMs }
             cal.get(Calendar.DAY_OF_MONTH) == curDay &&
                 (cal.get(Calendar.YEAR) < curYear || cal.get(Calendar.MONTH) != curMonth)
@@ -640,7 +870,9 @@ object JournalAnalyticsEngine {
         cal.add(Calendar.DAY_OF_YEAR, -(daysCount - 1))
         val cells = mutableListOf<JournalHeatmapCell>()
         repeat(daysCount) {
-            val key = "%04d-%02d-%02d".format(
+            val key = String.format(
+                java.util.Locale.US,
+                "%04d-%02d-%02d",
                 cal.get(Calendar.YEAR),
                 cal.get(Calendar.MONTH) + 1,
                 cal.get(Calendar.DAY_OF_MONTH),

@@ -55,7 +55,15 @@ data class MoriyumiPalette(
     val error: Color,
     val isDark: Boolean,
     val isGlass: Boolean = false,
-)
+) {
+    /** Guaranteed 100% opaque elevated surface for ModalBottomSheets & Dialogs (prevents Mori Glass bleed-through). */
+    val sheetSurface: Color
+        get() = if (isGlass && isDark) Color(0xFF13111E) else surface.copy(alpha = 1f)
+
+    /** Balanced modal backdrop scrim so elevated sheets separate cleanly from underlying content. */
+    val sheetScrim: Color
+        get() = Color.Black.copy(alpha = if (isDark) 0.66f else 0.45f)
+}
 
 /**
  * VÆLITH Signature Glass — Obsidian Black, Midnight Blue, Royal Violet & Platinum Silver.
@@ -168,8 +176,13 @@ private val ObsidianAmoled = AtelierDark.copy(
     border = Color(0xFF232538),
 )
 
-val LocalMoriyumiColors = staticCompositionLocalOf { AtelierDark }
+val LocalMoriyumiColors = androidx.compose.runtime.compositionLocalOf { AtelierDark }
 val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalHapticsPreset = staticCompositionLocalOf { com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT }
+
+private object NoOpHapticFeedback : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+}
 
 object MoriyumiTheme {
     val colors: MoriyumiPalette
@@ -205,6 +218,7 @@ private fun animatedColor(target: Color, reduceMotion: Boolean): Color {
 fun MoriyumiAppTheme(
     mode: MoriyumiThemeMode = MoriyumiThemeMode.MORI_GLASS,
     reduceMotion: Boolean = false,
+    hapticsPreset: com.moryjin.moriyumi.core.model.VaelithHapticsPreset = com.moryjin.moriyumi.core.model.VaelithHapticsPreset.SOFT,
     languageTag: String = VaelithI18n.activeLanguageTag,
     content: @Composable () -> Unit,
 ) {
@@ -268,10 +282,18 @@ fun MoriyumiAppTheme(
     }
 
     val layoutDirection = if (VaelithLanguage.isRtlTag(languageTag)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val platformHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val effectiveHaptics = if (hapticsPreset == com.moryjin.moriyumi.core.model.VaelithHapticsPreset.OFF) {
+        NoOpHapticFeedback
+    } else {
+        platformHaptics
+    }
 
     CompositionLocalProvider(
         LocalMoriyumiColors provides palette,
         LocalReduceMotion provides reduceMotion,
+        LocalHapticsPreset provides hapticsPreset,
+        androidx.compose.ui.platform.LocalHapticFeedback provides effectiveHaptics,
         LocalLayoutDirection provides layoutDirection,
         LocalVaelithLanguage provides languageTag,
     ) {
@@ -291,4 +313,52 @@ fun parseHexColor(hex: String, fallback: Color): Color {
         8 -> Color(parsed)
         else -> fallback
     }
+}
+
+/**
+ * Adapts [LocalMoriyumiColors] when rendering Preview / Reading Mode on top of a custom
+ * [WritingPaperTint] (e.g., white/cream paper while the app is in Dark Theme) so headings,
+ * paragraphs, bullets, chips, callouts, and links always keep WCAG AA/AAA ink contrast.
+ */
+@Composable
+fun ProvidePaperAwarePalette(
+    paperBg: Color,
+    paperText: Color,
+    paperIsDark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val cur = MoriyumiTheme.colors
+    val adapted = if (!paperIsDark) {
+        cur.copy(
+            background = paperBg,
+            surface = Color(0xFFF1EEF7),
+            surfaceElevated = Color(0xFFE7E2F1),
+            surfaceTint = Color(0xFFEBE4FA),
+            primary = Color(0xFF5A37C4),
+            onPrimary = Color.White,
+            secondary = Color(0xFF2B2838),
+            secondarySoft = Color(0xFFEAE8F2),
+            foreground = paperText,
+            muted = paperText.copy(alpha = 0.62f),
+            border = Color(0xFFD5CFE3),
+            isDark = false,
+            isGlass = false,
+        )
+    } else {
+        cur.copy(
+            background = paperBg,
+            surface = Color(0xFF1D1F2E),
+            surfaceElevated = Color(0xFF25283C),
+            surfaceTint = Color(0xFF292244),
+            primary = Color(0xFFA78BFA),
+            onPrimary = Color(0xFF141122),
+            secondary = Color(0xFFE8D8B0),
+            secondarySoft = Color(0xFF2B2838),
+            foreground = paperText,
+            muted = paperText.copy(alpha = 0.66f),
+            border = Color(0xFF353852),
+            isDark = true,
+        )
+    }
+    CompositionLocalProvider(LocalMoriyumiColors provides adapted, content = content)
 }

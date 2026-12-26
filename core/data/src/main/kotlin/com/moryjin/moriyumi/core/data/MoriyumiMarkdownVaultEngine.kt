@@ -8,7 +8,6 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import java.io.File
 import java.io.OutputStream
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -39,7 +38,7 @@ object MoriyumiMarkdownVaultEngine {
         val cleanName = fileName.trim()
         require(
             cleanName.isNotEmpty() &&
-                !cleanName.contains("..") &&
+                (candidateFile == null || !cleanName.contains("..")) &&
                 !cleanName.contains('/') &&
                 !cleanName.contains('\\') &&
                 !cleanName.contains('\u0000'),
@@ -47,7 +46,7 @@ object MoriyumiMarkdownVaultEngine {
             tr("اسم الملف غير آمن أو يحتوي على مسار اجتياز (Path Traversal)")
         }
         if (candidateFile != null) {
-            require(!Files.isSymbolicLink(candidateFile.toPath())) {
+            require(!VaelithApi24Compat.isLikelySymbolicLink(candidateFile)) {
                 tr("لا يُسمح باستيراد الروابط الرمزية (Symlinks)")
             }
             if (canonicalRoot != null) {
@@ -75,25 +74,40 @@ object MoriyumiMarkdownVaultEngine {
         val frontmatterTags = mutableListOf<String>()
 
         if (normalized.startsWith("---\n")) {
-            val endIdx = normalized.indexOf("\n---", startIndex = 4)
-            if (endIdx > 0) {
+            val nlEnd = normalized.indexOf("\n---\n", startIndex = 4)
+            val eofEnd = if (nlEnd < 0 && normalized.endsWith("\n---")) normalized.length - 4 else -1
+            val endIdx = if (nlEnd >= 4) nlEnd else eofEnd
+            if (endIdx >= 4) {
                 val fmBlock = normalized.substring(4, endIdx)
-                body = normalized.substring(endIdx + 4).trimStart('\n')
-                fmBlock.lines().forEach { line ->
-                    val trimmed = line.trim()
-                    when {
-                        trimmed.startsWith("title:", ignoreCase = true) -> {
-                            frontmatterTitle = trimmed.substringAfter(":").trim().trim('"', '\'')
-                        }
-                        trimmed.startsWith("tags:", ignoreCase = true) -> {
-                            val inline = trimmed.substringAfter(":").trim().trim('[', ']')
-                            inline.split(',', ' ').map { it.trim().trimStart('#', '"', '\'') }
-                                .filter { it.isNotBlank() }
-                                .forEach { frontmatterTags.add(it) }
-                        }
-                        trimmed.startsWith("- ") && frontmatterTags.isNotEmpty() -> {
-                            val tag = trimmed.drop(2).trim().trimStart('#', '"', '\'')
-                            if (tag.isNotBlank()) frontmatterTags.add(tag)
+                val looksLikeYaml = fmBlock.lines().any { line ->
+                    val t = line.trim()
+                    t.isNotEmpty() && Regex("""^[A-Za-z0-9_-]+\s*:""").containsMatchIn(t)
+                }
+                if (looksLikeYaml) {
+                    body = if (nlEnd >= 4) normalized.substring(endIdx + 5).trimStart('\n') else ""
+                    var inTagsList = false
+                    fmBlock.lines().forEach { line ->
+                        val trimmed = line.trim()
+                        when {
+                            trimmed.startsWith("title:", ignoreCase = true) -> {
+                                inTagsList = false
+                                frontmatterTitle = trimmed.substringAfter(":").trim().trim('"', '\'')
+                            }
+                            trimmed.startsWith("tags:", ignoreCase = true) -> {
+                                val rawAfter = trimmed.substringAfter(":").trim()
+                                inTagsList = rawAfter.isEmpty()
+                                val inline = rawAfter.trim('[', ']')
+                                inline.split(',', ' ').map { it.trim().trimStart('#', '"', '\'') }
+                                    .filter { it.isNotBlank() }
+                                    .forEach { frontmatterTags.add(it) }
+                            }
+                            inTagsList && trimmed.startsWith("- ") -> {
+                                val tag = trimmed.drop(2).trim().trimStart('#', '"', '\'')
+                                if (tag.isNotBlank()) frontmatterTags.add(tag)
+                            }
+                            trimmed.isNotEmpty() && !trimmed.startsWith("#") -> {
+                                inTagsList = false
+                            }
                         }
                     }
                 }
@@ -124,18 +138,45 @@ object MoriyumiMarkdownVaultEngine {
         )
     }
 
-    fun exportMarkdownWithFrontmatter(title: String, content: String): String {
+    fun exportMarkdownWithFrontmatter(
+        title: String,
+        content: String,
+        checklistItems: List<com.moryjin.moriyumi.core.model.ChecklistItem> = emptyList(),
+    ): String {
         val cleanTitle = deriveDisplayTitle(title, content)
         val tags = MoriyumiKnowledgeEngine.extractInlineTags(content)
-        val sb = StringBuilder(content.length + 128)
+        val sb = StringBuilder(content.length + 128 + checklistItems.size * 32)
         sb.append("---\n")
-        sb.append("title: \"").append(cleanTitle.replace("\"", "'")).append("\"\n")
+        val yamlSafeTitle = cleanTitle
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", " ")
+            .replace("\n", " ")
+        sb.append("title: \"").append(yamlSafeTitle).append("\"\n")
         if (tags.isNotEmpty()) {
             sb.append("tags: [").append(tags.joinToString(", ")).append("]\n")
         }
         sb.append("---\n\n")
-        sb.append(content.trim())
-        sb.append("\n")
+        val trimmedContent = content.trim()
+        if (trimmedContent.isNotEmpty()) {
+            sb.append(trimmedContent)
+            sb.append("\n")
+        }
+        val extraChecklist = if (checklistItems.isEmpty() || trimmedContent.isEmpty()) {
+            checklistItems
+        } else {
+            val taskRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
+            val existingTasks = trimmedContent.lines().mapNotNull { line ->
+                taskRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+            }.toHashSet()
+            checklistItems.filterNot { it.text.trim() in existingTasks }
+        }
+        if (extraChecklist.isNotEmpty()) {
+            if (trimmedContent.isNotEmpty()) sb.append("\n")
+            extraChecklist.forEach { item ->
+                sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+            }
+        }
         return sb.toString()
     }
 
@@ -150,8 +191,13 @@ object MoriyumiMarkdownVaultEngine {
         val folderNameById = folders.associate { it.id to sanitizePathSegment(it.name) }
         val usedPaths = HashSet<String>()
         ZipOutputStream(output).use { zos ->
-            // SEC-06: never export secret-locked notes into plaintext Obsidian ZIP archives
-            notes.filter { !it.isTrashed && !it.isSecretLocked }.forEach { note ->
+            val nowMs = System.currentTimeMillis()
+            // SEC-06: never export secret-locked or sealed Time Capsule notes into plaintext Obsidian ZIP archives
+            notes.filter {
+                !it.isTrashed &&
+                    !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }.forEach { note ->
                 val folderPrefix = note.folderId?.let { folderNameById[it] }?.takeIf { it.isNotBlank() }?.let { "$it/" } ?: ""
                 val baseName = sanitizePathSegment(deriveDisplayTitle(note.title, note.content)).ifBlank { note.id }
                 var path = "$folderPrefix$baseName.md"
@@ -161,7 +207,7 @@ object MoriyumiMarkdownVaultEngine {
                     suffix++
                 }
                 zos.putNextEntry(ZipEntry(path))
-                zos.write(exportMarkdownWithFrontmatter(note.title, note.content).toByteArray(Charsets.UTF_8))
+                zos.write(exportMarkdownWithFrontmatter(note.title, note.content, note.checklistItems).toByteArray(Charsets.UTF_8))
                 zos.closeEntry()
             }
         }
@@ -177,19 +223,21 @@ object MoriyumiMarkdownVaultEngine {
         val lines = content.split("\n")
         val sections = mutableListOf<DocumentSection>()
         val buf = StringBuilder()
+        var hasLinesInBuf = false
         var currentLabel = tr("البداية")
 
         fun flush() {
-            if (buf.isNotEmpty() || sections.isEmpty()) {
+            if (hasLinesInBuf || sections.isEmpty()) {
                 sections.add(DocumentSection(sections.size, currentLabel, buf.toString()))
                 buf.setLength(0)
+                hasLinesInBuf = false
             }
         }
 
         for (line in lines) {
             val trimmed = line.trim()
             val isHeadingBreak = (trimmed.startsWith("# ") || trimmed.startsWith("## ")) && buf.length >= 600
-            val isSizeBreak = buf.length + line.length >= maxCharsPerSection && buf.isNotEmpty()
+            val isSizeBreak = buf.length + line.length >= maxCharsPerSection && hasLinesInBuf
             if (isHeadingBreak || isSizeBreak) {
                 flush()
                 currentLabel = if (trimmed.startsWith("#")) {
@@ -198,8 +246,9 @@ object MoriyumiMarkdownVaultEngine {
                     trf("القسم %1\$s", sections.size + 1)
                 }
             }
-            if (buf.isNotEmpty()) buf.append("\n")
+            if (hasLinesInBuf) buf.append("\n")
             buf.append(line)
+            hasLinesInBuf = true
         }
         flush()
         return sections
@@ -208,9 +257,19 @@ object MoriyumiMarkdownVaultEngine {
     fun joinSections(sections: List<DocumentSection>): String =
         sections.joinToString("\n") { it.content }
 
-    private fun sanitizePathSegment(raw: String): String =
-        raw.trim()
-            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+    private val WINDOWS_RESERVED_NAMES = setOf(
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    )
+
+    private fun sanitizePathSegment(raw: String): String {
+        val cleaned = raw.trim()
+            .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
             .replace(Regex("""\s+"""), " ")
+            .trim('.', ' ')
             .take(64)
+        if (cleaned.isBlank() || cleaned == "." || cleaned == "..") return "note"
+        return if (cleaned.uppercase(java.util.Locale.US) in WINDOWS_RESERVED_NAMES) "_$cleaned" else cleaned
+    }
 }

@@ -1,5 +1,7 @@
 package com.moryjin.moriyumi.core.data
 
+import com.moryjin.moriyumi.core.model.EditorialReviewComment
+import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.tr
 
 import org.xml.sax.Attributes
@@ -9,7 +11,6 @@ import org.xml.sax.helpers.DefaultHandler
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.io.PushbackInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -20,6 +21,11 @@ data class ImportedDocument(
     val content: String,
     val sourceFormat: String,
     val extractedTags: List<String> = emptyList(),
+)
+
+data class ImportedDocxReview(
+    val document: ImportedDocument,
+    val comments: List<EditorialReviewComment> = emptyList(),
 )
 
 /**
@@ -108,7 +114,7 @@ object MoriyumiDocxEngine {
             if (rolling.length > 48) {
                 rolling.delete(0, rolling.length - 24)
             }
-            if (rolling.contains("<!DOCTYPE") || rolling.contains("<!ENTITY")) {
+            if ((ch == 'E' || ch == 'Y') && (rolling.contains("<!DOCTYPE") || rolling.contains("<!ENTITY"))) {
                 throw SecurityException(tr("تم رفض مستند Word لاحتوائه على تعريف DOCTYPE/ENTITY غير آمن"))
             }
         }
@@ -138,19 +144,41 @@ object MoriyumiDocxEngine {
         input: InputStream,
         fallbackTitle: String,
         maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
-    ): Result<ImportedDocument> = runCatching {
+    ): Result<ImportedDocument> = importDocxWithComments(
+        input = input,
+        fallbackTitle = fallbackTitle,
+        maxUncompressedBytes = maxUncompressedBytes,
+        parseComments = false,
+    ).map { it.document }
+
+    /**
+     * Offline Editorial / Beta-Reader Review Round-Trip:
+     * Streams both `word/document.xml` (including `<w:commentRangeStart>/<w:commentRangeEnd>` quoted snippets)
+     * and `word/comments.xml` (`<w:comment>` margin notes) through the exact same XXE/Zip-Bomb-hardened parser.
+     */
+    fun importDocxWithComments(
+        input: InputStream,
+        fallbackTitle: String,
+        maxUncompressedBytes: Long = MAX_UNCOMPRESSED_XML_BYTES,
+        parseComments: Boolean = true,
+    ): Result<ImportedDocxReview> = runCatching {
         val output = StringBuilder(4096)
         var foundDocumentXml = false
         var entryCount = 0
 
         val factory = SAXParserFactory.newInstance().also { configureSecureSaxFactory(it) }
-        val parser = factory.newSAXParser()
 
-        val handler = object : DefaultHandler() {
-            private var inParagraph = false
+        val quotedByCommentId = LinkedHashMap<String, StringBuilder>()
+        val activeCommentIds = LinkedHashSet<String>()
+        val rawComments = mutableListOf<EditorialReviewComment>()
+        val maxTrackedComments = 500
+        val maxConcurrentCommentRanges = 64
+
+        val docHandler = object : DefaultHandler() {
+            private var paragraphDepth = 0
             private var inText = false
-            private var inTableRow = false
-            private var inTableCell = false
+            private var tableRowDepth = 0
+            private var tableCellDepth = 0
             private var headingLevel = 0
             private var isListItem = false
             private val paragraphBuf = StringBuilder()
@@ -164,41 +192,75 @@ object MoriyumiDocxEngine {
             override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
                 val tag = qName.substringAfter(':')
                 when (tag) {
-                    "tr" -> {
-                        inTableRow = true
-                        currentRowCells.clear()
-                    }
-                    "tc" -> {
-                        inTableCell = true
-                        cellBuf.setLength(0)
-                    }
-                    "p" -> {
-                        inParagraph = true
-                        headingLevel = 0
-                        isListItem = false
-                        paragraphBuf.setLength(0)
-                    }
-                    "pStyle" -> {
-                        val v = attributes.getValue("w:val") ?: attributes.getValue("val") ?: ""
-                        when {
-                            v.equals("Heading1", true) || v.equals("Title", true) || v == "1" -> headingLevel = 1
-                            v.equals("Heading2", true) || v.equals("Subtitle", true) || v == "2" -> headingLevel = 2
-                            v.equals("Heading3", true) || v == "3" -> headingLevel = 3
+                    "commentRangeStart" -> {
+                        val cid = (attributes.getValue("w:id") ?: attributes.getValue("id"))?.trim()
+                        if (!cid.isNullOrBlank() &&
+                            activeCommentIds.size < maxConcurrentCommentRanges &&
+                            (quotedByCommentId.containsKey(cid) || quotedByCommentId.size < maxTrackedComments)
+                        ) {
+                            activeCommentIds.add(cid)
+                            quotedByCommentId.getOrPut(cid) { StringBuilder() }
                         }
                     }
-                    "numPr" -> isListItem = true
+                    "commentRangeEnd" -> {
+                        val cid = (attributes.getValue("w:id") ?: attributes.getValue("id"))?.trim()
+                        if (!cid.isNullOrBlank()) activeCommentIds.remove(cid)
+                    }
+                    "tr" -> {
+                        tableRowDepth++
+                        if (tableRowDepth == 1) currentRowCells.clear()
+                    }
+                    "tc" -> {
+                        tableCellDepth++
+                        if (tableCellDepth == 1) cellBuf.setLength(0)
+                    }
+                    "p" -> {
+                        paragraphDepth++
+                        if (paragraphDepth == 1) {
+                            headingLevel = 0
+                            isListItem = false
+                            paragraphBuf.setLength(0)
+                        } else if (paragraphBuf.isNotEmpty() && !paragraphBuf.endsWith("\n")) {
+                            paragraphBuf.append("\n")
+                        }
+                    }
+                    "pStyle" -> {
+                        if (paragraphDepth == 1) {
+                            val v = attributes.getValue("w:val") ?: attributes.getValue("val") ?: ""
+                            when {
+                                v.equals("Heading1", true) || v.equals("Title", true) || v == "1" -> headingLevel = 1
+                                v.equals("Heading2", true) || v.equals("Subtitle", true) || v == "2" -> headingLevel = 2
+                                v.equals("Heading3", true) || v == "3" -> headingLevel = 3
+                            }
+                        }
+                    }
+                    "numPr" -> if (paragraphDepth == 1) isListItem = true
                     "t" -> inText = true
-                    "tab" -> if (inParagraph) paragraphBuf.append("    ")
-                    "br", "cr" -> if (inParagraph) paragraphBuf.append("\n")
+                    "tab" -> if (paragraphDepth > 0) paragraphBuf.append("    ")
+                    "br", "cr" -> if (paragraphDepth > 0) paragraphBuf.append("\n")
                 }
             }
 
             override fun characters(ch: CharArray, start: Int, length: Int) {
-                if (inText && inParagraph) {
-                    if (output.length + paragraphBuf.length + length > MAX_OUTPUT_CHARS) {
+                if (inText && paragraphDepth > 0) {
+                    if (output.length + paragraphBuf.length + cellBuf.length + length > MAX_OUTPUT_CHARS) {
                         throw IllegalArgumentException(tr("النص المستخرج من مستند Word يتجاوز الحد الأقصى المسموح"))
                     }
                     paragraphBuf.append(ch, start, length)
+                    if (activeCommentIds.isNotEmpty()) {
+                        val iter = activeCommentIds.iterator()
+                        while (iter.hasNext()) {
+                            val cid = iter.next()
+                            val sb = quotedByCommentId[cid] ?: continue
+                            val remaining = 240 - sb.length
+                            if (remaining <= 0) {
+                                iter.remove()
+                            } else {
+                                sb.append(ch, start, length.coerceAtMost(remaining))
+                                if (sb.length >= 240) iter.remove()
+                            }
+                        }
+                    }
                 }
             }
 
@@ -207,39 +269,96 @@ object MoriyumiDocxEngine {
                 when (tag) {
                     "t" -> inText = false
                     "p" -> {
-                        val line = paragraphBuf.toString().trim()
-                        if (inTableCell) {
-                            if (line.isNotEmpty()) {
-                                if (cellBuf.isNotEmpty()) cellBuf.append(" ")
-                                cellBuf.append(line)
+                        if (paragraphDepth > 0) paragraphDepth--
+                        if (paragraphDepth == 0) {
+                            val line = paragraphBuf.toString().trim()
+                            if (tableCellDepth > 0) {
+                                if (line.isNotEmpty()) {
+                                    if (cellBuf.isNotEmpty()) cellBuf.append(" ")
+                                    cellBuf.append(line)
+                                }
+                            } else if (line.isNotEmpty()) {
+                                val formatted = when {
+                                    headingLevel == 1 -> "# $line"
+                                    headingLevel == 2 -> "## $line"
+                                    headingLevel == 3 -> "### $line"
+                                    isListItem -> "- $line"
+                                    else -> line
+                                }
+                                if (output.isNotEmpty()) output.append("\n\n")
+                                output.append(formatted)
                             }
-                        } else if (line.isNotEmpty()) {
-                            val formatted = when {
-                                headingLevel == 1 -> "# $line"
-                                headingLevel == 2 -> "## $line"
-                                headingLevel == 3 -> "### $line"
-                                isListItem -> "- $line"
-                                else -> line
-                            }
-                            if (output.isNotEmpty()) output.append("\n\n")
-                            output.append(formatted)
                         }
-                        inParagraph = false
                     }
                     "tc" -> {
-                        if (inTableRow) {
+                        if (tableCellDepth > 0) tableCellDepth--
+                        if (tableCellDepth == 0 && tableRowDepth > 0) {
                             currentRowCells.add(cellBuf.toString().trim())
                         }
-                        inTableCell = false
                     }
                     "tr" -> {
-                        if (currentRowCells.any { it.isNotEmpty() }) {
+                        if (tableRowDepth > 0) tableRowDepth--
+                        if (tableRowDepth == 0 && currentRowCells.any { it.isNotEmpty() }) {
                             if (output.isNotEmpty()) output.append("\n")
                             output.append("| ")
                             output.append(currentRowCells.joinToString(" | "))
                             output.append(" |")
                         }
-                        inTableRow = false
+                    }
+                }
+            }
+        }
+
+        val commentsHandler = object : DefaultHandler() {
+            private var inComment = false
+            private var inText = false
+            private var curId = ""
+            private var curAuthor = ""
+            private var curDate = ""
+            private val curBuf = StringBuilder()
+
+            override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
+                throw SAXException("External XML entities (XXE) are forbidden")
+            }
+
+            override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+                val tag = qName.substringAfter(':')
+                when (tag) {
+                    "comment" -> {
+                        inComment = true
+                        curId = (attributes.getValue("w:id") ?: attributes.getValue("id") ?: "${rawComments.size + 1}").trim()
+                        curAuthor = (attributes.getValue("w:author") ?: attributes.getValue("author") ?: "").trim()
+                        curDate = (attributes.getValue("w:date") ?: attributes.getValue("date") ?: "").trim().take(10)
+                        curBuf.setLength(0)
+                    }
+                    "t" -> if (inComment) inText = true
+                    "br", "cr" -> if (inComment) curBuf.append("\n")
+                }
+            }
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                if (inComment && inText && curBuf.length < 4000) {
+                    curBuf.append(ch, start, length.coerceAtMost(4000 - curBuf.length))
+                }
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String) {
+                val tag = qName.substringAfter(':')
+                when (tag) {
+                    "t" -> inText = false
+                    "p" -> if (inComment && curBuf.isNotEmpty()) curBuf.append("\n")
+                    "comment" -> {
+                        val txt = curBuf.toString().trim()
+                        if (txt.isNotEmpty() && rawComments.size < 500) {
+                            rawComments += EditorialReviewComment(
+                                id = curId,
+                                author = curAuthor.ifBlank { tr("مراجع") },
+                                dateIso = curDate,
+                                quotedSnippet = "",
+                                commentText = txt,
+                            )
+                        }
+                        inComment = false
                     }
                 }
             }
@@ -251,6 +370,8 @@ object MoriyumiDocxEngine {
             closeUnderlying = true,
             limitMessage = tr("حجم ملف Word المضغوط يتجاوز الحد الآمن (25 MB)"),
         )
+        var totalSkippedUncompressed = 0L
+        var foundCommentsXml = false
         ZipInputStream(boundedCompressed).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
@@ -259,7 +380,7 @@ object MoriyumiDocxEngine {
                 val name = entry.name.orEmpty()
                 require(
                     name.isNotBlank() &&
-                        !name.contains("..") &&
+                        name.split('/', '\\').none { it == ".." } &&
                         !name.contains('\u0000') &&
                         !name.contains(':') &&
                         !name.startsWith("/") &&
@@ -267,15 +388,29 @@ object MoriyumiDocxEngine {
                 ) {
                     tr("اسم عنصر غير آمن داخل ملف Word")
                 }
-                if (name.equals("word/document.xml", ignoreCase = true)) {
-                    foundDocumentXml = true
-                    // Stream through both strict uncompressed byte cap and full-stream UTF-8/UTF-16 DOCTYPE/ENTITY guard
-                    val bounded = BoundedZipEntryStream(zis, maxUncompressedBytes)
-                    val guarded = DoctypeRejectingInputStream(bounded)
-                    parser.parse(guarded, handler)
-                    break
+                when {
+                    !foundDocumentXml && name.equals("word/document.xml", ignoreCase = true) -> {
+                        foundDocumentXml = true
+                        val bounded = BoundedZipEntryStream(zis, maxUncompressedBytes)
+                        val guarded = DoctypeRejectingInputStream(bounded)
+                        factory.newSAXParser().parse(guarded, docHandler)
+                    }
+                    parseComments && !foundCommentsXml && name.equals("word/comments.xml", ignoreCase = true) -> {
+                        foundCommentsXml = true
+                        val bounded = BoundedZipEntryStream(zis, (maxUncompressedBytes / 4L).coerceAtLeast(1024L * 1024L))
+                        val guarded = DoctypeRejectingInputStream(bounded)
+                        factory.newSAXParser().parse(guarded, commentsHandler)
+                    }
+                    entry.isDirectory -> Unit
+                    else -> {
+                        val skipBudget = (maxUncompressedBytes - totalSkippedUncompressed).coerceAtLeast(0L)
+                        val drained = VaelithApi24Compat.drainZipEntryBounded(zis, skipBudget)
+                        require(drained >= 0L) { tr("حجم ملف Word المفكوك يتجاوز الحد الآمن") }
+                        totalSkippedUncompressed += drained
+                    }
                 }
                 zis.closeEntry()
+                if (foundDocumentXml && (!parseComments || foundCommentsXml)) break
                 entry = zis.nextEntry
             }
         }
@@ -289,15 +424,74 @@ object MoriyumiDocxEngine {
             .trim()
             .ifBlank { tr("مستند Word مستورد") }
 
-        ImportedDocument(
-            title = cleanTitle,
-            content = cleanBody,
-            sourceFormat = "DOCX",
+        val enrichedComments = rawComments.map { comment ->
+            val snippet = quotedByCommentId[comment.id]?.toString()?.trim().orEmpty()
+            if (snippet.isNotEmpty()) comment.copy(quotedSnippet = snippet) else comment
+        }
+
+        ImportedDocxReview(
+            document = ImportedDocument(
+                title = cleanTitle,
+                content = cleanBody,
+                sourceFormat = "DOCX",
+            ),
+            comments = enrichedComments,
         )
     }
 
-    fun exportDocx(title: String, content: String, output: OutputStream) {
-        val docXml = buildDocumentXml(title, content)
+    /**
+     * Exports a structured offline Beta-Reader / Editor Review Packet (`.docx`)
+     * so editors can add native Word/Docs margin comments and return the `.docx` to VÆLITH.
+     */
+    fun exportReviewPacketDocx(
+        bookTitle: String,
+        authorName: String,
+        chapters: List<NoteItem>,
+        output: OutputStream,
+    ) {
+        val body = buildString {
+            appendLine("> نسخة مراجعة تحريرية — مُصدّرة من VÆLITH بدون إنترنت")
+            if (authorName.isNotBlank()) appendLine("> المؤلف: ${authorName.trim()}")
+            appendLine("> أضف تعليقاتك في هامش المستند (Comments) وأعد الملف لاستيرادها تلقائياً داخل VÆLITH.")
+            appendLine()
+            chapters.forEachIndexed { idx, ch ->
+                appendLine("## ${idx + 1}. ${ch.title.ifBlank { "الفصل ${idx + 1}" }}")
+                appendLine()
+                if (ch.content.isNotBlank()) appendLine(ch.content.trim())
+                val extraChecklist = filterNonDuplicateChecklistItems(ch.content, ch.checklistItems)
+                if (extraChecklist.isNotEmpty()) {
+                    if (ch.content.isNotBlank()) appendLine()
+                    extraChecklist.forEach { item ->
+                        appendLine(if (item.isDone) "- [x] ${item.text.trim()}" else "- [ ] ${item.text.trim()}")
+                    }
+                }
+                appendLine()
+            }
+        }.trim()
+        exportDocx(
+            title = bookTitle.ifBlank { tr("نسخة مراجعة فاليث") },
+            content = body,
+            output = output,
+        )
+    }
+
+    fun exportDocx(
+        title: String,
+        content: String,
+        output: OutputStream,
+        checklistItems: List<com.moryjin.moriyumi.core.model.ChecklistItem> = emptyList(),
+    ) {
+        val extraChecklist = filterNonDuplicateChecklistItems(content, checklistItems)
+        val fullContent = buildString {
+            if (content.isNotBlank()) append(content.trim())
+            if (extraChecklist.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                extraChecklist.forEach { item ->
+                    append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+                }
+            }
+        }
+        val docXml = buildDocumentXml(title, fullContent)
         ZipOutputStream(output).use { zos ->
             writeZipEntry(zos, "[Content_Types].xml", CONTENT_TYPES_XML)
             writeZipEntry(zos, "_rels/.rels", ROOT_RELS_XML)
@@ -305,6 +499,19 @@ object MoriyumiDocxEngine {
             writeZipEntry(zos, "word/styles.xml", STYLES_XML)
             writeZipEntry(zos, "word/document.xml", docXml)
         }
+    }
+
+    private val existingTaskLineRegex = Regex("""^\s*[-*]\s+\[[ xX]\]\s+(.+)$""")
+
+    private fun filterNonDuplicateChecklistItems(
+        content: String,
+        items: List<com.moryjin.moriyumi.core.model.ChecklistItem>,
+    ): List<com.moryjin.moriyumi.core.model.ChecklistItem> {
+        if (items.isEmpty() || content.isBlank()) return items
+        val existing = content.lines().mapNotNull { line ->
+            existingTaskLineRegex.matchEntire(line)?.groupValues?.get(1)?.trim()
+        }.toHashSet()
+        return items.filterNot { it.text.trim() in existing }
     }
 
     private fun writeZipEntry(zos: ZipOutputStream, name: String, content: String) {
@@ -349,7 +556,9 @@ object MoriyumiDocxEngine {
                     appendParagraphXml(sb, trimmed.replace("**", ""), style = null, bold = false)
             }
         }
-        sb.append("<w:sectPr><w:bidi/></w:sectPr></w:body></w:document>")
+        val docHasRtl = containsArabic(cleanTitle) || containsArabic(content)
+        sb.append(if (docHasRtl) "<w:sectPr><w:bidi/></w:sectPr>" else "<w:sectPr/>")
+        sb.append("</w:body></w:document>")
         return sb.toString()
     }
 
@@ -375,7 +584,22 @@ object MoriyumiDocxEngine {
 
     private fun escapeXml(s: String): String {
         val out = StringBuilder(s.length + 16)
-        for (ch in s) {
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch.isHighSurrogate()) {
+                if (i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+                    out.append(ch).append(s[i + 1])
+                    i += 2
+                    continue
+                }
+                i++
+                continue
+            }
+            if (ch.isLowSurrogate() || ch == '\uFFFE' || ch == '\uFFFF') {
+                i++
+                continue
+            }
             when (ch) {
                 '&' -> out.append("&amp;")
                 '<' -> out.append("&lt;")
@@ -384,6 +608,7 @@ object MoriyumiDocxEngine {
                 '\'' -> out.append("&apos;")
                 else -> if (ch.code >= 0x20 || ch == '\t' || ch == '\n') out.append(ch)
             }
+            i++
         }
         return out.toString()
     }

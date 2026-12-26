@@ -11,6 +11,15 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
 
+enum class MilestoneMetric {
+    WORDS,
+    STREAK,
+    DAILY_GOALS,
+    XP,
+    TREES,
+    STICKERS,
+}
+
 data class AchievementMilestoneDef(
     val id: String,
     val titleAr: String,
@@ -18,6 +27,7 @@ data class AchievementMilestoneDef(
     val targetValue: Int,
     val isStreak: Boolean = false,
     val rarity: StickerRarity = StickerRarity.COMMON,
+    val metric: MilestoneMetric = if (isStreak) MilestoneMetric.STREAK else MilestoneMetric.WORDS,
 )
 
 data class AchievementMilestoneProgress(
@@ -35,26 +45,87 @@ data class AchievementMilestoneProgress(
  */
 object MoriyumiGamificationEngine {
     val MILESTONES: List<AchievementMilestoneDef> = listOf(
-        AchievementMilestoneDef("ms_words_100", tr("الشرارة الأولى"), tr("اكتب 100 كلمة في خزنتك"), 100, false, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_words_500", tr("بداية كاتب"), tr("اكتب 500 كلمة إجمالية"), 500, false, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_words_1000", tr("نادي الألف كلمة"), tr("اكتب 1,000 كلمة إجمالية"), 1_000, false, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_words_2500", tr("حبر متدفق"), tr("اكتب 2,500 كلمة إجمالية"), 2_500, false, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_words_5000", tr("مؤلّف واثق"), tr("اكتب 5,000 كلمة إجمالية"), 5_000, false, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_words_10000", tr("عشرة آلاف كلمة"), tr("اكتب 10,000 كلمة إجمالية"), 10_000, false, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_words_25000", tr("مخطوطة كاملة"), tr("اكتب 25,000 كلمة إجمالية"), 25_000, false, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_words_50000", tr("روائي فاليث"), tr("اكتب 50,000 كلمة إجمالية"), 50_000, false, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_words_100000", tr("أسطورة الكلمات"), tr("اكتب 100,000 كلمة إجمالية"), 100_000, false, StickerRarity.MYTHIC),
-        AchievementMilestoneDef("ms_streak_3", tr("إيقاع هادئ"), tr("حافظ على سلسلة كتابة 3 أيام"), 3, true, StickerRarity.COMMON),
-        AchievementMilestoneDef("ms_streak_7", tr("أسبوع التزام"), tr("حافظ على سلسلة كتابة 7 أيام"), 7, true, StickerRarity.RARE),
-        AchievementMilestoneDef("ms_streak_14", tr("عادة راسخة"), tr("حافظ على سلسلة كتابة 14 يوماً"), 14, true, StickerRarity.EPIC),
-        AchievementMilestoneDef("ms_streak_30", tr("شهر من الإبداع"), tr("حافظ على سلسلة كتابة 30 يوماً"), 30, true, StickerRarity.LEGENDARY),
-        AchievementMilestoneDef("ms_streak_100", tr("مائة يوم مضيء"), tr("حافظ على سلسلة كتابة 100 يوم"), 100, true, StickerRarity.MYTHIC),
+        // ===== WORDS (18 milestones: 100 -> 1,000,000) =====
+        AchievementMilestoneDef("ms_words_100", "الشرارة الأولى", "اكتب 100 كلمة في خزنتك", 100, false, StickerRarity.COMMON, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_250", "نبض الحبر", "اكتب 250 كلمة إجمالية", 250, false, StickerRarity.COMMON, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_500", "بداية كاتب", "اكتب 500 كلمة إجمالية", 500, false, StickerRarity.COMMON, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_1000", "نادي الألف كلمة", "اكتب 1,000 كلمة إجمالية", 1_000, false, StickerRarity.RARE, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_2500", "حبر متدفق", "اكتب 2,500 كلمة إجمالية", 2_500, false, StickerRarity.RARE, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_5000", "مؤلّف واثق", "اكتب 5,000 كلمة إجمالية", 5_000, false, StickerRarity.EPIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_7500", "كاتب متمرّس", "اكتب 7,500 كلمة إجمالية", 7_500, false, StickerRarity.EPIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_10000", "عشرة آلاف كلمة", "اكتب 10,000 كلمة إجمالية", 10_000, false, StickerRarity.EPIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_15000", "قصة قصيرة كاملة", "اكتب 15,000 كلمة إجمالية", 15_000, false, StickerRarity.EPIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_25000", "مخطوطة كاملة", "اكتب 25,000 كلمة إجمالية", 25_000, false, StickerRarity.LEGENDARY, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_40000", "نوفيلا متكاملة", "اكتب 40,000 كلمة إجمالية", 40_000, false, StickerRarity.LEGENDARY, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_50000", "روائي فاليث", "اكتب 50,000 كلمة إجمالية", 50_000, false, StickerRarity.LEGENDARY, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_75000", "كاتب ملاحم", "اكتب 75,000 كلمة إجمالية", 75_000, false, StickerRarity.LEGENDARY, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_100000", "أسطورة الكلمات", "اكتب 100,000 كلمة إجمالية", 100_000, false, StickerRarity.MYTHIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_150000", "عميد المخطوطات", "اكتب 150,000 كلمة إجمالية", 150_000, false, StickerRarity.MYTHIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_250000", "مكتبة حيّة", "اكتب 250,000 كلمة إجمالية", 250_000, false, StickerRarity.MYTHIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_500000", "نصف مليون كلمة", "اكتب 500,000 كلمة إجمالية", 500_000, false, StickerRarity.MYTHIC, MilestoneMetric.WORDS),
+        AchievementMilestoneDef("ms_words_1000000", "مليونير الكلمات", "اكتب 1,000,000 كلمة إجمالية", 1_000_000, false, StickerRarity.MYTHIC, MilestoneMetric.WORDS),
+
+        // ===== STREAKS (13 milestones: 3 -> 365 days) =====
+        AchievementMilestoneDef("ms_streak_3", "إيقاع هادئ", "حافظ على سلسلة كتابة 3 أيام", 3, true, StickerRarity.COMMON, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_5", "خطوة ثابتة", "حافظ على سلسلة كتابة 5 أيام", 5, true, StickerRarity.COMMON, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_7", "أسبوع التزام", "حافظ على سلسلة كتابة 7 أيام", 7, true, StickerRarity.RARE, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_10", "عشرة أيام متواصلة", "حافظ على سلسلة كتابة 10 أيام", 10, true, StickerRarity.RARE, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_14", "عادة راسخة", "حافظ على سلسلة كتابة 14 يوماً", 14, true, StickerRarity.EPIC, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_21", "ثلاثة أسابيع إتقان", "حافظ على سلسلة كتابة 21 يوماً", 21, true, StickerRarity.EPIC, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_30", "شهر من الإبداع", "حافظ على سلسلة كتابة 30 يوماً", 30, true, StickerRarity.LEGENDARY, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_45", "نفس طويل", "حافظ على سلسلة كتابة 45 يوماً", 45, true, StickerRarity.LEGENDARY, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_60", "شهران بلا توقف", "حافظ على سلسلة كتابة 60 يوماً", 60, true, StickerRarity.LEGENDARY, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_90", "موسم كامل", "حافظ على سلسلة كتابة 90 يوماً", 90, true, StickerRarity.LEGENDARY, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_100", "مائة يوم مضيء", "حافظ على سلسلة كتابة 100 يوم", 100, true, StickerRarity.MYTHIC, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_180", "نصف عام من الكتابة", "حافظ على سلسلة كتابة 180 يوماً", 180, true, StickerRarity.MYTHIC, MilestoneMetric.STREAK),
+        AchievementMilestoneDef("ms_streak_365", "أسطورة العام الكامل", "حافظ على سلسلة كتابة 365 يوماً", 365, true, StickerRarity.MYTHIC, MilestoneMetric.STREAK),
+
+        // ===== DAILY GOALS COMPLETED (9 milestones: 1 -> 200 goals) =====
+        AchievementMilestoneDef("ms_goal_1", "أول هدف مكتمل", "أكمل هدفك اليومي مرة واحدة", 1, false, StickerRarity.COMMON, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_3", "انضباط ثلاثي", "أكمل هدفك اليومي 3 مرات", 3, false, StickerRarity.COMMON, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_7", "بطل الأسبوع", "أكمل هدفك اليومي 7 مرات", 7, false, StickerRarity.RARE, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_14", "قوة الاستمرار", "أكمل هدفك اليومي 14 مرة", 14, false, StickerRarity.RARE, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_21", "إيقاع الأبطال", "أكمل هدفك اليومي 21 مرة", 21, false, StickerRarity.EPIC, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_30", "ثلاثون انتصاراً", "أكمل هدفك اليومي 30 مرة", 30, false, StickerRarity.EPIC, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_50", "خمسون يوماً منجزاً", "أكمل هدفك اليومي 50 مرة", 50, false, StickerRarity.LEGENDARY, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_100", "مئوية الأهداف", "أكمل هدفك اليومي 100 مرة", 100, false, StickerRarity.LEGENDARY, MilestoneMetric.DAILY_GOALS),
+        AchievementMilestoneDef("ms_goal_200", "قائد الإنجازات", "أكمل هدفك اليومي 200 مرة", 200, false, StickerRarity.MYTHIC, MilestoneMetric.DAILY_GOALS),
+
+        // ===== VAULT XP MASTERY (8 milestones: 300 -> 50,000 XP) =====
+        AchievementMilestoneDef("ms_xp_300", "رتبة مبتدئ فاليث", "اجمع 300 نقطة خبرة", 300, false, StickerRarity.COMMON, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_750", "رتبة باحث", "اجمع 750 نقطة خبرة", 750, false, StickerRarity.COMMON, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_1500", "رتبة كاتب محترف", "اجمع 1,500 نقطة خبرة", 1_500, false, StickerRarity.RARE, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_3000", "رتبة مهندس المعرفة", "اجمع 3,000 نقطة خبرة", 3_000, false, StickerRarity.RARE, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_6000", "رتبة خبير الأتيليه", "اجمع 6,000 نقطة خبرة", 6_000, false, StickerRarity.EPIC, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_12000", "رتبة حكيم الخزنة", "اجمع 12,000 نقطة خبرة", 12_000, false, StickerRarity.EPIC, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_25000", "رتبة أستاذ فاليث", "اجمع 25,000 نقطة خبرة", 25_000, false, StickerRarity.LEGENDARY, MilestoneMetric.XP),
+        AchievementMilestoneDef("ms_xp_50000", "رتبة أسطورة النيون", "اجمع 50,000 نقطة خبرة", 50_000, false, StickerRarity.MYTHIC, MilestoneMetric.XP),
+
+        // ===== IDEA TREES & COLLECTIBLE ALBUM (9 milestones) =====
+        AchievementMilestoneDef("ms_tree_1", "أول شجرة مزهرة", "أكمل أول شجرة أفكار", 1, false, StickerRarity.RARE, MilestoneMetric.TREES),
+        AchievementMilestoneDef("ms_tree_3", "بستاني الأفكار", "أكمل 3 أشجار أفكار", 3, false, StickerRarity.EPIC, MilestoneMetric.TREES),
+        AchievementMilestoneDef("ms_tree_5", "حارس الغابة الكبرى", "أكمل 5 أشجار أفكار", 5, false, StickerRarity.LEGENDARY, MilestoneMetric.TREES),
+        AchievementMilestoneDef("ms_st_10", "جامع شارات ناشئ", "افتح 10 ملصقات في الألبوم", 10, false, StickerRarity.COMMON, MilestoneMetric.STICKERS),
+        AchievementMilestoneDef("ms_st_25", "جامع شارات شغوف", "افتح 25 ملصقاً في الألبوم", 25, false, StickerRarity.RARE, MilestoneMetric.STICKERS),
+        AchievementMilestoneDef("ms_st_50", "أمين معرض الشارات", "افتح 50 ملصقاً في الألبوم", 50, false, StickerRarity.EPIC, MilestoneMetric.STICKERS),
+        AchievementMilestoneDef("ms_st_100", "نادي المائة شارة", "افتح 100 ملصق في الألبوم", 100, false, StickerRarity.LEGENDARY, MilestoneMetric.STICKERS),
+        AchievementMilestoneDef("ms_st_150", "خزانة الكنوز النادرة", "افتح 150 ملصقاً في الألبوم", 150, false, StickerRarity.LEGENDARY, MilestoneMetric.STICKERS),
+        AchievementMilestoneDef("ms_st_200", "الختم الكامل للألبوم", "افتح جميع الملصقات الـ 200", 200, false, StickerRarity.MYTHIC, MilestoneMetric.STICKERS),
     )
+
+    private fun metricValue(state: GamificationState, metric: MilestoneMetric): Int = when (metric) {
+        MilestoneMetric.WORDS -> state.totalWords
+        MilestoneMetric.STREAK -> maxOf(state.currentStreak, state.longestStreak)
+        MilestoneMetric.DAILY_GOALS -> state.totalGoalDaysCompleted
+        MilestoneMetric.XP -> state.totalXp
+        MilestoneMetric.TREES -> state.completedTreeIds.size
+        MilestoneMetric.STICKERS -> state.unlockedStickerIds.size
+    }
 
     fun milestoneProgressList(state: GamificationState): List<AchievementMilestoneProgress> {
         val unlockedIds = state.unlockedMilestones.toSet()
         return MILESTONES.map { def ->
-            val current = if (def.isStreak) maxOf(state.currentStreak, state.longestStreak) else state.totalWords
+            val current = metricValue(state, def.metric)
             AchievementMilestoneProgress(
                 def = def,
                 currentValue = current,
@@ -85,35 +156,7 @@ object MoriyumiGamificationEngine {
         val prevWords = current.totalWords
         val newTotalWords = prevWords + safeWords
 
-        // Calm milestone detection: at most ONE meaningful milestone award per write save — zero spam!
-        val newlyCrossedMilestone = MILESTONES.firstOrNull { ms ->
-            if (ms.id in unlockedMilestones) return@firstOrNull false
-            if (ms.isStreak) {
-                nextLongest >= ms.targetValue && current.longestStreak < ms.targetValue
-            } else {
-                newTotalWords >= ms.targetValue && prevWords < ms.targetValue
-            }
-        }
-
-        var unseenDelta = 0
-        if (newlyCrossedMilestone != null) {
-            unlockedMilestones.add(newlyCrossedMilestone.id)
-            unseenDelta += 1
-            if (unlockedSet.size < MORIYUMI_STICKERS_POOL.size) {
-                val targetRarity = if (roll < 0.03) StickerRarity.MYTHIC else newlyCrossedMilestone.rarity
-                val candidates = MORIYUMI_STICKERS_POOL.filter { it.rarity == targetRarity && it.id !in unlockedSet }
-                    .ifEmpty { MORIYUMI_STICKERS_POOL.filter { it.id !in unlockedSet } }
-                if (candidates.isNotEmpty()) {
-                    val chosen = candidates[(roll * 1000).toInt().coerceAtLeast(0) % candidates.size]
-                    unlocked = chosen
-                    unlockedSet.add(chosen.id)
-                }
-            }
-        }
-
-        val bonusXp = unlocked?.rarity?.xpBonus ?: 0
-
-        // v5.1 Daily Word Goal, Streak & Adaptive Progressive Escalation
+        // v5.1 Daily Word Goal, Streak & Adaptive Progressive Escalation (computed first so DAILY_GOALS & XP milestones evaluate accurately)
         val effectiveGoal = current.dailyWordGoal.coerceAtLeast(50)
         val baseTodayWords = if (current.dailyWordsDate == todayKey) {
             current.dailyWordsToday
@@ -125,7 +168,7 @@ object MoriyumiGamificationEngine {
             this[todayKey] = newTodayWords
         }.entries
             .sortedByDescending { it.key }
-            .take(30)
+            .take(90)
             .associate { it.key to it.value }
 
         var nextGoalStreak = current.dailyGoalStreak
@@ -152,8 +195,43 @@ object MoriyumiGamificationEngine {
             }
         }
 
+        val provisionalXp = current.totalXp + baseXp + dailyGoalBonusXp
+
+        // Calm milestone detection across all 6 metrics: at most ONE meaningful milestone award per write save — zero spam.
+        // All 6 metrics rely uniformly on `ms.id !in unlockedMilestones` + `value >= ms.targetValue` so multi-threshold
+        // saves, bonus XP crossings, and app upgrades never permanently skip rewards.
+        val newlyCrossedMilestone = MILESTONES.firstOrNull { ms ->
+            if (ms.id in unlockedMilestones) return@firstOrNull false
+            when (ms.metric) {
+                MilestoneMetric.WORDS -> newTotalWords >= ms.targetValue
+                MilestoneMetric.STREAK -> nextLongest >= ms.targetValue
+                MilestoneMetric.DAILY_GOALS -> nextTotalGoalDays >= ms.targetValue
+                MilestoneMetric.XP -> provisionalXp >= ms.targetValue
+                MilestoneMetric.TREES -> current.completedTreeIds.size >= ms.targetValue
+                MilestoneMetric.STICKERS -> unlockedSet.size >= ms.targetValue
+            }
+        }
+
+        var unseenDelta = 0
+        if (newlyCrossedMilestone != null) {
+            unlockedMilestones.add(newlyCrossedMilestone.id)
+            unseenDelta += 1
+            if (unlockedSet.size < MORIYUMI_STICKERS_POOL.size) {
+                val targetRarity = if (roll < 0.03) StickerRarity.MYTHIC else newlyCrossedMilestone.rarity
+                val candidates = MORIYUMI_STICKERS_POOL.filter { it.rarity == targetRarity && it.id !in unlockedSet }
+                    .ifEmpty { MORIYUMI_STICKERS_POOL.filter { it.id !in unlockedSet } }
+                if (candidates.isNotEmpty()) {
+                    val chosen = candidates[(roll * 1000).toInt().coerceAtLeast(0) % candidates.size]
+                    unlocked = chosen
+                    unlockedSet.add(chosen.id)
+                }
+            }
+        }
+
+        val bonusXp = unlocked?.rarity?.xpBonus ?: 0
+
         val nextState = current.copy(
-            totalXp = current.totalXp + baseXp + bonusXp + dailyGoalBonusXp,
+            totalXp = provisionalXp + bonusXp,
             totalWords = newTotalWords,
             currentStreak = nextStreak,
             longestStreak = nextLongest,
@@ -216,10 +294,21 @@ object MoriyumiGamificationEngine {
  * Pure Offline Backup Encoder/Decoder (backward-compatible with v2.x, v3.x & v4.x bundles).
  */
 object MoriyumiBackupEngine {
-    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
 
     fun encode(bundle: MoriyumiBackupBundle): String = json.encodeToString(bundle)
     fun decode(rawJson: String): Result<MoriyumiBackupBundle> = runCatching {
-        json.decodeFromString<MoriyumiBackupBundle>(rawJson)
+        val clean = rawJson.trimStart('\uFEFF').trim()
+        require(clean.startsWith("{")) { tr("ملف النسخة الاحتياطية غير صالح") }
+        val root = json.parseToJsonElement(clean)
+        require(root is kotlinx.serialization.json.JsonObject) { tr("تنسيق النسخة الاحتياطية غير صالح") }
+        val hasVersion = "version" in root
+        val hasCollection = "notes" in root || "folders" in root || "tags" in root ||
+            "gamification" in root || "diagrams" in root || "inkNotebooks" in root ||
+            "flashcards" in root || "authorStudio" in root
+        require(hasVersion && hasCollection) {
+            tr("هذا الملف لا يحتوي على بنية نسخة احتياطية صالحة لـ VÆLITH")
+        }
+        json.decodeFromString<MoriyumiBackupBundle>(clean)
     }
 }

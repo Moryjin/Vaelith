@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.ImageNotSupported
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Refresh
@@ -211,7 +211,7 @@ internal fun TreeStudioHeroCard(
                 isPlacementDragMode = isPlacementDragMode,
                 onSelectNode = onSelectNode,
                 onDragCommitPosition = onDragCommitPosition,
-                allowSingleFingerPan = true,
+                allowSingleFingerPan = false,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -266,7 +266,7 @@ internal fun TreeStudioHeroCard(
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenSelected),
                             ) {
                                 Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(14.dp))
                                     Text(tr("فتح"), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
                                 }
                             }
@@ -397,7 +397,7 @@ internal fun TreeGrowthGuidanceCard(
             }
             Button(
                 onClick = onAddRootBranch,
-                colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -470,7 +470,7 @@ internal fun TreeBranchNodeCard(
                     Icon(Icons.Rounded.AccountTree, contentDescription = tr("تفريع غصن"), tint = c.secondary, modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = onOpen, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.OpenInNew, contentDescription = tr("فتح الملاحظة"), tint = c.foreground, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = tr("فتح الملاحظة"), tint = c.foreground, modifier = Modifier.size(18.dp))
                 }
             }
         }

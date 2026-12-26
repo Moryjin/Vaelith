@@ -87,17 +87,19 @@ class FocusAndReminderScheduler(
 
             val nextReminderAtMs: Long? = when (note.reminderRepeat) {
                 ReminderRepeat.NONE -> null
-                ReminderRepeat.DAILY -> scheduledAt + DAILY_INTERVAL_MS
-                ReminderRepeat.WEEKLY -> scheduledAt + WEEKLY_INTERVAL_MS
+                ReminderRepeat.DAILY -> advancePastNow(scheduledAt, now, DAILY_INTERVAL_MS)
+                ReminderRepeat.WEEKLY -> advancePastNow(scheduledAt, now, WEEKLY_INTERVAL_MS)
             }
 
-            repo.upsertNote(note.copy(reminderAtMs = nextReminderAtMs))
+            // Targeted column update so background reminder firing NEVER overwrites live note edits!
+            repo.updateNoteReminderAt(note.id, nextReminderAtMs)
             runCatching { onReminderRescheduled(note.id, nextReminderAtMs) }
 
-            val displayTitle = if (note.isSecretLocked) {
-                "ملاحظة سرّية"
-            } else {
-                deriveDisplayTitle(note.title, note.content)
+            val isSealedCapsule = note.timeCapsuleUnlockAtMs != null && note.timeCapsuleUnlockAtMs!! > now
+            val displayTitle = when {
+                note.isSecretLocked -> "ملاحظة سرّية"
+                isSealedCapsule -> "كبسولة زمنية مغلقة"
+                else -> deriveDisplayTitle(note.title, note.content)
             }
             val event = DueReminderEvent(
                 noteId = note.id,
@@ -212,5 +214,12 @@ class FocusAndReminderScheduler(
         private const val WEEKLY_INTERVAL_MS = 604_800_000L
         private const val MIN_FOCUS_MINUTES = 1
         private const val MAX_FOCUS_MINUTES = 180
+
+        internal fun advancePastNow(scheduledAtMs: Long, nowMs: Long, intervalMs: Long): Long {
+            if (intervalMs <= 0L) return scheduledAtMs
+            if (scheduledAtMs > nowMs) return scheduledAtMs
+            val steps = ((nowMs - scheduledAtMs) / intervalMs) + 1L
+            return scheduledAtMs + steps * intervalMs
+        }
     }
 }

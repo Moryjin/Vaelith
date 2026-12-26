@@ -68,12 +68,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -253,6 +256,25 @@ internal fun DrawScope.drawStarfieldWithWarp(
     }
 }
 
+private data class JupiterBandSpec(
+    val yFrac: Float,
+    val widthFrac: Float,
+    val color: Color,
+    val alpha: Float,
+)
+
+private val JUPITER_ATMOSPHERIC_BANDS = listOf(
+    JupiterBandSpec(-0.78f, 0.28f, Color(0xFF7C6653), 0.72f), // North Polar Hood
+    JupiterBandSpec(-0.56f, 0.14f, Color(0xFFBC7446), 0.62f), // North Temperate Belt
+    JupiterBandSpec(-0.42f, 0.14f, Color(0xFFF7E8CE), 0.72f), // North Tropical Zone
+    JupiterBandSpec(-0.24f, 0.20f, Color(0xFF9F4B26), 0.78f), // North Equatorial Belt
+    JupiterBandSpec(0.00f, 0.24f, Color(0xFFFBEFD8), 0.80f),  // Bright Equatorial Zone
+    JupiterBandSpec(0.24f, 0.22f, Color(0xFFA9502A), 0.78f),  // South Equatorial Belt (Great Red Spot)
+    JupiterBandSpec(0.43f, 0.14f, Color(0xFFF3DEC0), 0.70f),  // South Tropical Zone
+    JupiterBandSpec(0.58f, 0.14f, Color(0xFFB56E41), 0.62f),  // South Temperate Belt
+    JupiterBandSpec(0.79f, 0.28f, Color(0xFF745E4C), 0.74f),  // South Polar Hood
+)
+
 internal fun DrawScope.drawCinematicPlanetBody(
     planet: SolarPlanetDef,
     center: Offset,
@@ -282,33 +304,146 @@ internal fun DrawScope.drawCinematicPlanetBody(
 
     // Illuminated 3D Sphere Gradient (Directional Sunlight Top-Right -> Crescent Night Terminator Bottom-Left)
     val litOffset = Offset(center.x + radius * 0.34f, center.y - radius * 0.34f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = if (planet.isSun) listOf(Color(0xFFFFFBEB), primary, accent)
-            else listOf(atmo.copy(alpha = 0.9f), primary, accent, Color(0xFF040A16)),
-            center = litOffset,
-            radius = radius * 1.68f,
-        ),
-        radius = radius,
-        center = center,
-    )
+    if (planet.id == "jupiter") {
+        // Photorealistic 3D Gas Giant: curved atmospheric zones & belts + swirling Great Red Spot,
+        // all strictly clipped to the circular globe and shaded by a unified 3D terminator pass.
+        val globeClip = Path().apply {
+            addOval(Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
+        }
+        clipPath(globeClip) {
+            // 1. Warm cream/ochre atmospheric base sphere
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFAF0DC), Color(0xFFE3B888), Color(0xFFB87848), Color(0xFF6B3E22)),
+                    center = litOffset,
+                    radius = radius * 1.75f,
+                ),
+                radius = radius,
+                center = center,
+            )
 
-    // Iconic Jupiter Atmospheric Storm Bands + Great Red Spot
-    if (planet.id == "jupiter" && radius > 22f) {
-        for (band in -2..2) {
-            val by = center.y + band * radius * 0.28f
-            val halfW = sqrt((radius * radius - (by - center.y) * (by - center.y)).coerceAtLeast(0f)) * 0.94f
-            drawLine(
-                color = (if (band % 2 == 0) Color(0xFFFDE68A) else Color(0xFF9A3412)).copy(alpha = 0.32f),
-                start = Offset(center.x - halfW, by),
-                end = Offset(center.x + halfW, by),
-                strokeWidth = radius * 0.14f,
+            // 2. Curved spherical atmospheric zones & belts (full span clipped seamlessly to the sphere edge)
+            val spanX = radius * 1.18f
+            val bandPath = Path()
+            val tiltBend = radius * 0.09f
+            JUPITER_ATMOSPHERIC_BANDS.forEachIndexed { idx, b ->
+                val baseY = center.y + b.yFrac * radius
+                val curveOffset = tiltBend * (1f - kotlin.math.abs(b.yFrac) * 0.45f)
+                val drift = if (radius > 35f) sin(elapsedSec * 0.35f + idx * 1.3f) * radius * 0.015f else 0f
+                bandPath.reset()
+                bandPath.moveTo(center.x - spanX, baseY - curveOffset * 0.55f)
+                bandPath.cubicTo(
+                    center.x - radius * 0.42f, baseY + curveOffset + drift,
+                    center.x + radius * 0.42f, baseY + curveOffset - drift,
+                    center.x + spanX, baseY - curveOffset * 0.55f,
+                )
+                drawPath(
+                    path = bandPath,
+                    color = b.color.copy(alpha = b.alpha),
+                    style = Stroke(width = radius * b.widthFrac),
+                )
+            }
+
+            // 3. Fine turbulent equatorial wisps for closeup detail
+            if (radius > 40f) {
+                val wispPath = Path()
+                for (w in listOf(-0.12f, 0.11f, 0.34f)) {
+                    val wy = center.y + w * radius
+                    wispPath.reset()
+                    wispPath.moveTo(center.x - spanX, wy)
+                    wispPath.cubicTo(
+                        center.x - radius * 0.35f, wy + radius * 0.055f,
+                        center.x + radius * 0.35f, wy + radius * 0.03f,
+                        center.x + spanX, wy - radius * 0.035f,
+                    )
+                    drawPath(
+                        path = wispPath,
+                        color = Color(0xFFFFF5E4).copy(alpha = 0.26f),
+                        style = Stroke(width = (radius * 0.032f).coerceAtLeast(1.5f)),
+                    )
+                }
+            }
+
+            // 4. Layered swirling Great Red Spot nestled in the South Equatorial Belt
+            if (radius > 18f) {
+                val grsCenter = Offset(center.x + radius * 0.25f, center.y + radius * 0.28f)
+                val grsW = radius * 0.38f
+                val grsH = radius * 0.22f
+                rotate(degrees = -7f, pivot = grsCenter) {
+                    // Pale cream atmospheric hollow / collar around the storm
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFF9EAD2).copy(alpha = 0.50f), Color.Transparent),
+                            center = grsCenter,
+                            radius = grsW * 0.68f,
+                        ),
+                        topLeft = Offset(grsCenter.x - grsW * 0.66f, grsCenter.y - grsH * 0.72f),
+                        size = Size(grsW * 1.32f, grsH * 1.44f),
+                    )
+                    // Outer brick-terracotta anticyclone body
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFE05D34), Color(0xFFB93A1E), Color(0xFF7D2414).copy(alpha = 0.82f)),
+                            center = Offset(grsCenter.x + grsW * 0.06f, grsCenter.y - grsH * 0.08f),
+                            radius = grsW * 0.56f,
+                        ),
+                        topLeft = Offset(grsCenter.x - grsW * 0.5f, grsCenter.y - grsH * 0.5f),
+                        size = Size(grsW, grsH),
+                    )
+                    // Inner luminous amber-crimson vortex core
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFF69E68).copy(alpha = 0.78f), Color(0xFFC84323).copy(alpha = 0.60f), Color.Transparent),
+                            center = grsCenter,
+                            radius = grsW * 0.32f,
+                        ),
+                        topLeft = Offset(grsCenter.x - grsW * 0.30f, grsCenter.y - grsH * 0.30f),
+                        size = Size(grsW * 0.60f, grsH * 0.60f),
+                    )
+                }
+            }
+
+            // 5. Unified 3D Spherical Lighting, Limb Darkening & Night-Side Terminator ON TOP of bands & Red Spot
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFFFFF8EB).copy(alpha = 0.24f),
+                        0.42f to Color.Transparent,
+                        0.72f to Color(0xFF1A0F0A).copy(alpha = 0.34f),
+                        0.90f to Color(0xFF060914).copy(alpha = 0.72f),
+                        1.00f to Color(0xFF03060E).copy(alpha = 0.90f),
+                    ),
+                    center = litOffset,
+                    radius = radius * 1.58f,
+                ),
+                radius = radius,
+                center = center,
+            )
+            // Subtle symmetric limb darkening around the circular edge for spherical depth
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.68f to Color.Transparent,
+                        0.92f to Color(0xFF1C1008).copy(alpha = 0.28f),
+                        1.00f to Color(0xFF050812).copy(alpha = 0.56f),
+                    ),
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
             )
         }
-        drawOval(
-            color = Color(0xFFDC2626).copy(alpha = 0.52f),
-            topLeft = Offset(center.x + radius * 0.12f, center.y + radius * 0.14f),
-            size = Size(radius * 0.36f, radius * 0.22f),
+    } else {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = if (planet.isSun) listOf(Color(0xFFFFFBEB), primary, accent)
+                else listOf(atmo.copy(alpha = 0.9f), primary, accent, Color(0xFF040A16)),
+                center = litOffset,
+                radius = radius * 1.68f,
+            ),
+            radius = radius,
+            center = center,
         )
     }
 
@@ -450,23 +585,25 @@ internal fun DrawScope.drawCinematicEarthWithContinents(
         drawPath(reusableSolarPath, color = VaelithPrimitives.Platinum200.copy(alpha = if (latDeg == 0f) 0.20f else 0.09f), style = Stroke(width = 1.2f))
     }
 
-    // 4. Offline Vector Continents & Coastlines (Back-hemisphere culled)
+    // 4. Offline Vector Continents & Coastlines — True 3D Spherical Horizon Clipping (zero rotation distortion!)
     WorldContinentPolygons.POLYGONS.forEach { poly ->
-        reusableSolarPath.rewind()
-        var started = false
-        var visibleCount = 0
-        poly.forEach { (lat, lon) ->
-            val p = projectGeo3D(lat, lon, camLatDeg, camLonDeg, center.x, center.y, radius)
-            if (p.z > -0.04f) {
-                visibleCount++
-                if (!started) { reusableSolarPath.moveTo(p.x, p.y); started = true } else reusableSolarPath.lineTo(p.x, p.y)
-            } else {
-                started = false
+        val clipped = com.moryjin.moriyumi.core.data.EarthGlobeClipper.projectAndClipPolygon(
+            latLonPolygon = poly,
+            camLatDeg = camLatDeg,
+            camLonDeg = camLonDeg,
+            cx = center.x,
+            cy = center.y,
+            radius = radius,
+        )
+        if (clipped.size >= 3) {
+            reusableSolarPath.rewind()
+            reusableSolarPath.moveTo(clipped[0].x, clipped[0].y)
+            for (i in 1 until clipped.size) {
+                reusableSolarPath.lineTo(clipped[i].x, clipped[i].y)
             }
-        }
-        if (visibleCount >= 3) {
-            drawPath(reusableSolarPath, color = Color(0xFF22A07B).copy(alpha = 0.42f))
-            drawPath(reusableSolarPath, color = Color(0xFF66E6B0).copy(alpha = 0.78f), style = Stroke(width = 2.2f))
+            reusableSolarPath.close()
+            drawPath(reusableSolarPath, color = Color(0xFF22A07B).copy(alpha = 0.46f))
+            drawPath(reusableSolarPath, color = Color(0xFF66E6B0).copy(alpha = 0.80f), style = Stroke(width = 2.0f))
         }
     }
 

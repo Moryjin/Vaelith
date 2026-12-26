@@ -7,9 +7,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moryjin.moriyumi.MoriyumiViewModel
@@ -98,6 +103,7 @@ import kotlin.math.min
  * - Study Tape (tap-to-peel active recall strips) & Laser Pointer (fading glowing beam)
  * - Per-stroke atomic autosave in normalized (0..1) coordinates!
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InkNotebooksHubScreen(
     vm: MoriyumiViewModel,
@@ -108,6 +114,7 @@ fun InkNotebooksHubScreen(
     val notebooks by vm.inkNotebooks.collectAsState()
     val standaloneNotebooks = remember(notebooks) { notebooks.filter { it.sourcePdfUri.isNullOrBlank() } }
     var activeNotebookId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteNotebookId by remember { mutableStateOf<String?>(null) }
 
     val activeNb = standaloneNotebooks.firstOrNull { it.id == activeNotebookId }
     if (activeNb != null) {
@@ -139,10 +146,19 @@ fun InkNotebooksHubScreen(
                         color = if (c.isGlass) c.surface.copy(alpha = 0.76f) else c.surface,
                         border = BorderStroke(1.dp, c.primary.copy(alpha = 0.4f)),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(tr("✒️ أنشئ دفتراً جديداً بقالب ورقك المفضّل"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(PaperTemplate.entries) { tpl ->
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Draw, contentDescription = null, tint = c.primary, modifier = Modifier.size(19.dp))
+                                Text(tr("أنشئ دفتراً جديداً بقالب ورقك المفضّل"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = c.foreground)
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PaperTemplate.entries.forEach { tpl ->
                                     Button(
                                         onClick = {
                                             scope.launch {
@@ -153,10 +169,10 @@ fun InkNotebooksHubScreen(
                                                 activeNotebookId = id
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = c.primary.copy(alpha = 0.18f), contentColor = c.primary),
-                                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = c.primary.copy(alpha = 0.16f), contentColor = c.primary),
+                                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.48f)),
                                         shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                                     ) {
                                         Text("+ ${tr(tpl.labelAr)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -169,17 +185,30 @@ fun InkNotebooksHubScreen(
                 if (standaloneNotebooks.isEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = c.surfaceTint.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (c.isGlass) c.surface.copy(alpha = 0.72f) else c.surface,
                             border = BorderStroke(1.dp, c.border),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = tr("اختر قالب ورق أعلاه للبدء بالكتابة اليدوية، استخدام شريط المذاكرة (Study Tape)، ومؤشر الليزر — مجاناً وبلا حد للدفاتر!"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
-                                modifier = Modifier.padding(16.dp),
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.Draw, contentDescription = null, tint = c.primary, modifier = Modifier.size(40.dp))
+                                Text(
+                                    text = tr("لا توجد دفاتر حبر بعد"),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = c.foreground,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = tr("اختر قالب ورق أعلاه للبدء بالكتابة اليدوية واستخدام شريط المذاكرة ومؤشر الليزر."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -208,7 +237,7 @@ fun InkNotebooksHubScreen(
                                         color = c.muted,
                                     )
                                 }
-                                IconButton(onClick = { vm.deleteInkNotebook(nb.id) }) {
+                                IconButton(onClick = { pendingDeleteNotebookId = nb.id }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.muted, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -216,6 +245,30 @@ fun InkNotebooksHubScreen(
                     }
                 }
             }
+        }
+
+        val deleteTargetId = pendingDeleteNotebookId
+        if (deleteTargetId != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDeleteNotebookId = null },
+                containerColor = c.surface,
+                title = { Text(tr("حذف دفتر الحبر؟"), color = c.foreground) },
+                text = { Text(tr("سيتم حذف هذا الدفتر وجميع صفحاته المرسومة نهائياً."), color = c.muted) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.deleteInkNotebook(deleteTargetId)
+                            pendingDeleteNotebookId = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                    ) { Text(tr("حذف")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteNotebookId = null }) {
+                        Text(tr("إلغاء"), color = c.muted)
+                    }
+                },
+            )
         }
     }
 }
@@ -228,13 +281,31 @@ fun InkNotebookEditorView(
 ) {
     val c = MoriyumiTheme.colors
     var currentNb by remember(notebook.id) { mutableStateOf(notebook) }
-    var currentPageIndex by remember(notebook.id) { mutableIntStateOf(notebook.lastPageIndex.coerceAtLeast(0)) }
+    val maxExistingPageIdx = (notebook.pages.maxOfOrNull { it.pageIndex } ?: 0).coerceAtLeast(0)
+    var currentPageIndex by remember(notebook.id) {
+        mutableIntStateOf(notebook.lastPageIndex.coerceIn(0, maxExistingPageIdx))
+    }
     var activePreset by remember { mutableStateOf(notebook.penPresets.firstOrNull() ?: DefaultPenCase.PRESETS.first()) }
     var activeTool by remember { mutableStateOf(InkToolType.FOUNTAIN_PEN) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
+    // Opt-in Smart Shapes so Arabic handwriting & diacritics are never snapped unexpectedly
+    var smartShapesEnabled by remember { mutableStateOf(false) }
+
+    val latestNb by androidx.compose.runtime.rememberUpdatedState(currentNb)
+    val latestPageIdx by androidx.compose.runtime.rememberUpdatedState(currentPageIndex)
+    androidx.compose.runtime.DisposableEffect(notebook.id) {
+        onDispose {
+            onSave(latestNb.copy(lastPageIndex = latestPageIdx))
+        }
+    }
 
     val pageData = currentNb.pages.firstOrNull { it.pageIndex == currentPageIndex } ?: InkPage(currentPageIndex)
     val isBookmarked = currentPageIndex in currentNb.bookmarkedPages
+
+    androidx.activity.compose.BackHandler {
+        onSave(currentNb.copy(lastPageIndex = currentPageIndex))
+        onBack()
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
         // Top Compact Studio Bar
@@ -332,6 +403,13 @@ fun InkNotebookEditorView(
                     onClick = { stylusOnlyLock = !stylusOnlyLock },
                 )
             }
+            item {
+                ToolModeChip(
+                    label = if (smartShapesEnabled) tr("✨ تقويم الأشكال") else tr("تقويم الأشكال"),
+                    active = smartShapesEnabled,
+                    onClick = { smartShapesEnabled = !smartShapesEnabled },
+                )
+            }
         }
 
         // Paper Template Quick Switcher
@@ -371,6 +449,7 @@ fun InkNotebookEditorView(
                 activeTool = activeTool,
                 activePreset = activePreset,
                 stylusOnlyLock = stylusOnlyLock,
+                smartShapesEnabled = smartShapesEnabled,
                 onStrokeCommitted = { stroke ->
                     val updated = InkNotebookEngine.appendStroke(currentNb, currentPageIndex, stroke)
                     currentNb = updated
@@ -378,8 +457,12 @@ fun InkNotebookEditorView(
                 },
                 onEraseAt = { nx, ny ->
                     val updated = InkNotebookEngine.eraseStrokesNear(currentNb, currentPageIndex, nx, ny)
-                    currentNb = updated
-                    onSave(updated)
+                    if (updated !== currentNb) {
+                        currentNb = updated
+                    }
+                },
+                onEraseFinished = {
+                    onSave(currentNb.copy(lastPageIndex = currentPageIndex))
                 },
                 onAddStudyTape = { strip ->
                     val updated = InkNotebookEngine.addStudyTape(currentNb, currentPageIndex, strip)
@@ -402,7 +485,14 @@ fun InkNotebookEditorView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = { if (currentPageIndex > 0) currentPageIndex -= 1 },
+                onClick = {
+                    if (currentPageIndex > 0) {
+                        currentPageIndex -= 1
+                        val updated = currentNb.copy(lastPageIndex = currentPageIndex)
+                        currentNb = updated
+                        onSave(updated)
+                    }
+                },
                 enabled = currentPageIndex > 0,
             ) {
                 Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = tr("السابقة"), tint = c.primary)
@@ -417,6 +507,9 @@ fun InkNotebookEditorView(
                 onClick = {
                     if (currentPageIndex < currentNb.pages.lastIndex) {
                         currentPageIndex += 1
+                        val updated = currentNb.copy(lastPageIndex = currentPageIndex)
+                        currentNb = updated
+                        onSave(updated)
                     } else {
                         val (updated, nextIdx) = InkNotebookEngine.addNewPage(currentNb)
                         currentNb = updated
@@ -465,14 +558,19 @@ fun InkAnnotationCanvasOverlay(
     onAddStudyTape: (StudyTapeStrip) -> Unit,
     onToggleStudyTapeAt: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
+    smartShapesEnabled: Boolean = false,
+    readOnly: Boolean = false,
+    onEraseFinished: () -> Unit = {},
 ) {
     val livePoints = remember { mutableStateListOf<InkPoint>() }
     val laserTrail = remember { mutableStateListOf<Offset>() }
     var tapeDragStart by remember { mutableStateOf<Offset?>(null) }
     var tapeDragCurrent by remember { mutableStateOf<Offset?>(null) }
 
+    val currentPage by androidx.compose.runtime.rememberUpdatedState(page)
     val currentOnStrokeCommitted by androidx.compose.runtime.rememberUpdatedState(onStrokeCommitted)
     val currentOnEraseAt by androidx.compose.runtime.rememberUpdatedState(onEraseAt)
+    val currentOnEraseFinished by androidx.compose.runtime.rememberUpdatedState(onEraseFinished)
     val currentOnAddStudyTape by androidx.compose.runtime.rememberUpdatedState(onAddStudyTape)
     val currentOnToggleStudyTapeAt by androidx.compose.runtime.rememberUpdatedState(onToggleStudyTapeAt)
 
@@ -484,19 +582,39 @@ fun InkAnnotationCanvasOverlay(
         }
     }
 
-    Canvas(
-        modifier = modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock) {
+    val inputModifier = when {
+        readOnly && page.studyTapes.isEmpty() -> Modifier
+        readOnly -> Modifier.pointerInput(page.pageIndex, page.studyTapes.size) {
+            // Read-only PDF mode: NEVER hijack drag/scroll/pinch — only tap-to-reveal Study Tapes!
+            detectTapGestures { tapOffset ->
+                val w = size.width.coerceAtLeast(1).toFloat()
+                val h = size.height.coerceAtLeast(1).toFloat()
+                val nx = (tapOffset.x / w).coerceIn(0f, 1f)
+                val ny = (tapOffset.y / h).coerceIn(0f, 1f)
+                val hitTape = currentPage.studyTapes.any { strip ->
+                    nx in strip.x..(strip.x + strip.width) && ny in strip.y..(strip.y + strip.height)
+                }
+                if (hitTape) {
+                    currentOnToggleStudyTapeAt(nx, ny)
+                }
+            }
+        }
+        else -> Modifier.pointerInput(page.pageIndex, activeTool, activePreset, stylusOnlyLock, smartShapesEnabled) {
             awaitPointerEventScope {
                 while (true) {
                     val downEvent = awaitPointerEvent()
-                    val firstChange = downEvent.changes.firstOrNull() ?: continue
-                    if (!firstChange.pressed) continue
+                    // Require a fresh pointer-down transition (!previousPressed && pressed) so multi-touch
+                    // or already-resting palms never trigger phantom strokes.
+                    val firstChange = if (stylusOnlyLock) {
+                        downEvent.changes.firstOrNull { ch ->
+                            !ch.previousPressed && ch.pressed && !ch.isConsumed &&
+                                (ch.type == PointerType.Stylus || ch.type == PointerType.Eraser)
+                        }
+                    } else {
+                        downEvent.changes.firstOrNull { ch -> !ch.previousPressed && ch.pressed && !ch.isConsumed }
+                    } ?: continue
 
-                    // Stylus-Only Palm Rejection Lock: ignore palm/finger if Stylus-Only is ON
-                    if (stylusOnlyLock && firstChange.type != PointerType.Stylus && firstChange.type != PointerType.Eraser) {
-                        continue
-                    }
-
+                    val trackedPointerId = firstChange.id
                     val w = size.width.coerceAtLeast(1).toFloat()
                     val h = size.height.coerceAtLeast(1).toFloat()
                     val startPos = firstChange.position
@@ -508,17 +626,18 @@ fun InkAnnotationCanvasOverlay(
                             currentOnEraseAt(startNx, startNy)
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 currentOnEraseAt((ch.position.x / w).coerceIn(0f, 1f), (ch.position.y / h).coerceIn(0f, 1f))
                             }
+                            currentOnEraseFinished()
                         }
                         InkToolType.LASER_POINTER -> {
                             laserTrail.add(startPos)
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 laserTrail.add(ch.position)
@@ -531,7 +650,7 @@ fun InkAnnotationCanvasOverlay(
                             var movedDist = 0f
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
                                 tapeDragCurrent = ch.position
@@ -563,9 +682,18 @@ fun InkAnnotationCanvasOverlay(
                             livePoints.clear()
                             livePoints.add(InkPoint(startNx, startNy, firstChange.pressure.coerceIn(0.4f, 1.8f)))
                             var moved = false
+                            var gestureCancelled = false
                             while (true) {
                                 val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
+                                val ch = ev.changes.firstOrNull { it.id == trackedPointerId }
+                                if (ch == null) {
+                                    gestureCancelled = true
+                                    break
+                                }
+                                if (ch.isConsumed) {
+                                    gestureCancelled = true
+                                    break
+                                }
                                 if (!ch.pressed) break
                                 ch.consume()
                                 moved = true
@@ -577,10 +705,49 @@ fun InkAnnotationCanvasOverlay(
                                     ),
                                 )
                             }
-                            if (!moved) {
-                                // Allow tapping a Study Tape even while holding a pen for instant active-recall check!
-                                currentOnToggleStudyTapeAt(startNx, startNy)
+                            if (gestureCancelled) {
+                                livePoints.clear()
+                            } else if (!moved) {
+                                // Only intercept tap for Study Tape if a tape actually sits under the tap;
+                                // otherwise commit a crisp ink dot so Arabic dotted letters (ب ت ث ن ي ق) write naturally!
+                                val hitTape = currentPage.studyTapes.any { strip ->
+                                    startNx in strip.x..(strip.x + strip.width) &&
+                                        startNy in strip.y..(strip.y + strip.height)
+                                }
+                                if (hitTape) {
+                                    currentOnToggleStudyTapeAt(startNx, startNy)
+                                } else {
+                                    currentOnStrokeCommitted(
+                                        InkStroke(
+                                            id = UUID.randomUUID().toString(),
+                                            tool = activePreset.tool,
+                                            colorHex = activePreset.colorHex,
+                                            widthNorm = activePreset.widthNorm,
+                                            alpha = activePreset.alpha,
+                                            points = listOf(
+                                                InkPoint(startNx, startNy, firstChange.pressure.coerceIn(0.6f, 1.5f)),
+                                                InkPoint((startNx + 0.0015f).coerceAtMost(1f), (startNy + 0.0015f).coerceAtMost(1f), firstChange.pressure.coerceIn(0.6f, 1.5f)),
+                                            ),
+                                        ),
+                                    )
+                                }
                             } else if (livePoints.size >= 2) {
+                                val rawPoints = livePoints.toList()
+                                val finalPoints = if (smartShapesEnabled && activePreset.tool != InkToolType.HIGHLIGHTER && rawPoints.size >= 4) {
+                                    val normPts = rawPoints.map { pt ->
+                                        com.moryjin.moriyumi.core.model.NormalizedPoint(pt.x, pt.y, pt.pressure)
+                                    }
+                                    val snapped = com.moryjin.moriyumi.core.data.InkStudio2Engine.detectAndSnapShape(normPts)
+                                    val processed = if (snapped.kind != com.moryjin.moriyumi.core.data.SnappedShapeKind.FREEHAND) {
+                                        snapped.points
+                                    } else {
+                                        val simplified = com.moryjin.moriyumi.core.data.InkStudio2Engine.simplifyStrokeRdp(normPts, 0.0018f)
+                                        com.moryjin.moriyumi.core.data.InkStudio2Engine.smoothStrokeChaikin(simplified, iterations = 1)
+                                    }
+                                    processed.map { pt -> InkPoint(pt.x, pt.y, pt.pressure.coerceIn(0.4f, 1.8f)) }
+                                } else {
+                                    rawPoints
+                                }
                                 currentOnStrokeCommitted(
                                     InkStroke(
                                         id = UUID.randomUUID().toString(),
@@ -588,7 +755,7 @@ fun InkAnnotationCanvasOverlay(
                                         colorHex = activePreset.colorHex,
                                         widthNorm = activePreset.widthNorm,
                                         alpha = activePreset.alpha,
-                                        points = livePoints.toList(),
+                                        points = finalPoints,
                                     ),
                                 )
                             }
@@ -597,7 +764,11 @@ fun InkAnnotationCanvasOverlay(
                     }
                 }
             }
-        },
+        }
+    }
+
+    Canvas(
+        modifier = modifier.then(inputModifier),
     ) {
         // 1. Paper Template Background (if standalone notebook)
         if (paperTemplate != null) {

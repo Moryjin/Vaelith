@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin `2.1.20`, JDK `17`, Compose Multiplatform `1.8.2` (`org.jetbrains.compose`), `io.github.willena:sqlite-jdbc:3.53.4.0` (`SQLCipher` AES-256), `net.java.dev.jna:jna:5.16.0` + `jna-platform:5.16.0`, `org.apache.pdfbox:pdfbox:3.0.4`, `kotlinx-coroutines-core` / `swing` `1.10.1`, `kotlinx-serialization-json:1.8.0`, `jpackage` + `Inno Setup 6`.
 
-**Spec:** [2026-12-14-vaelith-desktop-kotlin-design.md](file:///C:/Users/mori/.gemini/antigravity/scratch/Moriyumi-v1-ui/docs/superpowers/specs/2026-12-14-vaelith-desktop-kotlin-design.md)
+**Spec:** [2026-12-14-vaelith-desktop-kotlin-design.md](../specs/2026-12-14-vaelith-desktop-kotlin-design.md)
 
 ---
 
@@ -26,7 +26,7 @@
 1. **Corrupted or wrong-PIN portable keyfile (`vault.key.portable`)**: Must return a structured auth error (`InvalidPin`) and never truncate, re-initialize, or overwrite `vaelith.db` — tested in **Task 2**.
 2. **Legacy `v6` vault migration (`MoriyumiData/vault.json`) with corrupt/partial JSON or existing `vaelith.db`**: Must back up the legacy file first, skip cleanly if `vaelith.db` already has notes, and surface a recoverable error without destroying legacy data — tested in **Task 4**.
 3. **Android `v7` `.mori` backup containing Android-only `content://` attachment URIs & secret notes**: Must import all 8 entity types cleanly on Windows, store missing-media markers without crashing attachment viewers, and preserve `isSecretLocked` flags — tested in **Task 4 & Task 6**.
-4. **Windows paths with Arabic/Unicode characters & spaces (e.g., `C:\Users\موري\فاليث\خزنة`)**: `SQLCipher` DB path, local Markdown mirror, attachment storage, single-instance lock, and `Inno Setup` shortcuts must all handle UTF-16/Unicode paths without mojibake or failures — tested in **Task 2, Task 7 & Task 13**.
+4. **Windows paths with Arabic/Unicode characters & spaces (e.g., `<USER_HOME>\فاليث\خزنة`)**: `SQLCipher` DB path, local Markdown mirror, attachment storage, single-instance lock, and `Inno Setup` shortcuts must all handle UTF-16/Unicode paths without mojibake or failures — tested in **Task 2, Task 7 & Task 13**.
 5. **High-volume vaults (2,000+ notes, rapid search typing, Knowledge Graph >250 nodes)**: List view must query lightweight `NoteSummary` projections (never full note bodies in lists), search must be debounced/indexed, and Knowledge Graph must cap/auto-settle off the UI thread — tested in **Task 3 & Task 10**.
 
 ---

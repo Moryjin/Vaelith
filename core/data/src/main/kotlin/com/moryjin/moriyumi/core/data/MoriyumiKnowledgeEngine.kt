@@ -54,6 +54,7 @@ sealed interface ReadingBlock {
     data class Heading(val level: Int, val text: String) : ReadingBlock
     data class Callout(val kind: CalloutKind, val title: String, val bodyLines: List<String>) : ReadingBlock
     data class CodeBlock(val language: String, val code: String) : ReadingBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : ReadingBlock
     data class Quote(val text: String) : ReadingBlock
     data class ChecklistItem(val lineIndex: Int, val checked: Boolean, val text: String) : ReadingBlock
     data class BulletItem(val text: String) : ReadingBlock
@@ -126,9 +127,15 @@ object MoriyumiKnowledgeEngine {
     private val wikiLinkRegex = Regex("""\[\[([^\]\n]+)\]\]""")
     private val inlineTagRegex = Regex("""(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_-]{2,32})""")
     private val checklistRegex = Regex("""^\s*[-*]\s*\[([ xX])\]\s*(.*)$""")
-    private val headingRegex = Regex("""^\s*(#{1,3})\s+(.+)$""")
+    private val headingRegex = Regex("""^\s*(#{1,6})\s+(.+)$""")
     private val calloutHeaderRegex = Regex("""^>\s*\[!([A-Za-z]+)\]\s*(.*)$""")
     private val dividerRegex = Regex("""^\s*(-{3,}|\*{3,}|_{3,})\s*$""")
+
+    private fun isPublicKnowledgeNote(note: NoteItem, nowMs: Long = System.currentTimeMillis()): Boolean =
+        !note.isTrashed &&
+            !note.isSecretLocked &&
+            !note.isLockedContentUnavailable &&
+            (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
 
     val BUILT_IN_TEMPLATES: List<NoteTemplate>
         get() = VaelithTemplateLibrary.ALL_TEMPLATES
@@ -166,10 +173,14 @@ object MoriyumiKnowledgeEngine {
         )
     }
 
-    fun resolveTargetNote(targetTitle: String, notes: List<NoteItem>): NoteItem? {
+    fun resolveTargetNote(
+        targetTitle: String,
+        notes: List<NoteItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): NoteItem? {
         val norm = normalizeTitle(targetTitle)
         if (norm.isBlank()) return null
-        return notes.firstOrNull { !it.isTrashed && normalizeTitle(it.title) == norm }
+        return notes.firstOrNull { isPublicKnowledgeNote(it, nowMs) && normalizeTitle(it.title) == norm }
     }
 
     fun extractInlineTags(text: String): List<String> {
@@ -183,9 +194,12 @@ object MoriyumiKnowledgeEngine {
         return seen.toList()
     }
 
-    fun collectVaultTagCounts(notes: List<NoteItem>): List<Pair<String, Int>> {
+    fun collectVaultTagCounts(
+        notes: List<NoteItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<Pair<String, Int>> {
         val counts = LinkedHashMap<String, Int>()
-        notes.filter { !it.isTrashed }.forEach { note ->
+        notes.filter { isPublicKnowledgeNote(it, nowMs) }.forEach { note ->
             extractInlineTags("${note.title}\n${note.content}").forEach { tag ->
                 counts[tag] = (counts[tag] ?: 0) + 1
             }
@@ -194,11 +208,16 @@ object MoriyumiKnowledgeEngine {
             .map { it.key to it.value }
     }
 
-    fun findBacklinks(targetNote: NoteItem, allNotes: List<NoteItem>): List<BacklinkMatch> {
+    fun findBacklinks(
+        targetNote: NoteItem,
+        allNotes: List<NoteItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<BacklinkMatch> {
+        if (!isPublicKnowledgeNote(targetNote, nowMs)) return emptyList()
         val targetNorm = normalizeTitle(targetNote.title)
         if (targetNorm.isBlank()) return emptyList()
         return allNotes.asSequence()
-            .filter { !it.isTrashed && it.id != targetNote.id }
+            .filter { isPublicKnowledgeNote(it, nowMs) && it.id != targetNote.id }
             .mapNotNull { candidate ->
                 val links = extractWikiLinks(candidate.content)
                 val linked = links.any { normalizeTitle(it.targetTitle) == targetNorm }
@@ -215,12 +234,17 @@ object MoriyumiKnowledgeEngine {
             .toList()
     }
 
-    fun findUnlinkedMentions(targetNote: NoteItem, allNotes: List<NoteItem>): List<UnlinkedMentionMatch> {
+    fun findUnlinkedMentions(
+        targetNote: NoteItem,
+        allNotes: List<NoteItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<UnlinkedMentionMatch> {
+        if (!isPublicKnowledgeNote(targetNote, nowMs)) return emptyList()
         val rawTitle = targetNote.title.trim()
         val targetNorm = normalizeTitle(rawTitle)
         if (rawTitle.length < 3 || targetNorm.isBlank()) return emptyList()
         return allNotes.asSequence()
-            .filter { !it.isTrashed && it.id != targetNote.id }
+            .filter { isPublicKnowledgeNote(it, nowMs) && it.id != targetNote.id }
             .mapNotNull { candidate ->
                 val alreadyLinked = extractWikiLinks(candidate.content)
                     .any { normalizeTitle(it.targetTitle) == targetNorm }
@@ -261,7 +285,7 @@ object MoriyumiKnowledgeEngine {
             }
             if (inCodeFence) return@forEachIndexed
             val match = headingRegex.find(line) ?: return@forEachIndexed
-            val level = match.groupValues[1].length.coerceIn(1, 3)
+            val level = match.groupValues[1].length.coerceIn(1, 6)
             val text = match.groupValues[2].trim()
             if (text.isNotBlank()) {
                 headings.add(OutlineHeading(level = level, text = text, lineIndex = idx))
@@ -315,12 +339,12 @@ object MoriyumiKnowledgeEngine {
                 i++
                 continue
             }
-            // Heading
+            // Heading (H1–H6)
             val headingMatch = headingRegex.find(line)
             if (headingMatch != null) {
                 blocks.add(
                     ReadingBlock.Heading(
-                        level = headingMatch.groupValues[1].length.coerceIn(1, 3),
+                        level = headingMatch.groupValues[1].length.coerceIn(1, 6),
                         text = headingMatch.groupValues[2].trim(),
                     ),
                 )
@@ -340,6 +364,24 @@ object MoriyumiKnowledgeEngine {
                 )
                 i++
                 continue
+            }
+            // Markdown pipe table (header row + separator row + 0..N body rows)
+            if (trimmed.contains('|') && i + 1 < lines.size && isMarkdownTableSeparator(lines[i + 1].trim())) {
+                val headers = parseMarkdownTableRow(trimmed)
+                if (headers.isNotEmpty()) {
+                    i += 2
+                    val rows = mutableListOf<List<String>>()
+                    while (i < lines.size) {
+                        val rowTrimmed = lines[i].trim()
+                        if (rowTrimmed.isBlank() || !rowTrimmed.contains('|')) break
+                        val cells = parseMarkdownTableRow(rowTrimmed)
+                        val normalized = List(headers.size) { col -> cells.getOrElse(col) { "" } }
+                        rows.add(normalized)
+                        i++
+                    }
+                    blocks.add(ReadingBlock.Table(headers = headers, rows = rows))
+                    continue
+                }
             }
             // Blockquote
             if (trimmed.startsWith(">")) {
@@ -364,6 +406,49 @@ object MoriyumiKnowledgeEngine {
         return blocks
     }
 
+    private fun isMarkdownTableSeparator(line: String): Boolean {
+        if (!line.contains('-')) return false
+        val stripped = line.trim().removePrefix("|").removeSuffix("|")
+        val parts = stripped.split('|')
+        if (parts.isEmpty()) return false
+        return parts.all { cell ->
+            val t = cell.trim()
+            t.length >= 3 && t.all { it == '-' || it == ':' } && t.count { it == '-' } >= 3
+        }
+    }
+
+    private fun parseMarkdownTableRow(line: String): List<String> {
+        val trimmed = line.trim()
+        val inner = buildString {
+            val start = if (trimmed.startsWith("|")) 1 else 0
+            val end = if (trimmed.endsWith("|") && !trimmed.endsWith("\\|") && trimmed.length > start) {
+                trimmed.length - 1
+            } else {
+                trimmed.length
+            }
+            append(trimmed, start, end)
+        }
+        val cells = mutableListOf<String>()
+        val cur = StringBuilder()
+        var i = 0
+        while (i < inner.length) {
+            val ch = inner[i]
+            if (ch == '\\' && i + 1 < inner.length && inner[i + 1] == '|') {
+                cur.append('|')
+                i += 2
+            } else if (ch == '|') {
+                cells.add(cur.toString().trim())
+                cur.clear()
+                i++
+            } else {
+                cur.append(ch)
+                i++
+            }
+        }
+        cells.add(cur.toString().trim())
+        return cells
+    }
+
     fun expandTemplate(
         template: String,
         title: String,
@@ -378,12 +463,21 @@ object MoriyumiKnowledgeEngine {
 
     fun dailyNoteTitle(dateKey: String): String = trf("يوميات %1\$s", dateKey)
 
-    fun isDailyNote(note: NoteItem): Boolean = note.title.trim().startsWith(tr("يوميات "))
+    fun isDailyNote(note: NoteItem): Boolean {
+        val trimmed = note.title.trim()
+        if (trimmed.startsWith(tr("يوميات ")) || trimmed.startsWith("يوميات ")) return true
+        val dateKey = note.calendarDateKey?.trim()
+        return !dateKey.isNullOrBlank() && trimmed.contains(dateKey)
+    }
 
-    fun buildHeatmap(notes: List<NoteItem>, dateKeys: List<String>): List<HeatmapCell> {
+    fun buildHeatmap(
+        notes: List<NoteItem>,
+        dateKeys: List<String>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<HeatmapCell> {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val statsByDate = HashMap<String, Pair<Int, Int>>()
-        notes.filter { !it.isTrashed }.forEach { note ->
+        notes.filter { isPublicKnowledgeNote(it, nowMs) }.forEach { note ->
             val key = fmt.format(Date(note.updatedAtMs))
             val prev = statsByDate[key] ?: (0 to 0)
             statsByDate[key] = (prev.first + 1) to (prev.second + note.wordCount)
@@ -405,8 +499,9 @@ object MoriyumiKnowledgeEngine {
         notes: List<NoteItem>,
         filter: GraphFilter = GraphFilter.ALL,
         tagFilter: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
     ): KnowledgeGraphData {
-        val active = notes.filter { !it.isTrashed }.let { list ->
+        val active = notes.filter { isPublicKnowledgeNote(it, nowMs) }.let { list ->
             if (tagFilter.isNullOrBlank()) {
                 list
             } else {
@@ -483,8 +578,13 @@ object MoriyumiKnowledgeEngine {
         return KnowledgeGraphData(nodes = filteredNodes, edges = visibleEdges)
     }
 
-    fun buildLocalGraph(centerNoteId: String, allNotes: List<NoteItem>, depth: Int = 1): KnowledgeGraphData {
-        val full = buildGraph(allNotes, GraphFilter.ALL)
+    fun buildLocalGraph(
+        centerNoteId: String,
+        allNotes: List<NoteItem>,
+        depth: Int = 1,
+        nowMs: Long = System.currentTimeMillis(),
+    ): KnowledgeGraphData {
+        val full = buildGraph(allNotes, GraphFilter.ALL, nowMs = nowMs)
         val visited = LinkedHashSet<String>()
         var frontier = setOf(centerNoteId)
         visited.add(centerNoteId)

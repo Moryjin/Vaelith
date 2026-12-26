@@ -28,6 +28,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -38,6 +40,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -234,6 +238,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorLinksAndAttachmentsFooter(
     attachments: List<NoteAttachment>,
@@ -314,8 +319,11 @@ internal fun EditorLinksAndAttachmentsFooter(
         if (outgoingLinks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(trf("الروابط الصادرة (%1\$s)", outgoingLinks.size), style = MaterialTheme.typography.labelMedium, color = c.muted)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(outgoingLinks, key = { it.raw }) { ref ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    outgoingLinks.forEach { ref ->
                         val exists = ref.targetTitle.trim().lowercase() in existingTitlesLower
                         Surface(
                             shape = RoundedCornerShape(50),
@@ -333,6 +341,8 @@ internal fun EditorLinksAndAttachmentsFooter(
                                     text = if (exists) ref.displayLabel else trf("%1\$s (+ إنشاء)", ref.displayLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (exists) c.primary else c.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -439,6 +449,9 @@ internal fun RibbonActionChip(
 internal fun ReadingBlockCard(
     block: ReadingBlock,
     fontSizeSp: Float,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: FontFamily? = null,
+    lineHeightMultiplier: Float = 1.62f,
     onToggleChecklist: (Int) -> Unit,
     onClickWikiLink: (String) -> Unit,
 ) {
@@ -452,9 +465,13 @@ internal fun ReadingBlockCard(
             }
             Text(
                 text = block.text,
-                style = style,
+                style = style.copy(
+                    textAlign = textAlign,
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                    fontFamily = fontFamily ?: style.fontFamily,
+                ),
                 color = if (block.level == 1) c.primary else c.foreground,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
 
@@ -478,7 +495,14 @@ internal fun ReadingBlockCard(
                         Text(block.title, style = MaterialTheme.typography.titleSmall, color = accent)
                     }
                     block.bodyLines.forEach { line ->
-                        ReadingTextWithWikiChips(text = line, fontSizeSp = fontSizeSp - 1f, onClickWikiLink = onClickWikiLink)
+                        ReadingTextWithWikiChips(
+                            text = line,
+                            fontSizeSp = fontSizeSp - 1f,
+                            textAlign = textAlign,
+                            fontFamily = fontFamily,
+                            lineHeightMultiplier = lineHeightMultiplier,
+                            onClickWikiLink = onClickWikiLink,
+                        )
                     }
                 }
             }
@@ -505,6 +529,75 @@ internal fun ReadingBlockCard(
             }
         }
 
+        is ReadingBlock.Table -> {
+            val hScroll = androidx.compose.foundation.rememberScrollState()
+            val colCount = block.headers.size.coerceAtLeast(1)
+            val minColWidth = if (colCount <= 3) 108.dp else 94.dp
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = c.surface,
+                border = BorderStroke(1.dp, c.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(hScroll),
+                ) {
+                    // Header row
+                    Row(
+                        modifier = Modifier
+                            .background(c.surfaceTint.copy(alpha = 0.85f))
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        block.headers.forEach { header ->
+                            Text(
+                                text = header,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = fontFamily ?: MaterialTheme.typography.labelMedium.fontFamily,
+                                ),
+                                color = c.primary,
+                                modifier = Modifier.width(minColWidth),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = c.border, thickness = 1.dp)
+                    // Data rows
+                    block.rows.forEachIndexed { rowIdx, row ->
+                        Row(
+                            modifier = Modifier
+                                .background(
+                                    if (rowIdx % 2 == 1) c.background.copy(alpha = 0.32f)
+                                    else Color.Transparent,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            row.forEach { cell ->
+                                Text(
+                                    text = cell.ifBlank { "—" },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = (fontSizeSp - 1.5f).coerceAtLeast(12f).sp,
+                                        fontFamily = fontFamily ?: MaterialTheme.typography.bodySmall.fontFamily,
+                                        lineHeight = ((fontSizeSp - 1.5f).coerceAtLeast(12f) * 1.45f).sp,
+                                    ),
+                                    color = if (cell.isBlank()) c.muted.copy(alpha = 0.6f) else c.foreground,
+                                    modifier = Modifier.width(minColWidth),
+                                )
+                            }
+                        }
+                        if (rowIdx < block.rows.lastIndex) {
+                            HorizontalDivider(color = c.border.copy(alpha = 0.55f), thickness = 0.7.dp)
+                        }
+                    }
+                }
+            }
+        }
+
         is ReadingBlock.Quote -> {
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).padding(12.dp),
@@ -513,8 +606,14 @@ internal fun ReadingBlockCard(
                 Box(modifier = Modifier.width(3.dp).height(34.dp).background(c.primary, RoundedCornerShape(50)))
                 Text(
                     text = block.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontStyle = FontStyle.Italic,
+                        textAlign = textAlign,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                        fontFamily = fontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
+                    ),
                     color = c.muted,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -542,30 +641,54 @@ internal fun ReadingBlockCard(
                     text = block.text,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = fontSizeSp.sp,
+                        textAlign = textAlign,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                        fontFamily = fontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
                     ),
                     color = if (block.checked) c.muted else c.foreground,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
 
         is ReadingBlock.BulletItem -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Text("•", style = MaterialTheme.typography.titleMedium, color = c.primary)
-                ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, onClickWikiLink = onClickWikiLink)
+                Box(modifier = Modifier.weight(1f)) {
+                    ReadingTextWithWikiChips(
+                        text = block.text,
+                        fontSizeSp = fontSizeSp,
+                        textAlign = textAlign,
+                        fontFamily = fontFamily,
+                        lineHeightMultiplier = lineHeightMultiplier,
+                        onClickWikiLink = onClickWikiLink,
+                    )
+                }
             }
         }
 
         ReadingBlock.Divider -> HorizontalDivider(color = c.border, modifier = Modifier.padding(vertical = 6.dp))
 
-        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(text = block.text, fontSizeSp = fontSizeSp, onClickWikiLink = onClickWikiLink)
+        is ReadingBlock.Paragraph -> ReadingTextWithWikiChips(
+            text = block.text,
+            fontSizeSp = fontSizeSp,
+            textAlign = textAlign,
+            fontFamily = fontFamily,
+            lineHeightMultiplier = lineHeightMultiplier,
+            onClickWikiLink = onClickWikiLink,
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReadingTextWithWikiChips(
     text: String,
     fontSizeSp: Float,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: FontFamily? = null,
+    lineHeightMultiplier: Float = 1.62f,
     onClickWikiLink: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
@@ -575,18 +698,25 @@ internal fun ReadingTextWithWikiChips(
             .replace(Regex("""\[\[([^\]]+)\]\]"""), "$1")
             .replace("**", "")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = cleanDisplay,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp * 1.62f).sp,
+                lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+                textAlign = textAlign,
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
             ),
             color = c.foreground,
+            modifier = Modifier.fillMaxWidth(),
         )
         if (links.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(links, key = { it.raw }) { ref ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                links.forEach { ref ->
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = c.surfaceTint,

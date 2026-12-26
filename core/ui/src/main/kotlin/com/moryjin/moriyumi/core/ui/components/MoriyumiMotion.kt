@@ -267,11 +267,13 @@ fun SwipeableNoteActionRow(
             }
         }
 
+        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
         Box(
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .draggable(
                     orientation = Orientation.Horizontal,
+                    reverseDirection = isRtl,
                     state = rememberDraggableState { delta ->
                         scope.launch {
                             val next = (offsetX.value + delta).coerceIn(-maxOffsetPx, maxOffsetPx)

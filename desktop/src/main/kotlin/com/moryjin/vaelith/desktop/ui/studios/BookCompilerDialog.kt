@@ -81,8 +81,13 @@ fun BookCompilerDialog(
         if (selectedFolderId == null) {
             emptyList()
         } else {
+            val nowMs = System.currentTimeMillis()
             summaries
-                .filter { !it.isSecretLocked && it.folderId == selectedFolderId }
+                .filter {
+                    !it.isSecretLocked &&
+                        (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                        it.folderId == selectedFolderId
+                }
                 .sortedBy { it.createdAtMs }
         }
     }

@@ -19,17 +19,22 @@ class VaelithBrandContractTest {
     }
 
     @Test
-    fun brandConstantsMatchVaelith100RenIdentity() {
+    fun brandConstantsMatchVaelith120NeonIdentity() {
         assertEquals("VÆLITH", MoriyumiReleaseInfo.BRAND_NAME)
         assertEquals("Vaelith", MoriyumiReleaseInfo.BRAND_ASCII)
         assertEquals("فاليث", MoriyumiReleaseInfo.BRAND_AR)
         assertEquals("Beyond the Ordinary.", MoriyumiReleaseInfo.TAGLINE_EN)
         assertEquals("Moriyumi", MoriyumiReleaseInfo.LEGACY_NAME)
-        assertEquals("1.0.0", MoriyumiReleaseInfo.VERSION_NAME)
-        assertEquals("رين", MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("1.2.0", MoriyumiReleaseInfo.VERSION_NAME)
+        assertEquals("نيون", MoriyumiReleaseInfo.CODENAME_AR)
+        assertEquals("Neon", MoriyumiReleaseInfo.CODENAME_EN)
+        assertTrue("Barnes must be listed in Idea Contributors", "بارنيس" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Ali Al-Saadawi must be listed in Idea Contributors", "علي السعداوي" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Hassan Al-Wahishi must be listed in Idea Contributors", "حسن الوحيشي" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
+        assertTrue("Sufyan Aknir must be listed in Idea Contributors", "سفيان اكنير" in MoriyumiReleaseInfo.IDEA_CONTRIBUTORS_AR)
         assertTrue(
-            "versionCode must strictly exceed legacy 70001 for in-place upgrades",
-            MoriyumiReleaseInfo.VERSION_CODE > 70001,
+            "versionCode must strictly exceed v1.1.0 (80002) for in-place upgrades",
+            MoriyumiReleaseInfo.VERSION_CODE > 80002,
         )
     }
 
@@ -76,23 +81,47 @@ class VaelithBrandContractTest {
     @Test
     fun noInternalDeveloperJargonInUserFacingUiText() {
         val root = repoRoot()
-        val forbiddenTokens = listOf("AES-256-GCM", "Android Keystore", "Liquid Glass", "Syncthing", "(Build ")
-        val uiDir = File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui")
+        val forbiddenTokens = listOf(
+            "AES-256-GCM",
+            "Android Keystore",
+            "PBKDF2",
+            "Liquid Glass",
+            "Syncthing",
+            "(Build ",
+            "v6 «ريماي»",
+            "v6 ريماي",
+            "1.2 NEON",
+            "1.2 نيون",
+            "أوضاع العمل الأربعة",
+            "النوتش التفاعلي",
+            "VQ1",
+            "Apache PDFBox",
+            "Skia GPU",
+        )
+        val uiDirs = listOf(
+            File(root, "app/src/main/kotlin/com/moryjin/moriyumi/ui"),
+            File(root, "desktop/src/main/kotlin/com/moryjin/vaelith/desktop/ui"),
+            File(root, "core/ui/src/main/res"),
+        )
+        val xmlExtraForbidden = listOf("PBKDF2", "Flexcil", "Jnotes", "Mori Glass", "موري غلاس")
         val leaks = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                file.readLines().forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
-                        forbiddenTokens.forEach { token ->
-                            if (line.contains(token)) {
-                                leaks += "${file.relativeTo(root).path}:${idx + 1} ($token)"
+        uiDirs.filter { it.exists() }.forEach { uiDir ->
+            uiDir.walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.name == "strings.xml") }
+                .forEach { file ->
+                    val tokens = if (file.name == "strings.xml") forbiddenTokens + xmlExtraForbidden else forbiddenTokens
+                    file.readLines().forEachIndexed { idx, line ->
+                        val trimmed = line.trim()
+                        if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                            tokens.forEach { token ->
+                                if (line.contains(token)) {
+                                    leaks += "${file.relativeTo(root).path}:${idx + 1} ($token)"
+                                }
                             }
                         }
                     }
                 }
-            }
+        }
         assertTrue(
             "Internal developer jargon must not appear in user-facing UI: $leaks",
             leaks.isEmpty(),

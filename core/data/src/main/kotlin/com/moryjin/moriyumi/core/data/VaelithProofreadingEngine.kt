@@ -32,24 +32,23 @@ data class ProofreadIssue(
 object VaelithProofreadingEngine {
 
     private val arabicPhraseRules: List<Pair<Regex, String>> = listOf(
-        Regex("""(?<![\p{L}\p{N}_])(?:انشاء|إنشاء|ان\s+شاء)\s+الله(?![\p{L}\p{N}_])""") to "إن شاء الله",
-        Regex("""(?<![\p{L}\p{N}_])ماشاء\s+الله(?![\p{L}\p{N}_])""") to "ما شاء الله",
-        Regex("""(?<![\p{L}\p{N}_])جزاك\s+اللة(?![\p{L}\p{N}_])""") to "جزاك الله",
-        Regex("""(?<![\p{L}\p{N}_])بسم\s+اللة(?![\p{L}\p{N}_])""") to "بسم الله",
-        Regex("""(?<![\p{L}\p{N}_])الحمد\s+للة(?![\p{L}\p{N}_])""") to "الحمد لله",
-        Regex("""(?<![\p{L}\p{N}_])علي\s+كل\s+حال(?![\p{L}\p{N}_])""") to "على كل حال",
-        Regex("""(?<![\p{L}\p{N}_])بأذن\s+الله(?![\p{L}\p{N}_])""") to "بإذن الله",
-        Regex("""(?<![\p{L}\p{N}_])ان\s+شالله(?![\p{L}\p{N}_])""") to "إن شاء الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])(?:انشاء|إنشاء|ان\s+شاء)\s+الله(?![\p{L}\p{Mn}\p{N}_])""") to "إن شاء الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])ماشاء\s+الله(?![\p{L}\p{Mn}\p{N}_])""") to "ما شاء الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])جزاك\s+اللة(?![\p{L}\p{Mn}\p{N}_])""") to "جزاك الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])بسم\s+اللة(?![\p{L}\p{Mn}\p{N}_])""") to "بسم الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])الحمد\s+للة(?![\p{L}\p{Mn}\p{N}_])""") to "الحمد لله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])علي\s+كل\s+حال(?![\p{L}\p{Mn}\p{N}_])""") to "على كل حال",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])بأذن\s+الله(?![\p{L}\p{Mn}\p{N}_])""") to "بإذن الله",
+        Regex("""(?<![\p{L}\p{Mn}\p{N}_])ان\s+شالله(?![\p{L}\p{Mn}\p{N}_])""") to "إن شاء الله",
     )
 
-    // Unambiguous Arabic orthographic corrections (hamza, ة/ه, common typos, tanween)
+    // Unambiguous Arabic orthographic corrections (hamza, ة/ه, common typos, tanween).
+    // Contextual homographs (انه/انها/انهم/اسف/طريقه/كلمه/حياه/قراءه) are intentionally excluded
+    // from auto-fix so valid literary prose is never corrupted.
     private val arabicWordFixes: Map<String, Pair<String, ProofreadCategory>> = linkedMapOf(
         // Hamza & Alif
         "الى" to ("إلى" to ProofreadCategory.HAMZA_AR),
         "اذا" to ("إذا" to ProofreadCategory.HAMZA_AR),
-        "انها" to ("إنها" to ProofreadCategory.HAMZA_AR),
-        "انه" to ("إنه" to ProofreadCategory.HAMZA_AR),
-        "انهم" to ("إنهم" to ProofreadCategory.HAMZA_AR),
         "ايضا" to ("أيضاً" to ProofreadCategory.HAMZA_AR),
         "ايضاً" to ("أيضاً" to ProofreadCategory.HAMZA_AR),
         "احيانا" to ("أحياناً" to ProofreadCategory.HAMZA_AR),
@@ -62,7 +61,6 @@ object VaelithProofreadingEngine {
         "اقل" to ("أقل" to ProofreadCategory.HAMZA_AR),
         "افضل" to ("أفضل" to ProofreadCategory.HAMZA_AR),
         "اهم" to ("أهم" to ProofreadCategory.HAMZA_AR),
-        "اسف" to ("آسف" to ProofreadCategory.HAMZA_AR),
         "الان" to ("الآن" to ProofreadCategory.HAMZA_AR),
         "الاول" to ("الأول" to ProofreadCategory.HAMZA_AR),
         "الاسلام" to ("الإسلام" to ProofreadCategory.HAMZA_AR),
@@ -76,7 +74,6 @@ object VaelithProofreadingEngine {
         "الاداء" to ("الأداء" to ProofreadCategory.HAMZA_AR),
         "اهلا" to ("أهلاً" to ProofreadCategory.HAMZA_AR),
         "مساءاً" to ("مساءً" to ProofreadCategory.HAMZA_AR),
-        "بدءاً" to ("بدءاً" to ProofreadCategory.HAMZA_AR),
         "شئ" to ("شيء" to ProofreadCategory.HAMZA_AR),
         "شيئ" to ("شيء" to ProofreadCategory.HAMZA_AR),
         "جزئ" to ("جزء" to ProofreadCategory.HAMZA_AR),
@@ -118,9 +115,7 @@ object VaelithProofreadingEngine {
         "جامعه" to ("جامعة" to ProofreadCategory.HAMZA_AR),
         "فكره" to ("فكرة" to ProofreadCategory.HAMZA_AR),
         "ملاحظه" to ("ملاحظة" to ProofreadCategory.HAMZA_AR),
-        "قراءه" to ("قراءة" to ProofreadCategory.HAMZA_AR),
         "مشكله" to ("مشكلة" to ProofreadCategory.HAMZA_AR),
-        "طريقه" to ("طريقة" to ProofreadCategory.HAMZA_AR),
         "بدايه" to ("بداية" to ProofreadCategory.HAMZA_AR),
         "نهايه" to ("نهاية" to ProofreadCategory.HAMZA_AR),
         "حقيقه" to ("حقيقة" to ProofreadCategory.HAMZA_AR),
@@ -132,10 +127,8 @@ object VaelithProofreadingEngine {
         "خزنه" to ("خزنة" to ProofreadCategory.HAMZA_AR),
         "لغه" to ("لغة" to ProofreadCategory.HAMZA_AR),
         "دوله" to ("دولة" to ProofreadCategory.HAMZA_AR),
-        "حياه" to ("حياة" to ProofreadCategory.HAMZA_AR),
         "صوره" to ("صورة" to ProofreadCategory.HAMZA_AR),
         "قصه" to ("قصة" to ProofreadCategory.HAMZA_AR),
-        "كلمه" to ("كلمة" to ProofreadCategory.HAMZA_AR),
         "جمله" to ("جملة" to ProofreadCategory.HAMZA_AR),
         "فتره" to ("فترة" to ProofreadCategory.HAMZA_AR),
         "خطوه" to ("خطوة" to ProofreadCategory.HAMZA_AR),
@@ -165,7 +158,6 @@ object VaelithProofreadingEngine {
         "wich" to "which",
         "alot" to "a lot",
         "dont" to "don't",
-        "cant" to "can't",
         "wont" to "won't",
         "didnt" to "didn't",
         "doesnt" to "doesn't",
@@ -178,7 +170,6 @@ object VaelithProofreadingEngine {
         "wouldnt" to "wouldn't",
         "couldnt" to "couldn't",
         "shouldnt" to "shouldn't",
-        "im" to "I'm",
         "ive" to "I've",
         "youre" to "you're",
         "theyre" to "they're",
@@ -209,9 +200,12 @@ object VaelithProofreadingEngine {
         "truely" to "truly",
     )
 
-    private val wordRegex = Regex("""[\p{L}']+""")
-    private val duplicateWordRegex = Regex("""(?<![\p{L}\p{N}_])([\p{L}]{2,})[ \t]+\1(?![\p{L}\p{N}_])""", RegexOption.IGNORE_CASE)
-    private val spaceBeforePunctRegex = Regex("""(?<=[^\s])[ \t]+([،؛؟.,!?;:])""")
+    // Include combining diacritical marks (\p{Mn}) so Arabic tanween/harakat stay attached to words
+    // and valid words like "شكراً" are never double-marked into "شكراًً".
+    private val wordRegex = Regex("""[\p{L}\p{Mn}']+""")
+    private val duplicateWordRegex = Regex("""(?<![\p{L}\p{Mn}\p{N}_])([\p{L}\p{Mn}]{2,})[ \t]+\1(?![\p{L}\p{Mn}\p{N}_])""", RegexOption.IGNORE_CASE)
+    // Preserve flashcard " :: " delimiter by excluding double-colon `:(?!:)`
+    private val spaceBeforePunctRegex = Regex("""(?<=[^\s])[ \t]+([،؛؟.,!?;]|:(?!:))""")
     private val multiSpaceRegex = Regex("""(?<=[^\s\n])[ ]{2,}(?=[^\s\n])""")
     private val codeFenceRegex = Regex("""```[\s\S]*?```|`[^`\n]+`""")
 

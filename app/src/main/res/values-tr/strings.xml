@@ -10,7 +10,7 @@
     <string name="shortcut_checklist_short" formatted="false">Yapılacaklar</string>
     <string name="shortcut_checklist_long" formatted="false">Etkileşimli kontrol listesi oluştur</string>
     <string name="shortcut_ink_short" formatted="false">Mürekkep</string>
-    <string name="shortcut_ink_long" formatted="false">El yazısı ve kağıt defterini aç</string>
+    <string name="shortcut_ink_long" formatted="false">El yazısı ve kâğıt defterini aç</string>
     <string name="shortcut_calendar_short" formatted="false">Takvim</string>
     <string name="shortcut_calendar_long" formatted="false">Not ve görev takvimini aç</string>
     <string name="widget_brand_badge" formatted="false">VÆLITH</string>

@@ -59,6 +59,7 @@ import com.moryjin.vaelith.desktop.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusStudio(
     controller: DesktopVaultController,
@@ -69,8 +70,9 @@ fun FocusStudio(
     val gamification by controller.repo.gamification.collectAsState()
     val settings by controller.repo.settings.collectAsState()
     val focusState = scheduler?.focusState?.collectAsState()?.value
-    val activePreset = ambientEngine?.activePreset?.collectAsState()?.value ?: DesktopAmbientPreset.OFF
-    val volume = ambientEngine?.volume?.collectAsState()?.value ?: 0.45f
+    val activeLayers = ambientEngine?.activeLayers?.collectAsState()?.value ?: emptyList()
+    val volume = ambientEngine?.volume?.collectAsState()?.value ?: 0.55f
+    val sleepRemSec = ambientEngine?.sleepRemainingSec?.collectAsState()?.value
     val uiScope = rememberCoroutineScope()
 
     var goalInput by remember(gamification.dailyWordGoal) { mutableStateOf(gamification.dailyWordGoal.toString()) }
@@ -132,27 +134,78 @@ fun FocusStudio(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = c.success)
-                Text("الأصوات المحيطية المولّدة محلياً", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = c.success)
+                    Text("خلاط أصوات التركيز المستقل (حتى 3 مسارات)", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                }
+                if (sleepRemSec != null) {
+                    Text(
+                        String.format(Locale.US, "خفوت %02d:%02d", sleepRemSec / 60, sleepRemSec % 60),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.primary,
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 DesktopAmbientPreset.entries.forEach { preset ->
-                    val active = preset == activePreset
+                    val active = if (preset == DesktopAmbientPreset.OFF) {
+                        activeLayers.isEmpty()
+                    } else {
+                        activeLayers.any { it.kind == preset.kind }
+                    }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (active) c.primary.copy(alpha = 0.22f) else c.surface,
                         border = BorderStroke(1.dp, if (active) c.primary else c.border),
-                        modifier = Modifier.clickable { ambientEngine?.setPreset(preset) },
+                        modifier = Modifier.clickable {
+                            if (preset == DesktopAmbientPreset.OFF) ambientEngine?.stop()
+                            else ambientEngine?.toggleLayer(preset)
+                        },
                     ) {
-                        Text(preset.labelAr, style = MaterialTheme.typography.labelMedium, color = if (active) c.foreground else c.muted, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                        Text(preset.labelAr, style = MaterialTheme.typography.labelMedium, color = if (active) c.foreground else c.muted, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("مستوى الصوت: ${(volume * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = c.muted)
+            if (activeLayers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                activeLayers.forEach { layer ->
+                    val label = DesktopAmbientPreset.entries.firstOrNull { it.kind == layer.kind }?.labelAr ?: layer.kind.name
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("$label (${(layer.volume * 100).toInt()}%)", style = MaterialTheme.typography.labelSmall, color = c.secondary)
+                        Slider(
+                            value = layer.volume,
+                            onValueChange = { ambientEngine?.setLayerVolume(layer.kind, it) },
+                            valueRange = 0.05f..1f,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("مؤقت الخفوت:", style = MaterialTheme.typography.labelSmall, color = c.muted)
+                    listOf(null to "مستمر", 15 to "15 د", 30 to "30 د", 60 to "60 د").forEach { (minsVal, lbl) ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = c.surface,
+                            border = BorderStroke(1.dp, c.border),
+                            modifier = Modifier.clickable { ambientEngine?.setSleepTimerMinutes(minsVal) },
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = c.secondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("الصوت الرئيسي: ${(volume * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = c.muted)
             Slider(
                 value = volume,
                 onValueChange = { ambientEngine?.setVolume(it) },

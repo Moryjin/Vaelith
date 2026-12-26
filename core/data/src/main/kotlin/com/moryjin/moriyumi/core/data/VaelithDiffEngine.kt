@@ -116,6 +116,14 @@ object VaelithDiffEngine {
             j++
         }
 
+        if (truncated) {
+            val omittedMax = maxOf(
+                (midOldFull.size - MAX_TOKENS).coerceAtLeast(0),
+                (midNewFull.size - MAX_TOKENS).coerceAtLeast(0),
+            )
+            raw.add(DiffSegment("\n… [+$omittedMax] …\n", DiffKind.EQUAL))
+        }
+
         if (suffix > 0) {
             val suffixStr = allOld.takeLast(suffix).joinToString("")
             val compactSuffix = if (suffixStr.length > 260) suffixStr.take(220) + "…" else suffixStr
@@ -173,7 +181,15 @@ object VaelithDiffEngine {
         chapters.forEachIndexed { idx, ch ->
             val chTitle = deriveDisplayTitle(ch.title, ch.content)
             sb.append(trf("## الفصل %1\$s: %2\$s", idx + 1, chTitle)).append("\n\n")
-            sb.append(ch.content.trim()).append("\n\n")
+            if (ch.content.isNotBlank()) {
+                sb.append(ch.content.trim()).append("\n\n")
+            }
+            if (ch.checklistItems.isNotEmpty()) {
+                ch.checklistItems.forEach { item ->
+                    sb.append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append("\n")
+                }
+                sb.append("\n")
+            }
             if (idx < chapters.lastIndex) {
                 sb.append("---\n\n")
             }

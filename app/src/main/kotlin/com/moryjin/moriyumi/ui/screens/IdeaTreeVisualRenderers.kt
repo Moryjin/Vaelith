@@ -157,7 +157,10 @@ fun rememberTreeNodeBitmaps(nodes: List<IdeaTreeBranchNode>): Map<String, ImageB
     val uris = remember(nodes) { nodes.mapNotNull { n -> n.imageUri?.takeIf { it.isNotBlank() }?.let { n.noteId to it } } }
 
     LaunchedEffect(uris) {
-        uris.forEach { (noteId, uriStr) ->
+        val activeKeys = uris.map { (noteId, uriStr) -> "$noteId|$uriStr" }.toSet()
+        // Evict stale thumbnails no longer referenced by the current tree
+        cache.keys.filter { it !in activeKeys }.forEach { cache.remove(it) }
+        uris.take(48).forEach { (noteId, uriStr) ->
             val key = "$noteId|$uriStr"
             if (key !in cache) {
                 val bmp = withContext(Dispatchers.IO) { decodeThumbnailSafe(context, uriStr, 180) }
@@ -186,18 +189,25 @@ private fun decodeThumbnailSafe(context: Context, uriStr: String, targetPx: Int)
     val rawH = opts.outHeight
     if (ImageSafetyValidator.validateImageDimensions(rawW, rawH).isFailure) return null
     var sample = 1
-    while ((rawW / sample) > targetPx * 2 && (rawH / sample) > targetPx * 2) {
+    while ((rawW / sample) > targetPx * 2 || (rawH / sample) > targetPx * 2) {
         sample *= 2
     }
     val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
     val raw = openStream()?.use { BitmapFactory.decodeStream(it, null, decodeOpts) } ?: return null
-    val side = min(raw.width, raw.height)
-    val x0 = (raw.width - side) / 2
-    val y0 = (raw.height - side) / 2
-    val cropped = Bitmap.createBitmap(raw, x0, y0, side, side)
-    if (cropped != raw) raw.recycle()
-    Bitmap.createScaledBitmap(cropped, targetPx, targetPx, true).also {
-        if (it != cropped) cropped.recycle()
+    var cropped: Bitmap? = null
+    return try {
+        val side = min(raw.width, raw.height)
+        val x0 = (raw.width - side) / 2
+        val y0 = (raw.height - side) / 2
+        cropped = Bitmap.createBitmap(raw, x0, y0, side, side)
+        if (cropped !== raw && !raw.isRecycled) raw.recycle()
+        val scaled = Bitmap.createScaledBitmap(cropped, targetPx, targetPx, true)
+        if (scaled !== cropped && !cropped.isRecycled) cropped.recycle()
+        scaled
+    } catch (t: Throwable) {
+        if (!raw.isRecycled) raw.recycle()
+        if (cropped != null && !cropped.isRecycled) cropped.recycle()
+        throw t
     }
 }.getOrNull()
 
@@ -220,13 +230,15 @@ fun InteractiveIdeaTreeCanvas(
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
     val bitmaps = rememberTreeNodeBitmaps(tree.nodes)
+    val currentOnSelectNode by androidx.compose.runtime.rememberUpdatedState(onSelectNode)
+    val currentOnDragCommitPosition by androidx.compose.runtime.rememberUpdatedState(onDragCommitPosition)
 
     val animGrowthState = animateFloatAsState(
         targetValue = tree.overallProgress.coerceAtLeast(0.16f),
         animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 200f),
         label = "v6TreeGrowth",
     )
-    val swayState = if (reduceMotion) {
+    val swayState = if (reduceMotion || tree.visualStyle != IdeaTreeVisualStyle.ORGANIC_TREE) {
         remember { mutableFloatStateOf(0f) }
     } else {
         val infinite = rememberInfiniteTransition(label = "v6TreeAmbient")
@@ -296,7 +308,7 @@ fun InteractiveIdeaTreeCanvas(
                         .sortedByDescending { it.depthZ }
                         .firstOrNull { hypot(tap.x - it.center.x, tap.y - it.center.y) <= (it.radius + 22f) }
                     if (hit != null) {
-                        onSelectNode(hit.node.noteId)
+                        currentOnSelectNode(hit.node.noteId)
                     }
                 }
             }
@@ -310,7 +322,7 @@ fun InteractiveIdeaTreeCanvas(
                             if (hit != null) {
                                 draggingNodeId = hit.node.noteId
                                 dragPreviewPos = hit.center
-                                onSelectNode(hit.node.noteId)
+                                currentOnSelectNode(hit.node.noteId)
                             }
                         },
                         onDrag = { change, dragAmount ->
@@ -331,7 +343,7 @@ fun InteractiveIdeaTreeCanvas(
                             if (id != null && pos != null && sz.width > 1f && sz.height > 1f) {
                                 val nx = ((pos.x - panOffset.x - sz.width / 2f) / zoom + sz.width / 2f) / sz.width
                                 val ny = ((pos.y - panOffset.y - sz.height / 2f) / zoom + sz.height / 2f) / sz.height
-                                onDragCommitPosition(id, nx.coerceIn(0.06f, 0.94f), ny.coerceIn(0.08f, 0.92f))
+                                currentOnDragCommitPosition(id, nx.coerceIn(0.06f, 0.94f), ny.coerceIn(0.08f, 0.92f))
                             }
                             draggingNodeId = null
                             dragPreviewPos = null
@@ -538,17 +550,18 @@ private fun DrawScope.drawFrostedNodeLabelPill(
     zoom: Float,
     subBadgeText: String? = null,
 ) {
+    val maxChars = if (isRoot) 18 else 11
     val cleanLabel = text.trim().let { raw ->
-        if (raw.length <= 20) raw
+        if (raw.length <= maxChars) raw
         else {
-            val cut = raw.take(20)
+            val cut = raw.take(maxChars)
             val lastSpace = cut.lastIndexOf(' ')
-            (if (lastSpace >= 10) cut.substring(0, lastSpace) else cut.take(18)) + "…"
+            (if (lastSpace >= maxChars / 2) cut.substring(0, lastSpace) else cut.take((maxChars - 1).coerceAtLeast(4))) + "…"
         }
     }
     if (cleanLabel.isEmpty()) return
 
-    val scaledTextSize = (if (isRoot) 23.5f else 19.5f) * zoom.coerceIn(0.82f, 1.24f)
+    val scaledTextSize = (if (isRoot) 22.5f else 17.5f) * zoom.coerceIn(0.82f, 1.24f)
     labelPaint.textSize = scaledTextSize
     labelPaint.clearShadowLayer()
 
@@ -1458,8 +1471,8 @@ private fun DrawScope.drawSubBranchesRecursive(
         val angleSpread = (-0.85f + (idx.toFloat() / kids.size.coerceAtLeast(1).toFloat()) * 1.7f)
         val dist = (68f - depth * 6f).coerceAtLeast(40f) * zoom
         val defaultPos = Offset(
-            (parentPos.x + (parentSide * 0.45f + sin(angleSpread)) * dist).coerceIn(32f, w - 32f),
-            (parentPos.y - (0.75f + cos(angleSpread) * 0.35f) * dist).coerceIn(32f, h - 48f),
+            parentPos.x + (parentSide * 0.45f + sin(angleSpread)) * dist,
+            parentPos.y - (0.75f + cos(angleSpread) * 0.35f) * dist,
         )
         val cpx = child.posX
         val cpy = child.posY

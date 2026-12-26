@@ -42,10 +42,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -151,7 +151,6 @@ fun KnowledgeGraphScreen(
     onOpenNote: (String) -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val notes by vm.activeNotes.collectAsState()
     var viewMode by remember { mutableStateOf(MindMapViewMode.SOLAR_SYSTEM) }
     var filter by remember { mutableStateOf(GraphFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -169,8 +168,13 @@ fun KnowledgeGraphScreen(
         return
     }
 
-    // PERF-05 RC1 guard: exclude secret notes, cap visible nodes with "Show more", and build graph off the Main thread
-    val eligibleNotes = remember(notes) { notes.filterNot { it.isSecretLocked } }
+    val notes by vm.activeNotes.collectAsState()
+
+    // PERF-05 RC1 guard: exclude secret notes and sealed Time Capsules, cap visible nodes, and build graph off the Main thread
+    val eligibleNotes = remember(notes) {
+        val nowMs = System.currentTimeMillis()
+        notes.filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+    }
     val cappedNotes = remember(eligibleNotes, nodeCap) { eligibleNotes.take(nodeCap) }
     var graphData by remember { mutableStateOf(KnowledgeGraphData(emptyList(), emptyList())) }
     LaunchedEffect(cappedNotes, filter) {
@@ -178,7 +182,7 @@ fun KnowledgeGraphScreen(
             MoriyumiKnowledgeEngine.buildGraph(cappedNotes, filter = filter)
         }
     }
-    val hasMoreNodes = eligibleNotes.size > nodeCap
+    val hasMoreNodes = eligibleNotes.size > nodeCap && nodeCap < MAX_GRAPH_NODE_CAP
     val selectedNote = remember(eligibleNotes, selectedNodeId) {
         eligibleNotes.firstOrNull { it.id == selectedNodeId }
     }
@@ -227,24 +231,23 @@ fun KnowledgeGraphScreen(
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = if (viewMode == MindMapViewMode.GLOBE_3D) Icons.Rounded.Public else Icons.Rounded.Hub,
-                                contentDescription = null,
+                                contentDescription = tr(viewMode.labelAr),
                                 tint = c.primary,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(16.dp),
                             )
-                            Text(tr(viewMode.labelAr), style = MaterialTheme.typography.labelSmall, color = c.primary)
                         }
                     }
-                    IconButton(onClick = { resetCounter += 1; selectedNodeId = null }) {
-                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = tr("إعادة التوسيط"), tint = c.foreground)
+                    IconButton(onClick = { resetCounter += 1; selectedNodeId = null }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = tr("إعادة التوسيط"), tint = c.foreground, modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onOpenQuickSwitcher) {
-                        Icon(Icons.Rounded.Search, contentDescription = tr("انتقال سريع"), tint = c.foreground)
+                    IconButton(onClick = onOpenQuickSwitcher, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Search, contentDescription = tr("انتقال سريع"), tint = c.foreground, modifier = Modifier.size(20.dp))
                     }
                 },
             )
@@ -350,7 +353,7 @@ fun KnowledgeGraphScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = 92.dp),
+                            .padding(bottom = 116.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         // Tactical Waypoint Strip — tap any note chip to spin the 3D globe directly to it!
@@ -389,8 +392,8 @@ fun KnowledgeGraphScreen(
                         ) {
                             val note = selectedNote ?: return@AnimatedVisibility
                             val meta = selectedNodeMeta ?: return@AnimatedVisibility
-                            val backlinksCount = remember(notes, note.id) {
-                                MoriyumiKnowledgeEngine.findBacklinks(note, notes).size
+                            val backlinksCount = remember(eligibleNotes, note.id) {
+                                MoriyumiKnowledgeEngine.findBacklinks(note, eligibleNotes).size
                             }
                             val outgoingCount = remember(note.content) {
                                 MoriyumiKnowledgeEngine.extractWikiLinks(note.content).size
@@ -429,7 +432,7 @@ fun KnowledgeGraphScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                     ) {
-                                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(tr("فتح"))
                                     }
@@ -453,11 +456,11 @@ fun KnowledgeGraphScreen(
 fun TacticalGlobeGraphCanvas(
     graphData: KnowledgeGraphData,
     selectedNodeId: String?,
-    highlightQuery: String = "",
-    resetTrigger: Int = 0,
     onSelectNode: (String?) -> Unit,
     onDoubleTapNode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
+    resetTrigger: Int = 0,
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -835,11 +838,11 @@ fun TacticalGlobeGraphCanvas(
 fun InteractivePhysicsGraphCanvas(
     graphData: KnowledgeGraphData,
     selectedNodeId: String?,
-    highlightQuery: String = "",
-    resetTrigger: Int = 0,
     onSelectNode: (String?) -> Unit,
     onDoubleTapNode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
+    resetTrigger: Int = 0,
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -848,17 +851,31 @@ fun InteractivePhysicsGraphCanvas(
     var zoom by remember { mutableFloatStateOf(1f) }
     var draggedNodeId by remember { mutableStateOf<String?>(null) }
     var renderedNodes by remember { mutableStateOf<List<PhysicsNodeState>>(emptyList()) }
+    var physicsWakeTrigger by remember { mutableIntStateOf(0) }
+    var lastGraphNodeIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    // PERF-05 RC1 guard: run initial layout + force simulation strictly off the Main thread and stop once settled
-    LaunchedEffect(graphData, reduceMotion) {
-        val prevMap = renderedNodes.associateBy { it.id }
-        val working = withContext(Dispatchers.Default) {
-            val layout = GraphPhysicsSolver.createInitialLayout(graphData.nodes, prevMap).toMutableList()
-            val warmupSteps = if (reduceMotion) 40 else 24
-            repeat(warmupSteps) {
-                GraphPhysicsSolver.step(layout, graphData.edges)
+    LaunchedEffect(draggedNodeId) {
+        if (draggedNodeId != null) physicsWakeTrigger += 1
+    }
+
+    // PERF-05 RC1 guard: run initial layout + force simulation strictly off the Main thread, stop once settled,
+    // and wake cleanly on node drag without resetting existing coordinates.
+    LaunchedEffect(graphData, reduceMotion, physicsWakeTrigger) {
+        val currentIds = graphData.nodes.map { it.noteId }
+        val isSameTopology = currentIds == lastGraphNodeIds && renderedNodes.size == graphData.nodes.size
+        val working = if (isSameTopology) {
+            renderedNodes.map { it.copy() }.toMutableList()
+        } else {
+            lastGraphNodeIds = currentIds
+            val prevMap = renderedNodes.associateBy { it.id }
+            withContext(Dispatchers.Default) {
+                val layout = GraphPhysicsSolver.createInitialLayout(graphData.nodes, prevMap).toMutableList()
+                val warmupSteps = if (reduceMotion) 40 else 24
+                repeat(warmupSteps) {
+                    GraphPhysicsSolver.step(layout, graphData.edges)
+                }
+                layout
             }
-            layout
         }
         renderedNodes = working.map { it.copy() }
         if (reduceMotion || working.size <= 1) return@LaunchedEffect
@@ -949,13 +966,18 @@ fun InteractivePhysicsGraphCanvas(
     }
     val sharedTagDash2d = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
 
+    val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
+    val latestPanOffset by androidx.compose.runtime.rememberUpdatedState(panOffset)
+
     Canvas(
         modifier = modifier
-            .pointerInput(graphData, zoom, panOffset) {
+            .pointerInput(graphData) {
                 detectTapGestures(
                     onTap = { tap ->
-                        val worldX = (tap.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (tap.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (tap.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (tap.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 26f) {
                             onSelectNode(hit.id)
@@ -964,8 +986,10 @@ fun InteractivePhysicsGraphCanvas(
                         }
                     },
                     onDoubleTap = { tap ->
-                        val worldX = (tap.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (tap.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (tap.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (tap.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 26f) {
                             onDoubleTapNode(hit.id)
@@ -976,8 +1000,10 @@ fun InteractivePhysicsGraphCanvas(
             .pointerInput(graphData) {
                 detectDragGestures(
                     onDragStart = { start ->
-                        val worldX = (start.x - canvasCenterRef.value.x - panOffset.x) / zoom
-                        val worldY = (start.y - canvasCenterRef.value.y - panOffset.y) / zoom
+                        val z = latestZoom
+                        val pan = latestPanOffset
+                        val worldX = (start.x - canvasCenterRef.value.x - pan.x) / z
+                        val worldY = (start.y - canvasCenterRef.value.y - pan.y) / z
                         val hit = renderedNodes.minByOrNull { hypot((it.x - worldX).toDouble(), (it.y - worldY).toDouble()) }
                         if (hit != null && hypot((hit.x - worldX).toDouble(), (hit.y - worldY).toDouble()) <= hit.radius + 30f) {
                             draggedNodeId = hit.id
@@ -989,18 +1015,17 @@ fun InteractivePhysicsGraphCanvas(
                     onDragEnd = { draggedNodeId = null },
                     onDragCancel = { draggedNodeId = null },
                     onDrag = { change, dragAmount ->
-                        change.consume()
                         val dId = draggedNodeId
                         if (dId != null) {
+                            change.consume()
+                            val z = latestZoom
                             renderedNodes = renderedNodes.map { node ->
                                 if (node.id == dId) {
-                                    node.copy(x = node.x + dragAmount.x / zoom, y = node.y + dragAmount.y / zoom)
+                                    node.copy(x = node.x + dragAmount.x / z, y = node.y + dragAmount.y / z)
                                 } else {
                                     node
                                 }
                             }
-                        } else {
-                            panOffset += dragAmount
                         }
                     },
                 )

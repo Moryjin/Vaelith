@@ -115,6 +115,15 @@ class TabsCoordinator(
         }
     }
 
+    fun closeAllNoteTabs() {
+        _state.update { current ->
+            val remaining = current.tabs.filterNot { it is WorkspaceTab.NoteTab }
+            val safeTabs = remaining.ifEmpty { listOf(initialTab) }
+            val nextActive = if (safeTabs.any { it.id == current.activeTabId }) current.activeTabId else safeTabs.first().id
+            TabsState(tabs = safeTabs, activeTabId = nextActive)
+        }
+    }
+
     fun selectTab(tabId: String) {
         _state.update { current ->
             if (current.tabs.any { it.id == tabId }) {

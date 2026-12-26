@@ -36,11 +36,21 @@ compose.desktop {
     application {
         mainClass = "com.moryjin.vaelith.desktop.app.MainKt"
 
+        // Windows 11 desktop JVM tuning: low-pause G1GC for 60fps Skia, tight RAM ceiling, crisp HiDPI
+        jvmArgs(
+            "-XX:+UseG1GC",
+            "-XX:MaxGCPauseMillis=20",
+            "-XX:+UseStringDeduplication",
+            "-Xms64m",
+            "-Xmx768m",
+            "-Dsun.java2d.dpiaware=true",
+        )
+
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Vaelith"
-            packageVersion = "1.1.1"
-            description = "VÆLITH 1.1.1 «رين» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
+            packageVersion = "1.2.0"
+            description = "VÆLITH 1.2.0 «نيون» — Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
             vendor = "Moryjin"
             modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported")
             windows {

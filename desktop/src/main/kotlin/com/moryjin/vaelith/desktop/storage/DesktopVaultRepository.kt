@@ -1,6 +1,7 @@
 package com.moryjin.vaelith.desktop.storage
 
 import com.moryjin.moriyumi.core.model.AttachmentType
+import com.moryjin.moriyumi.core.model.AuthorStudioWorkspace
 import com.moryjin.moriyumi.core.model.ChecklistItem
 import com.moryjin.moriyumi.core.model.CustomPlanetRecord
 import com.moryjin.moriyumi.core.model.DefaultPenCase
@@ -26,6 +27,7 @@ import com.moryjin.moriyumi.core.model.PenPreset
 import com.moryjin.moriyumi.core.model.ReminderRepeat
 import com.moryjin.moriyumi.core.model.SolarMoonDef
 import com.moryjin.moriyumi.core.model.TagItem
+import com.moryjin.moriyumi.core.model.WritingTextAlign
 import com.moryjin.moriyumi.core.model.countWords
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.hexToBytes
@@ -55,7 +57,7 @@ data class DesktopAppSettings(
     val uiScale: Float = 1.0f,
     val vaultName: String = "خزنة فاليث",
     val reduceMotion: Boolean = false,
-    val quietAchievements: Boolean = true,
+    val quietAchievements: Boolean = false,
     val securityEnabled: Boolean = false,
     val autoLockMinutes: Int = 5,
     val minimizeToTrayOnClose: Boolean = true,
@@ -69,7 +71,12 @@ data class DesktopAppSettings(
     val ambientVolume: Float = 0.5f,
     val lastActiveStudio: String = "WRITING",
     val inspectorVisible: Boolean = true,
-)
+    val writingTextAlign: String = WritingTextAlign.START.name,
+    val windowsBackdropMode: String = "MICA",
+) {
+    val resolvedWritingTextAlign: WritingTextAlign
+        get() = WritingTextAlign.fromStored(writingTextAlign)
+}
 
 /**
  * Reactive desktop vault repository backed by encrypted [VaelithDesktopDatabase].
@@ -133,6 +140,20 @@ class DesktopVaultRepository(
     private val _settings = MutableStateFlow(DesktopAppSettings())
     val settings: StateFlow<DesktopAppSettings> = _settings.asStateFlow()
 
+    private val _authorStudio = MutableStateFlow(AuthorStudioWorkspace())
+    val authorStudio: StateFlow<AuthorStudioWorkspace> = _authorStudio.asStateFlow()
+
+    suspend fun updateAuthorStudio(transform: (AuthorStudioWorkspace) -> AuthorStudioWorkspace): AuthorStudioWorkspace = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            val current = loadAuthorStudioSync()
+            val updated = transform(current)
+            db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(updated))
+            _authorStudio.value = updated
+            updated
+        }
+    }
+
     init {
         require(this.secretNoteKey.size == SECRET_KEY_BYTES) {
             "secretNoteKey must be $SECRET_KEY_BYTES bytes"
@@ -169,11 +190,12 @@ class DesktopVaultRepository(
         withContext(Dispatchers.IO) {
             ensureOpen()
             db.withTransaction {
-                val record = prepareNoteRecordForWrite(note)
+                val record = prepareNoteRecordForWrite(note) ?: return@withTransaction
                 db.upsertNote(record)
                 if (note.isSecretLocked) {
-                    // SEC-03: Never retain plaintext version history for secret-locked notes
+                    // SEC-03: Never retain plaintext version history or flashcards for secret-locked notes
                     db.deleteSnapshotsForNote(note.id)
+                    db.deleteFlashcardsForNote(note.id)
                 }
             }
             refreshNotesSync()
@@ -217,35 +239,156 @@ class DesktopVaultRepository(
         }
     }
 
+    suspend fun updateNoteReminderAt(noteId: String, reminderAtMs: Long?) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            db.updateNoteReminderAt(noteId, reminderAtMs)
+            refreshNotesSync()
+        }
+    }
+
     suspend fun deleteNoteForever(noteId: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
+            val candidateMediaUris = HashSet<String>()
             db.withTransaction {
+                db.getNoteById(noteId)?.let { rec ->
+                    collectNoteMediaUris(rec, candidateMediaUris)
+                }
                 db.deleteSnapshotsForNote(noteId)
                 db.deleteFlashcardsForNote(noteId)
                 db.detachChildrenOfNote(noteId)
                 db.clearLinkedNote(noteId)
                 db.deleteNoteForever(noteId)
+                pruneAuthorStudioNoteIdsSync(setOf(noteId))
+                pruneDiagramLinksSync(setOf(noteId))
             }
+            purgeUnreferencedAttachmentFilesSync(candidateMediaUris)
+            db.checkpointTruncate()
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _diagrams.value = db.queryAllDiagrams().map { it.toModel() }
+            _authorStudio.value = loadAuthorStudioSync()
         }
     }
 
     suspend fun emptyTrash() = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
+            val candidateMediaUris = HashSet<String>()
             db.withTransaction {
+                val trashed = db.queryTrashedNotes()
+                val trashedIds = trashed.map { it.id }.toSet()
+                trashed.forEach { rec -> collectNoteMediaUris(rec, candidateMediaUris) }
                 db.deleteSnapshotsForTrashedNotes()
                 db.deleteFlashcardsForTrashedNotes()
                 db.detachChildrenOfTrashedNotes()
                 db.clearLinkedNotesForTrashedNotes()
                 db.emptyTrash()
+                if (trashedIds.isNotEmpty()) {
+                    pruneAuthorStudioNoteIdsSync(trashedIds)
+                    pruneDiagramLinksSync(trashedIds)
+                }
             }
+            purgeUnreferencedAttachmentFilesSync(candidateMediaUris)
+            db.checkpointTruncate()
             refreshNotesSync()
             _flashcards.value = db.queryAllFlashcards().map { it.toModel() }
             _inkNotebooks.value = db.queryAllInkNotebooks().map { it.toModel() }
+            _diagrams.value = db.queryAllDiagrams().map { it.toModel() }
+            _authorStudio.value = loadAuthorStudioSync()
+        }
+    }
+
+    private fun collectNoteMediaUris(rec: NoteRecord, out: MutableSet<String>) {
+        rec.treeNodeImageUri?.takeIf { it.isNotBlank() }?.let(out::add)
+        rec.sourcePdfUri?.takeIf { it.isNotBlank() }?.let(out::add)
+        runCatching { json.decodeFromString<List<NoteAttachment>>(rec.attachmentsJson) }
+            .getOrDefault(emptyList())
+            .forEach { att -> if (att.uri.isNotBlank()) out.add(att.uri) }
+    }
+
+    private fun pruneDiagramLinksSync(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        val allDiagrams = db.queryAllDiagrams().map { it.toModel() }
+        val updated = allDiagrams.mapNotNull { diag ->
+            var changed = false
+            val nextNodes = diag.nodes.map { node ->
+                if (node.linkedNoteId in deletedIds) {
+                    changed = true
+                    node.copy(linkedNoteId = null)
+                } else {
+                    node
+                }
+            }
+            if (changed) diag.copy(nodes = nextNodes, updatedAtMs = System.currentTimeMillis()).toRecord() else null
+        }
+        if (updated.isNotEmpty()) db.upsertDiagrams(updated)
+    }
+
+    private fun purgeUnreferencedAttachmentFilesSync(candidateUris: Set<String>) {
+        if (candidateUris.isEmpty()) return
+        val stillReferenced = HashSet<String>()
+        db.queryAllNotes().forEach { rec -> collectNoteMediaUris(rec, stillReferenced) }
+        db.queryAllInkNotebooks().forEach { nb ->
+            nb.sourcePdfUri?.takeIf { it.isNotBlank() }?.let(stillReferenced::add)
+        }
+        for (uri in candidateUris) {
+            if (uri in stillReferenced) continue
+            val confined = resolveConfinedAttachmentPath(vaultDir, uri) ?: continue
+            runCatching { Files.deleteIfExists(confined) }
+        }
+    }
+
+    suspend fun scrubHiddenNoteFromAuthorStudio(noteId: String) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            db.withTransaction {
+                val ws = loadAuthorStudioSync()
+                val affectedBookIds = ws.books.filter { bk -> bk.chapters.any { it.noteId == noteId } }.map { it.id }.toSet()
+                pruneAuthorStudioNoteIdsSync(setOf(noteId))
+                if (affectedBookIds.isNotEmpty()) {
+                    val after = loadAuthorStudioSync()
+                    val cleaned = after.copy(
+                        reviewCommentsByBookId = after.reviewCommentsByBookId.filterKeys { it !in affectedBookIds },
+                    )
+                    db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(cleaned))
+                }
+            }
+            _authorStudio.value = loadAuthorStudioSync()
+        }
+    }
+
+    private fun pruneAuthorStudioNoteIdsSync(deletedIds: Set<String>) {
+        if (deletedIds.isEmpty()) return
+        val ws = loadAuthorStudioSync()
+        val nextBooks = ws.books.map { bk ->
+            val filtered = bk.chapters.filterNot { it.noteId in deletedIds }
+            if (filtered.size == bk.chapters.size) bk
+            else bk.copy(chapters = filtered.mapIndexed { i, ch -> ch.copy(orderIndex = i) })
+        }
+        val nextEntities = ws.entities.map { ent ->
+            if (ent.linkedNoteId in deletedIds) ent.copy(linkedNoteId = null) else ent
+        }
+        val nextEvents = ws.timelineEvents.map { ev ->
+            if (ev.linkedChapterNoteId in deletedIds) ev.copy(linkedChapterNoteId = null) else ev
+        }
+        val nextPins = ws.mapPins.map { pin ->
+            if (pin.linkedNoteId in deletedIds) pin.copy(linkedNoteId = null) else pin
+        }
+        val updated = ws.copy(books = nextBooks, entities = nextEntities, timelineEvents = nextEvents, mapPins = nextPins)
+        if (updated != ws) {
+            db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(updated))
+        }
+    }
+
+    suspend fun exportConsistentDatabaseCopy(targetDb: Path) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureOpen()
+            val sourceDb = vaultDir.toAbsolutePath().normalize().resolve("vaelith.db")
+            require(Files.isRegularFile(sourceDb)) { "Source encrypted vault database not found: $sourceDb" }
+            db.checkpointWalAndCopyAtomically(sourceDb, targetDb)
         }
     }
 
@@ -377,6 +520,11 @@ class DesktopVaultRepository(
         }
     }
 
+    suspend fun getInkNotebookBySourcePdfUri(uri: String): InkNotebook? = withContext(Dispatchers.IO) {
+        ensureOpen()
+        db.getInkNotebookBySourcePdfUri(uri)?.toModel()
+    }
+
     suspend fun deleteInkNotebook(id: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
@@ -412,7 +560,11 @@ class DesktopVaultRepository(
     suspend fun deleteCustomPlanet(id: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
-            db.deleteCustomPlanet(id)
+            db.withTransaction {
+                db.resetPlanetForDeletedCustomPlanet(id)
+                db.deleteCustomPlanet(id)
+            }
+            refreshNotesSync()
             _customPlanets.value = db.queryAllCustomPlanets().map { it.toModel() }
         }
     }
@@ -463,14 +615,16 @@ class DesktopVaultRepository(
         val id = UUID.randomUUID().toString()
         val originalName = source.fileName?.toString()?.takeIf { it.isNotBlank() } ?: "attachment"
         val safeName = sanitizeFilename(originalName)
-        val target = attachmentsDir.resolve("${id}_${safeName}")
+        val fileName = "${id}_${safeName}"
+        val target = attachmentsDir.resolve(fileName)
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
 
         NoteAttachment(
             id = id,
             type = type,
             name = originalName,
-            uri = target.toAbsolutePath().normalize().toUri().toString(),
+            // Store vault-relative path so attachments remain 100% portable across USB drive letters & PCs
+            uri = "$ATTACHMENTS_DIR_NAME/$fileName",
             sizeBytes = Files.size(target),
             durationSec = durationSec.coerceAtLeast(0),
             createdAtMs = System.currentTimeMillis(),
@@ -484,7 +638,7 @@ class DesktopVaultRepository(
     suspend fun replaceAllFromBackup(bundle: MoriyumiBackupBundle) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
-            val sanitizedGamification = sanitizeGamification(bundle.gamification)
+            val secretNoteIds = bundle.notes.filter { it.isSecretLocked }.map { it.id }.toSet()
             val noteRecords = bundle.notes.map { note ->
                 if (note.isSecretLocked) {
                     val normalized = if (note.isLockedContentUnavailable) {
@@ -506,10 +660,58 @@ class DesktopVaultRepository(
             val tagRecords = bundle.tags.map { TagRecord(it.id, it.name, it.colorHex) }
             val diagramRecords = bundle.diagrams.map { it.toRecord() }
             val inkRecords = bundle.inkNotebooks.map { it.toRecord() }
-            val flashcardRecords = bundle.flashcards.map { it.toRecord() }
+            // SEC-03: never import flashcards or plaintext snapshots belonging to secret-locked notes
+            val flashcardRecords = bundle.flashcards.filterNot { it.noteId in secretNoteIds }.map { it.toRecord() }
+            val snapshotRecords = bundle.snapshots
+                .filterNot { it.noteId in secretNoteIds }
+                .map { NoteSnapshotRecord(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
             val planetRecords = bundle.customPlanets.map { it.toRecord() }
 
             db.withTransaction {
+                val curGam = loadGamificationSync()
+                val gam = sanitizeGamification(bundle.gamification)
+                val mergedHistory = LinkedHashMap<String, Int>(curGam.dailyWordsHistory)
+                gam.dailyWordsHistory.forEach { (k, v) -> mergedHistory[k] = maxOf(mergedHistory[k] ?: 0, v) }
+                val prunedHistory = if (mergedHistory.size > 120) {
+                    mergedHistory.entries.sortedBy { it.key }.takeLast(120).associate { it.key to it.value }
+                } else {
+                    mergedHistory
+                }
+                val incomingHasActivity = gam.totalXp > 0 || gam.totalWords > 0 || gam.unlockedStickerIds.isNotEmpty() || gam.dailyWordsHistory.isNotEmpty()
+                val mergedDailyDate = maxOf(curGam.dailyWordsDate, gam.dailyWordsDate)
+                val mergedDailyToday = when {
+                    mergedDailyDate.isEmpty() -> maxOf(curGam.dailyWordsToday, gam.dailyWordsToday)
+                    curGam.dailyWordsDate == mergedDailyDate && gam.dailyWordsDate == mergedDailyDate ->
+                        maxOf(curGam.dailyWordsToday, gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                    gam.dailyWordsDate == mergedDailyDate ->
+                        maxOf(gam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                    else ->
+                        maxOf(curGam.dailyWordsToday, prunedHistory[mergedDailyDate] ?: 0)
+                }
+                val mergedGamification = sanitizeGamification(
+                    curGam.copy(
+                        totalXp = maxOf(curGam.totalXp, gam.totalXp),
+                        totalWords = maxOf(curGam.totalWords, gam.totalWords),
+                        currentStreak = maxOf(curGam.currentStreak, gam.currentStreak),
+                        longestStreak = maxOf(curGam.longestStreak, gam.longestStreak),
+                        lastActiveDate = maxOf(curGam.lastActiveDate, gam.lastActiveDate),
+                        unlockedStickerIds = (curGam.unlockedStickerIds + gam.unlockedStickerIds).distinct(),
+                        completedTreeIds = (curGam.completedTreeIds + gam.completedTreeIds).distinct(),
+                        unlockedMilestones = (curGam.unlockedMilestones + gam.unlockedMilestones).distinct(),
+                        dailyWordsHistory = prunedHistory,
+                        dailyWordsDate = mergedDailyDate,
+                        dailyWordsToday = mergedDailyToday,
+                        dailyWordGoal = if (incomingHasActivity && gam.dailyWordGoal > 0) gam.dailyWordGoal else curGam.dailyWordGoal,
+                        autoIncreaseGoalEnabled = if (incomingHasActivity) gam.autoIncreaseGoalEnabled else curGam.autoIncreaseGoalEnabled,
+                        goalIncreaseStep = if (incomingHasActivity && gam.goalIncreaseStep > 0) gam.goalIncreaseStep else curGam.goalIncreaseStep,
+                        goalIncreaseEveryDays = if (incomingHasActivity && gam.goalIncreaseEveryDays > 0) gam.goalIncreaseEveryDays else curGam.goalIncreaseEveryDays,
+                        dailyGoalStreak = maxOf(curGam.dailyGoalStreak, gam.dailyGoalStreak),
+                        longestDailyGoalStreak = maxOf(curGam.longestDailyGoalStreak, gam.longestDailyGoalStreak),
+                        dailyGoalLastMetDate = maxOf(curGam.dailyGoalLastMetDate, gam.dailyGoalLastMetDate),
+                        totalGoalDaysCompleted = maxOf(curGam.totalGoalDaysCompleted, gam.totalGoalDaysCompleted),
+                    ),
+                )
+
                 db.deleteAllSnapshots()
                 db.deleteAllFlashcards()
                 db.deleteAllInkNotebooks()
@@ -525,8 +727,10 @@ class DesktopVaultRepository(
                 db.upsertDiagrams(diagramRecords)
                 db.upsertInkNotebooks(inkRecords)
                 db.upsertFlashcards(flashcardRecords)
+                db.upsertSnapshots(snapshotRecords)
                 db.upsertCustomPlanets(planetRecords)
-                db.putMeta(META_GAMIFICATION, json.encodeToString(sanitizedGamification))
+                db.putMeta(META_GAMIFICATION, json.encodeToString(mergedGamification))
+                db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(bundle.authorStudio))
             }
             refreshAllFlowsSync()
         }
@@ -536,13 +740,18 @@ class DesktopVaultRepository(
         ensureOpen()
         db.withTransaction {
             val allNotes = db.queryAllNotes().map { recordToNote(it, unlockSecret = true) }
+            val secretIds = allNotes.filter { it.isSecretLocked }.map { it.id }.toSet()
             val allFolders = db.queryAllFolders().map { it.toModel() }
             val allTags = db.queryAllTags().map { it.toModel() }
             val allDiagrams = db.queryAllDiagrams().map { it.toModel() }
             val allInk = db.queryAllInkNotebooks().map { it.toModel() }
-            val allFlashcards = db.queryAllFlashcards().map { it.toModel() }
+            val allFlashcards = db.queryAllFlashcards().map { it.toModel() }.filterNot { it.noteId in secretIds }
+            val allSnapshots = db.queryAllSnapshots()
+                .filterNot { it.noteId in secretIds }
+                .map { NoteSnapshot(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
             val allPlanets = db.queryAllCustomPlanets().map { it.toModel() }
             val currentGamification = loadGamificationSync()
+            val currentAuthorStudio = loadAuthorStudioSync()
 
             MoriyumiBackupBundle(
                 version = 7,
@@ -555,6 +764,8 @@ class DesktopVaultRepository(
                 flashcards = allFlashcards,
                 customPlanets = allPlanets,
                 gamification = currentGamification,
+                authorStudio = currentAuthorStudio,
+                snapshots = allSnapshots,
             )
         }
     }
@@ -581,7 +792,7 @@ class DesktopVaultRepository(
     // SEC-03 Encryption / Decryption (AES-256-GCM, AAD = "VAELITH-SEC03-V1:<noteId>")
     // -------------------------------------------------------------------------
 
-    private fun prepareNoteRecordForWrite(note: NoteItem): NoteRecord {
+    private fun prepareNoteRecordForWrite(note: NoteItem): NoteRecord? {
         if (note.isLockedContentUnavailable && !note.isSecretLocked) {
             throw IllegalStateException(
                 "Cannot clear secret lock on note '${note.id}' while content is locked/unavailable; unlock secret note first",
@@ -608,14 +819,8 @@ class DesktopVaultRepository(
                     encryptionVersion = existing.encryptionVersion,
                 )
             }
-            return encryptNoteToRecord(
-                note.copy(
-                    title = "",
-                    content = "",
-                    checklistItems = emptyList(),
-                    attachments = emptyList(),
-                ),
-            )
+            // Concurrently deleted while locked — do NOT resurrect as an empty secret note
+            return null
         }
         return encryptNoteToRecord(note)
     }
@@ -718,6 +923,7 @@ class DesktopVaultRepository(
         _customPlanets.value = db.queryAllCustomPlanets().map { it.toModel() }
         _gamification.value = loadGamificationSync()
         _settings.value = loadSettingsSync()
+        _authorStudio.value = loadAuthorStudioSync()
     }
 
     private fun refreshNotesSync() {
@@ -735,6 +941,12 @@ class DesktopVaultRepository(
         val raw = db.getMeta(META_SETTINGS) ?: return DesktopAppSettings()
         return runCatching { sanitizeSettings(json.decodeFromString<DesktopAppSettings>(raw)) }
             .getOrDefault(DesktopAppSettings())
+    }
+
+    private fun loadAuthorStudioSync(): AuthorStudioWorkspace {
+        val raw = db.getMeta(META_AUTHOR_STUDIO) ?: return AuthorStudioWorkspace()
+        return runCatching { json.decodeFromString<AuthorStudioWorkspace>(raw) }
+            .getOrDefault(AuthorStudioWorkspace())
     }
 
     private fun sanitizeGamification(g: GamificationState): GamificationState = g.copy(
@@ -758,6 +970,10 @@ class DesktopVaultRepository(
         focusCustomReturnMessage = s.focusCustomReturnMessage.take(240),
         defaultFocusMinutes = s.defaultFocusMinutes.coerceIn(1, 180),
         ambientVolume = s.ambientVolume.coerceIn(0f, 1f),
+        writingTextAlign = WritingTextAlign.fromStored(s.writingTextAlign).name,
+        windowsBackdropMode = s.windowsBackdropMode.takeIf {
+            it in setOf("MICA", "MICA_ALT", "ACRYLIC", "SOLID")
+        } ?: "MICA",
     )
 
     private fun NoteSummaryRecord.toModel(): NoteSummary = NoteSummary(
@@ -792,6 +1008,7 @@ class DesktopVaultRepository(
             .getOrDefault(emptyList()),
         cachedChecklistDone = cachedChecklistDone,
         cachedChecklistTotal = cachedChecklistTotal,
+        tagIds = runCatching { json.decodeFromString<List<String>>(tagIdsJson) }.getOrDefault(emptyList()),
     )
 
     private fun NoteRecord.toModel(): NoteItem = NoteItem(
@@ -1045,6 +1262,7 @@ class DesktopVaultRepository(
 
         private const val META_GAMIFICATION = "gamification_state"
         private const val META_SETTINGS = "desktop_app_settings"
+        private const val META_AUTHOR_STUDIO = "author_studio_workspace"
 
         private val WIKI_LINK_REGEX = Regex("\\[\\[([^\\[\\]]+)]]")
         private val INLINE_TAG_REGEX = Regex("(?:^|\\s)#([\\p{L}\\p{N}_\\-]{1,40})")

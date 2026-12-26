@@ -14,8 +14,12 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.NoteKind
 import com.moryjin.moriyumi.core.model.NoteSnapshot
 import com.moryjin.moriyumi.core.model.NoteSummary
+import com.moryjin.moriyumi.core.model.WritingTextAlign
 import com.moryjin.moriyumi.core.model.countWords
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
+import com.moryjin.moriyumi.core.data.ProjectFindReplaceEngine
+import com.moryjin.moriyumi.core.data.TransclusionResolver
+import com.moryjin.vaelith.desktop.media.DesktopAchievementSoundPlayer
 import com.moryjin.vaelith.desktop.storage.DesktopMarkdownMirrorService
 import com.moryjin.vaelith.desktop.storage.DesktopVaultRepository
 import com.moryjin.vaelith.desktop.storage.VaelithBackupService
@@ -52,6 +56,7 @@ import java.util.concurrent.atomic.AtomicReference
 data class NotesFilterState(
     val query: String = "",
     val folderId: String? = null,
+    val tagId: String? = null,
     val colorHex: String? = null,
     val moodEmoji: String? = null,
     val onlyFavorites: Boolean = false,
@@ -60,6 +65,7 @@ data class NotesFilterState(
     val hasActiveFilters: Boolean
         get() = query.isNotBlank() ||
             folderId != null ||
+            tagId != null ||
             colorHex != null ||
             moodEmoji != null ||
             onlyFavorites ||
@@ -116,6 +122,13 @@ class DesktopVaultController(
     private val autoSaveJobRef = AtomicReference<Job?>(null)
     private val statusClearJobRef = AtomicReference<Job?>(null)
     private val lastSavedWordCountByNoteId = ConcurrentHashMap<String, Int>()
+    private val achievementSoundPlayer = DesktopAchievementSoundPlayer()
+
+    fun close() {
+        cancelAutoSave()
+        statusClearJobRef.getAndSet(null)?.cancel()
+        runCatching { achievementSoundPlayer.close() }
+    }
 
     init {
         scope.launch {
@@ -151,6 +164,10 @@ class DesktopVaultController(
 
     fun setFolderFilter(folderId: String?) {
         _filterState.update { it.copy(folderId = folderId) }
+    }
+
+    fun setTagFilter(tagId: String?) {
+        _filterState.update { it.copy(tagId = tagId) }
     }
 
     fun setColorFilter(colorHex: String?) {
@@ -410,6 +427,7 @@ class DesktopVaultController(
                 updatedAtMs = nowProvider(),
             )
             repo.upsertNote(encrypted)
+            repo.scrubHiddenNoteFromAuthorStudio(encrypted.id)
             val lockedStub = repo.getNoteById(encrypted.id, unlockSecret = false)
                 ?: encrypted.copy(
                     title = "",
@@ -464,6 +482,15 @@ class DesktopVaultController(
         mutateNoteMetadata(noteId) { it.copy(folderId = folderId) }
     }
 
+    suspend fun toggleNoteTag(tagId: String, noteId: String? = null) {
+        val cleanTagId = tagId.trim()
+        if (cleanTagId.isEmpty()) return
+        mutateNoteMetadata(noteId) { note ->
+            val next = if (cleanTagId in note.tagIds) note.tagIds - cleanTagId else note.tagIds + cleanTagId
+            note.copy(tagIds = next)
+        }
+    }
+
     suspend fun setNoteKind(kind: NoteKind) {
         mutateNoteMetadata(null) { it.copy(noteKind = kind) }
     }
@@ -494,6 +521,9 @@ class DesktopVaultController(
         )
         repo.upsertNote(updated)
         val isLocked = unlockAtMs != null && unlockAtMs > nowProvider()
+        if (isLocked) {
+            repo.scrubHiddenNoteFromAuthorStudio(updated.id)
+        }
         var needsResave = false
         _activeEditor.update { current ->
             if (current == null || current.note.id != updated.id) {
@@ -575,51 +605,8 @@ class DesktopVaultController(
      * Vault-aware attachment path resolver matching [isLocalAttachmentAvailable] semantics:
      * supports `file://` URIs, absolute paths, and relative paths inside `vaultDir` or `vaultDir/attachments/`.
      */
-    fun resolveAttachmentPath(uri: String): Path? {
-        val trimmed = uri.trim()
-        if (trimmed.isEmpty()) return null
-
-        val lower = trimmed.lowercase(Locale.ROOT)
-        if (lower.startsWith("content://") ||
-            lower.startsWith("android.resource://") ||
-            lower.startsWith("http://") ||
-            lower.startsWith("https://") ||
-            lower.startsWith("/data/user/") ||
-            lower.startsWith("/data/data/") ||
-            lower.startsWith("/storage/emulated/") ||
-            lower.startsWith("/sdcard/")
-        ) {
-            return null
-        }
-
-        if (lower.startsWith("file://")) {
-            val filePath = runCatching { Path.of(URI(trimmed)).toAbsolutePath().normalize() }.getOrNull() ?: return null
-            return filePath.takeIf { runCatching { Files.isRegularFile(it) }.getOrDefault(false) }
-        }
-
-        val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return null
-        if (candidate.isAbsolute) {
-            val normalized = candidate.toAbsolutePath().normalize()
-            return normalized.takeIf { runCatching { Files.isRegularFile(it) }.getOrDefault(false) }
-        }
-
-        val normalizedVault = repo.vaultDir.toAbsolutePath().normalize()
-        val direct = normalizedVault.resolve(candidate).normalize()
-        if (direct.startsWith(normalizedVault) &&
-            runCatching { Files.isRegularFile(direct) }.getOrDefault(false)
-        ) {
-            return direct
-        }
-
-        val attachmentsDir = normalizedVault.resolve("attachments").normalize()
-        val inAttachments = attachmentsDir.resolve(candidate).normalize()
-        if (inAttachments.startsWith(attachmentsDir) &&
-            runCatching { Files.isRegularFile(inAttachments) }.getOrDefault(false)
-        ) {
-            return inAttachments
-        }
-        return null
-    }
+    fun resolveAttachmentPath(uri: String): Path? =
+        com.moryjin.vaelith.desktop.storage.resolveConfinedAttachmentPath(repo.vaultDir, uri)
 
     suspend fun attachLocalFile(source: Path): NoteAttachment = saveMutex.withLock {
         cancelAutoSave()
@@ -773,7 +760,7 @@ class DesktopVaultController(
         val title = deriveDisplayTitle(note.title, note.content)
         val body = buildString {
             append("# ").append(title).append("\n\n")
-            if (note.noteKind == NoteKind.CHECKLIST && note.checklistItems.isNotEmpty()) {
+            if (note.checklistItems.isNotEmpty()) {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
                 }
@@ -799,7 +786,7 @@ class DesktopVaultController(
             "لا يمكن تصدير ملاحظة داخل كبسولة زمنية قبل موعد فتحها"
         }
         val title = deriveDisplayTitle(note.title, note.content)
-        val contentForExport = if (note.noteKind == NoteKind.CHECKLIST && note.checklistItems.isNotEmpty()) {
+        val contentForExport = if (note.checklistItems.isNotEmpty()) {
             buildString {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
@@ -827,6 +814,19 @@ class DesktopVaultController(
         postStatusMessage("تم تصدير مستند Word إلى ${target.fileName}")
     }
 
+    suspend fun importBackup(
+        sourceFile: Path,
+        passphrase: String? = null,
+    ): com.moryjin.vaelith.desktop.storage.BackupImportReport = saveMutex.withLock {
+        // Validate & apply backup BEFORE cancelling active auto-save so a wrong passphrase never strands dirty edits
+        val report = backupService.importMoriOrJson(sourceFile = sourceFile, passphrase = passphrase)
+        cancelAutoSave()
+        _activeEditor.value = null
+        lastSavedWordCountByNoteId.clear()
+        tabs.closeAllNoteTabs()
+        report
+    }
+
     suspend fun compileFolderIntoBookNote(
         folderId: String,
         bookTitle: String,
@@ -834,8 +834,13 @@ class DesktopVaultController(
     ): NoteItem = saveMutex.withLock {
         cancelAutoSave()
         saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
+        val nowMs = nowProvider()
         val chapters = repo.getAllActiveNotesOnce(unlockSecrets = false)
-            .filter { !it.isTrashed && !it.isSecretLocked && it.folderId == folderId }
+            .filter {
+                !it.isTrashed && !it.isSecretLocked &&
+                    (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                    it.folderId == folderId
+            }
             .sortedBy { it.createdAtMs }
         require(chapters.isNotEmpty()) { "المجلد لا يحتوي على فصول صالحة للتجميع" }
 
@@ -871,6 +876,127 @@ class DesktopVaultController(
         return folder
     }
 
+    suspend fun deleteFolder(folderId: String) {
+        repo.deleteFolder(folderId)
+        _filterState.update { if (it.folderId == folderId) it.copy(folderId = null) else it }
+        _activeEditor.update { current ->
+            if (current?.note?.folderId == folderId) {
+                current.copy(note = current.note.copy(folderId = null))
+            } else {
+                current
+            }
+        }
+        postStatusMessage("تم حذف المجلد")
+    }
+
+    suspend fun deleteTag(tagId: String) {
+        repo.deleteTag(tagId)
+        _filterState.update { if (it.tagId == tagId) it.copy(tagId = null) else it }
+        _activeEditor.update { current ->
+            if (current != null && tagId in current.note.tagIds) {
+                current.copy(note = current.note.copy(tagIds = current.note.tagIds - tagId))
+            } else {
+                current
+            }
+        }
+        postStatusMessage("تم حذف الوسم")
+    }
+
+    suspend fun previewVaultFindReplace(
+        query: String,
+        caseSensitive: Boolean = false,
+    ): Pair<Int, Int> {
+        val nowMs = nowProvider()
+        val eligible = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        return ProjectFindReplaceEngine.previewAcrossNotes(
+            notes = eligible,
+            query = query,
+            ignoreCase = !caseSensitive,
+            nowMs = nowMs,
+        )
+    }
+
+    suspend fun applyVaultFindReplace(
+        query: String,
+        replaceWith: String,
+        caseSensitive: Boolean = false,
+    ): com.moryjin.moriyumi.core.data.ProjectReplaceResult = saveMutex.withLock {
+        cancelAutoSave()
+        saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
+        val nowMs = nowProvider()
+        val eligible = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        val result = ProjectFindReplaceEngine.replaceAcrossNotes(
+            notes = eligible,
+            query = query,
+            replacement = replaceWith,
+            ignoreCase = !caseSensitive,
+        )
+        val originalById = eligible.associateBy { it.id }
+        val activeId = _activeEditor.value?.note?.id
+        var refreshedActive: NoteItem? = null
+        result.updatedNotes.forEach { mutated ->
+            val before = originalById[mutated.id] ?: return@forEach
+            if (before.content != mutated.content || before.title != mutated.title) {
+                runCatching { repo.createSnapshot(before) }
+                val stamped = mutated.copy(updatedAtMs = nowMs)
+                repo.upsertNote(stamped)
+                maybeMirrorNote(stamped)
+                if (stamped.id == activeId) {
+                    refreshedActive = stamped
+                }
+            }
+        }
+        refreshedActive?.let { fresh ->
+            lastSavedWordCountByNoteId[fresh.id] = fresh.wordCount
+            val snaps = repo.getSnapshotsForNote(fresh.id)
+            val bl = computeBacklinks(fresh)
+            _activeEditor.update { cur ->
+                if (cur?.note?.id == fresh.id) {
+                    cur.copy(
+                        note = fresh,
+                        isDirty = false,
+                        saveStatusText = "محفوظ تلقائياً",
+                        snapshots = snaps,
+                        backlinks = bl,
+                    )
+                } else {
+                    cur
+                }
+            }
+            tabs.updateNoteTitle(fresh.id, deriveDisplayTitle(fresh.title, fresh.content))
+        }
+        if (result.totalReplacements > 0) {
+            postStatusMessage("تم استبدال ${result.totalReplacements} موضع عبر ${result.affectedNoteIds.size} ملاحظة ✨")
+        } else {
+            postStatusMessage("لم يُعثر على تطابقات للاستبدال")
+        }
+        result
+    }
+
+    suspend fun resolveTransclusionsForReading(sourceContent: String, rootTitle: String): String {
+        if (!sourceContent.contains("![[")) return sourceContent
+        val nowMs = nowProvider()
+        val visibleNotes = repo.getAllActiveNotesOnce(unlockSecrets = false).filter {
+            !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+        }
+        val byNormalizedTitle = LinkedHashMap<String, String>(visibleNotes.size)
+        visibleNotes.forEach { note ->
+            val key = TransclusionResolver.normalizeKey(note.title)
+            if (key.isNotEmpty() && key !in byNormalizedTitle) {
+                byNormalizedTitle[key] = note.content
+            }
+        }
+        return TransclusionResolver.resolve(
+            sourceContent = sourceContent,
+            lookupByTitle = { title -> byNormalizedTitle[TransclusionResolver.normalizeKey(title)] },
+            rootTitle = rootTitle,
+        )
+    }
+
     suspend fun moveNoteToTrash(noteId: String) = saveMutex.withLock {
         val active = _activeEditor.value
         if (active != null && active.note.id == noteId) {
@@ -888,6 +1014,10 @@ class DesktopVaultController(
         val existing = repo.getNoteById(noteId, unlockSecret = false) ?: return@withLock null
         if (existing.isSecretLocked) {
             postStatusMessage("لا يمكن نسخ ملاحظة سرّية وهي مقفلة")
+            return@withLock null
+        }
+        if (isTimeCapsuleCurrentlyLocked(existing)) {
+            postStatusMessage("لا يمكن نسخ كبسولة زمنية مغلقة قبل موعد فتحها")
             return@withLock null
         }
         val now = nowProvider()
@@ -916,7 +1046,8 @@ class DesktopVaultController(
             openNote(existingSummary.id)
             return _activeEditor.value!!.note
         }
-        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.first()
+        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.firstOrNull { it.id == "tpl_daily" }
+            ?: MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.first()
         val timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date(now))
         val dayNameAr = arabicDayName(now)
         val expanded = MoriyumiKnowledgeEngine.expandTemplate(
@@ -975,6 +1106,15 @@ class DesktopVaultController(
 
     suspend fun resetUiScale() {
         setUiScale(1.0f)
+    }
+
+    suspend fun setWritingTextAlign(align: WritingTextAlign) {
+        repo.updateSettings { it.copy(writingTextAlign = align.name) }
+    }
+
+    suspend fun setWindowsBackdropMode(mode: com.moryjin.vaelith.desktop.win32.WindowsBackdropMode) {
+        repo.updateSettings { it.copy(windowsBackdropMode = mode.name) }
+        postStatusMessage("تم تحديث خلفية النافذة: ${mode.labelAr}")
     }
 
     // -------------------------------------------------------------------------
@@ -1044,7 +1184,11 @@ class DesktopVaultController(
         if (current != null && current.note.id != noteId && current.isDirty) {
             saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
         }
-        val loaded = repo.getNoteById(noteId, unlockSecret = unlockSecret) ?: return
+        val loaded = repo.getNoteById(noteId, unlockSecret = unlockSecret)
+        if (loaded == null || loaded.isTrashed) {
+            tabs.closeTab("note:$noteId")
+            return
+        }
         val isTimeCapsuleLocked = isTimeCapsuleCurrentlyLocked(loaded)
         val snapshots = if (loaded.isSecretLocked) emptyList() else repo.getSnapshotsForNote(noteId)
         val backlinks = computeBacklinks(loaded)
@@ -1063,10 +1207,10 @@ class DesktopVaultController(
                 backlinks = backlinks,
             )
         }
-        val tabTitle = if (loaded.isSecretLocked) {
-            "ملاحظة سرّية"
-        } else {
-            deriveDisplayTitle(loaded.title, loaded.content)
+        val tabTitle = when {
+            loaded.isSecretLocked -> "ملاحظة سرّية"
+            isTimeCapsuleLocked -> loaded.title.ifBlank { "كبسولة زمنية مختومة" }
+            else -> deriveDisplayTitle(loaded.title, loaded.content)
         }
         tabs.openNote(loaded.id, tabTitle)
     }
@@ -1221,24 +1365,256 @@ class DesktopVaultController(
     }
 
     suspend fun openOrCreateDailyNote(dateKey: String): NoteItem {
-        val existing = repo.activeSummaries.value.firstOrNull { it.calendarDateKey == dateKey }
+        val targetTitle = MoriyumiKnowledgeEngine.dailyNoteTitle(dateKey)
+        val existing = repo.activeSummaries.value.firstOrNull {
+            !it.isSecretLocked && (
+                it.calendarDateKey == dateKey ||
+                    MoriyumiKnowledgeEngine.normalizeTitle(it.title) == MoriyumiKnowledgeEngine.normalizeTitle(targetTitle)
+                )
+        }
         if (existing != null) {
             openNote(existing.id)
             return repo.getNoteById(existing.id) ?: createNewNote()
         }
+        val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.firstOrNull { it.id == "tpl_daily" }
+        val now = nowProvider()
+        val parsedMs = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateKey)?.time }.getOrNull() ?: now
+        val timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date(now))
+        val expanded = if (tpl != null) {
+            MoriyumiKnowledgeEngine.expandTemplate(
+                template = tpl.bodyTemplate,
+                title = targetTitle,
+                dateKey = dateKey,
+                timeLabel = timeLabel,
+                dayNameAr = arabicDayName(parsedMs),
+            )
+        } else {
+            "# $targetTitle\n\n"
+        }
         val created = createNewNote(
             kind = NoteKind.TEXT,
             folderId = null,
-            templateContent = "# يومية $dateKey\n\n## أهم أولويات اليوم\n- \n\n## خواطر وملاحظات\n",
+            templateContent = expanded,
+            initialTitle = targetTitle,
         )
         mutateNoteMetadata(created.id) {
-            it.copy(title = "يومية $dateKey", calendarDateKey = dateKey)
+            it.copy(title = targetTitle, calendarDateKey = dateKey)
         }
-        return repo.getNoteById(created.id) ?: created.copy(title = "يومية $dateKey", calendarDateKey = dateKey)
+        return repo.getNoteById(created.id) ?: created.copy(title = targetTitle, calendarDateKey = dateKey)
     }
 
     suspend fun markAchievementsSeen() {
         repo.updateGamification { it.copy(unseenAchievementsCount = 0) }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Universal offline importer (Google Keep JSON/HTML, Obsidian MD, Notion MD/CSV, ZIP, TXT).
+     */
+    suspend fun importUniversalFile(sourcePath: Path): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            val fileSize = Files.size(sourcePath)
+            require(fileSize <= 32L * 1024L * 1024L) { "حجم الملف يتجاوز الحد الآمن للاستيراد (32 MB)." }
+            val bytes = Files.readAllBytes(sourcePath)
+            val res = com.moryjin.moriyumi.core.data.UniversalImporterEngine.importFile(
+                fileName = sourcePath.fileName.toString(),
+                bytes = bytes,
+            )
+            require(res.notes.isNotEmpty()) { "لم يُعثر على ملاحظات صالحة في الملف." }
+            res.notes.forEach { note -> repo.upsertNote(note) }
+            postStatusMessage("تم استيراد ${res.notes.size} ملاحظة (${res.sourceFormat}) ✨")
+            res.notes.size
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Compiles active non-secret notes into an EPUB 3 file offline.
+     */
+    suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val nowMs = nowProvider()
+            val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
+                .filter { !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
+                .take(50)
+            require(notes.isNotEmpty()) { "لا توجد ملاحظات متاحة لتصدير كتاب EPUB 3." }
+            val project = com.moryjin.moriyumi.core.model.BookProjectRecord(
+                id = UUID.randomUUID().toString(),
+                title = bookTitle.ifBlank { "مخطوطة VÆLITH" },
+                author = authorName.ifBlank { "VÆLITH Author" },
+                languageTag = "ar",
+                chapters = notes.mapIndexed { i, n ->
+                    com.moryjin.moriyumi.core.model.BookChapterRef(n.id, n.title, i, wordCount = n.wordCount)
+                },
+            )
+            val epubBytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(project, notes)
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, epubBytes)
+            postStatusMessage("تم تصدير كتاب EPUB 3 (${notes.size} فصول) بنجاح ✨")
+            notes.size
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON» Author Suite: Exports a configured [BookProjectRecord] as print-ready PDF, EPUB 3, or DOCX Review Packet.
+     */
+    suspend fun exportAuthorBookEpub3(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
+            val bytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(book, notes)
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, bytes)
+            postStatusMessage("تم تصدير كتاب EPUB 3 المنسّق (${notes.size} فصول) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun exportAuthorBookTypesetPdf(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
+            com.moryjin.vaelith.desktop.media.DesktopPdfEngine.exportTypesetBookPdf(book, notes, outputPath)
+            postStatusMessage("تم إخراج كتاب PDF للطباعة (${book.typesetting.trimSize.labelAr}) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun exportAuthorReviewDocx(
+        book: com.moryjin.moriyumi.core.model.BookProjectRecord,
+        outputPath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val notes = resolveBookChapterNotes(book)
+            require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير نسخة المراجعة." }
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.newOutputStream(outputPath).use { out ->
+                com.moryjin.moriyumi.core.data.MoriyumiDocxEngine.exportReviewPacketDocx(
+                    bookTitle = book.title,
+                    authorName = book.author,
+                    chapters = notes,
+                    output = out,
+                )
+            }
+            postStatusMessage("تم تصدير نسخة المراجعة التحريرية (.docx) ✨")
+            notes.size
+        }
+    }
+
+    suspend fun importAuthorEditorialDocxComments(
+        bookId: String,
+        sourcePath: Path,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            val review = Files.newInputStream(sourcePath).use { stream ->
+                com.moryjin.moriyumi.core.data.MoriyumiDocxEngine.importDocxWithComments(
+                    input = stream,
+                    fallbackTitle = sourcePath.fileName?.toString() ?: "review.docx",
+                ).getOrThrow()
+            }
+            var addedCount = 0
+            if (review.comments.isNotEmpty()) {
+                repo.updateAuthorStudio { ws ->
+                    val existing = ws.reviewCommentsByBookId[bookId].orEmpty()
+                    val uniqueIncoming = review.comments.filterNot { nc ->
+                        existing.any {
+                            it.author == nc.author && it.quotedSnippet == nc.quotedSnippet && it.commentText == nc.commentText
+                        }
+                    }
+                    addedCount = uniqueIncoming.size
+                    if (uniqueIncoming.isEmpty()) ws
+                    else ws.copy(reviewCommentsByBookId = ws.reviewCommentsByBookId + (bookId to (existing + uniqueIncoming)))
+                }
+            }
+            if (review.comments.isEmpty()) {
+                postStatusMessage("لم يُعثر على تعليقات هامشية داخل مستند Word.")
+            } else {
+                postStatusMessage("تم استيراد $addedCount تعليق مراجعة من Word ✨")
+            }
+            addedCount
+        }
+    }
+
+    private suspend fun resolveBookChapterNotes(book: com.moryjin.moriyumi.core.model.BookProjectRecord): List<NoteItem> {
+        val nowMs = nowProvider()
+        val orderedIds = book.chapters.sortedBy { it.orderIndex }.map { it.noteId }
+        if (orderedIds.isEmpty()) return emptyList()
+        return orderedIds.mapNotNull { id ->
+            repo.getNoteById(id, unlockSecret = false)?.takeIf {
+                !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs
+            }
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Exports the currently active note as a portable `.vaelith` package.
+     */
+    suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
+            require(!note.isLockedContentUnavailable) { "افتح الملاحظة السرية أولاً قبل تصديرها بصيغة .vaelith." }
+            val unlockAt = note.timeCapsuleUnlockAtMs
+            require(unlockAt == null || unlockAt <= nowProvider()) {
+                "لا يمكن تصدير كبسولة زمنية مغلقة قبل موعد فتحها."
+            }
+            // Strip all local host paths so Windows user paths never leak in shared .vaelith packages
+            val sanitizedNote = note.copy(
+                attachments = emptyList(),
+                sourcePdfUri = null,
+                sourcePdfPage = null,
+                treeNodeImageUri = null,
+            )
+            val bytes = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.encodePackage(
+                note = sanitizedNote,
+                passphrase = passphrase?.takeIf { it.isNotBlank() },
+            )
+            outputPath.parent?.let { Files.createDirectories(it) }
+            Files.write(outputPath, bytes)
+            postStatusMessage("تم تصدير حزمة .vaelith بنجاح ✨")
+        }
+    }
+
+    /**
+     * VÆLITH 1.2 «NEON»: Imports a plain or password-protected `.vaelith` portable note package safely off-EDT.
+     */
+    suspend fun importVaelithPackage(sourcePath: Path, passphrase: String? = null): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
+            require(Files.size(sourcePath) <= 20L * 1024L * 1024L) { "حجم حزمة .vaelith يتجاوز الحد الآمن (20 MB)." }
+            val raw = Files.readAllBytes(sourcePath)
+            val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
+                .decodePackage(raw, passphrase?.takeIf { it.isNotBlank() })
+                .getOrThrow()
+            val now = System.currentTimeMillis()
+            val imported = decoded.payload.note.copy(
+                id = UUID.randomUUID().toString(),
+                folderId = null,
+                treeId = null,
+                parentNoteId = null,
+                attachments = emptyList(),
+                sourcePdfUri = null,
+                sourcePdfPage = null,
+                treeNodeImageUri = null,
+                isSecretLocked = false,
+                isLockedContentUnavailable = false,
+                reminderAtMs = null,
+                isStatusBarPinned = false,
+                createdAtMs = now,
+                updatedAtMs = now,
+                isTrashed = false,
+                trashedAtMs = null,
+            )
+            repo.upsertNote(imported)
+            openNote(imported.id)
+            postStatusMessage("تم استيراد ملاحظة فاليث بنجاح: ${imported.title.ifBlank { "ملاحظة فاليث" }} ✨")
+            imported.id
+        }
     }
 
     private fun isTimeCapsuleCurrentlyLocked(note: NoteItem): Boolean =
@@ -1251,6 +1627,7 @@ class DesktopVaultController(
     ): List<NoteSummary> = summaries.filter { s ->
         if (matchedIds != null && s.id !in matchedIds) return@filter false
         if (filter.folderId != null && s.folderId != filter.folderId) return@filter false
+        if (filter.tagId != null && filter.tagId !in s.tagIds) return@filter false
         if (filter.colorHex != null && !s.colorHex.equals(filter.colorHex, ignoreCase = true)) return@filter false
         if (filter.moodEmoji != null && s.moodEmoji != filter.moodEmoji) return@filter false
         if (filter.onlyFavorites && !s.isFavorite) return@filter false
@@ -1259,8 +1636,10 @@ class DesktopVaultController(
     }
 
     private suspend fun computeBacklinks(note: NoteItem): List<NoteSummary> {
-        if (note.isSecretLocked || note.title.isBlank()) return emptyList()
+        if (note.isSecretLocked || isTimeCapsuleCurrentlyLocked(note) || note.title.isBlank()) return emptyList()
+        val nowMs = nowProvider()
         val allActive = repo.getAllActiveNotesOnce(unlockSecrets = false)
+            .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
         val matches = MoriyumiKnowledgeEngine.findBacklinks(note, allActive)
         val summaryById = repo.activeSummaries.value.associateBy { it.id }
         return matches.mapNotNull { m -> summaryById[m.sourceNote.id] }
@@ -1275,18 +1654,38 @@ class DesktopVaultController(
         val now = nowProvider()
         val todayKey = formatDateKey(now)
         val yesterdayKey = formatDateKey(now - 86_400_000L)
+        var unlockedSticker: com.moryjin.moriyumi.core.model.StickerDef? = null
+        var dailyGoalJustReached = false
         repo.updateGamification { state ->
-            MoriyumiGamificationEngine.recordWritingSession(
+            val wasGoalMet = state.dailyWordsDate == todayKey && state.dailyWordsToday >= state.dailyWordGoal
+            val (nextState, newlyUnlocked) = MoriyumiGamificationEngine.recordWritingSession(
                 current = state,
                 addedWords = addedWords,
                 todayKey = todayKey,
                 yesterdayKey = yesterdayKey,
-            ).first
+            )
+            if (newlyUnlocked != null) {
+                unlockedSticker = newlyUnlocked
+            }
+            if (!wasGoalMet && nextState.dailyWordsDate == todayKey && nextState.dailyWordsToday >= nextState.dailyWordGoal) {
+                dailyGoalJustReached = true
+            }
+            nextState
+        }
+        if (!repo.settings.value.quietAchievements) {
+            val sticker = unlockedSticker
+            if (sticker != null) {
+                achievementSoundPlayer.playForRarity(sticker.rarity)
+                postStatusMessage("إنجاز جديد: ${sticker.nameAr} ✨")
+            } else if (dailyGoalJustReached) {
+                achievementSoundPlayer.playDailyGoalFanfare()
+                postStatusMessage("حققت هدفك اليومي في الكتابة! ✨")
+            }
         }
     }
 
     private suspend fun maybeMirrorNote(note: NoteItem) {
-        if (note.isSecretLocked || note.isLockedContentUnavailable) return
+        if (note.isSecretLocked || note.isLockedContentUnavailable || isTimeCapsuleCurrentlyLocked(note)) return
         val settings = repo.settings.value
         if (!settings.markdownMirrorAutoSync || settings.markdownMirrorDir.isBlank()) return
         runCatching {

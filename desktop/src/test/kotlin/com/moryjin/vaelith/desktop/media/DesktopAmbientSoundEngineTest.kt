@@ -20,7 +20,7 @@ class DesktopAmbientSoundEngineTest {
             assertTrue("OFF preset must produce silence", offSamples.all { it == 0.toShort() })
 
             val activePresets = DesktopAmbientPreset.entries.filter { it != DesktopAmbientPreset.OFF }
-            assertEquals(9, activePresets.size)
+            assertEquals(13, activePresets.size)
             for (preset in activePresets) {
                 val silent = engine.generatePcmBlock(preset, frameCount = 2048, volume = 0f, seed = 42L)
                 assertTrue("$preset at volume=0 must be silent", silent.all { it == 0.toShort() })

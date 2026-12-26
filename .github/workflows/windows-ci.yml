@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional GitHub Release tag to upload VÆLITH Setup EXE + Portable ZIP (e.g. v1.0.0)"
+        description: "Optional GitHub Release tag to upload VÆLITH Setup EXE + Portable ZIP (e.g. v1.2.0)"
         required: false
         default: ""
 
@@ -51,12 +51,12 @@ jobs:
           WIN_SIGNING_CERT_B64: ${{ secrets.WIN_SIGNING_CERT_B64 }}
           WIN_SIGNING_CERT_PASSWORD: ${{ secrets.WIN_SIGNING_CERT_PASSWORD }}
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\windows\build-windows-dist.ps1 -Version 1.1.0
-          if (-not (Test-Path "desktop\build\release-assets\Vaelith-1.1.0-Ren-Setup.exe")) {
-            throw "Expected Vaelith-1.1.0-Ren-Setup.exe was not produced!"
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\windows\build-windows-dist.ps1 -Version 1.2.0
+          if (-not (Test-Path "desktop\build\release-assets\Vaelith-1.2.0-Neon-Setup.exe")) {
+            throw "Expected Vaelith-1.2.0-Neon-Setup.exe was not produced!"
           }
-          if (-not (Test-Path "desktop\build\release-assets\vaelith-v1.1.0-windows-x64-portable.zip")) {
-            throw "Expected vaelith-v1.1.0-windows-x64-portable.zip was not produced!"
+          if (-not (Test-Path "desktop\build\release-assets\vaelith-v1.2.0-windows-x64-portable.zip")) {
+            throw "Expected vaelith-v1.2.0-windows-x64-portable.zip was not produced!"
           }
 
       - name: Upload Windows Release Assets (Setup EXE + Portable ZIP + SHA256SUMS)
@@ -73,8 +73,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $dir = "desktop\build\release-assets"
-          $setup = Join-Path $dir "Vaelith-1.1.0-Ren-Setup.exe"
-          $zip = Join-Path $dir "vaelith-v1.1.0-windows-x64-portable.zip"
+          $setup = Join-Path $dir "Vaelith-1.2.0-Neon-Setup.exe"
+          $zip = Join-Path $dir "vaelith-v1.2.0-windows-x64-portable.zip"
           $sums = Join-Path $dir "SHA256SUMS.txt"
           $winSums = Join-Path $dir "SHA256SUMS-windows.txt"
           Copy-Item $sums $winSums -Force

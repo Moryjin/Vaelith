@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -89,6 +90,7 @@ fun CommandPaletteDialog(
     onSelectStudio: (DesktopStudio) -> Unit,
     onNewNote: () -> Unit,
     onNewChecklist: () -> Unit,
+    onOpenNeonStudios: () -> Unit = {},
     onToggleTheme: () -> Unit,
     onLockNow: () -> Unit,
 ) {
@@ -100,7 +102,7 @@ fun CommandPaletteDialog(
     val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
-    val allEntries = remember(notes, onOpenNote, onSelectStudio, onNewNote, onNewChecklist, onToggleTheme, onLockNow) {
+    val allEntries = remember(notes, onOpenNote, onSelectStudio, onNewNote, onNewChecklist, onOpenNeonStudios, onToggleTheme, onLockNow) {
         buildList {
             // Quick actions
             add(
@@ -133,6 +135,20 @@ fun CommandPaletteDialog(
             )
             add(
                 PaletteEntry(
+                    id = "action:neon_studios",
+                    title = "أدوات فاليث (الكتب · الاستيراد · PDF · الحاسبة)",
+                    subtitle = "تصدير كتاب إلكتروني، الاستيراد من التطبيقات الأخرى، دمج PDF، والحاسبة والمعادلات",
+                    categoryLabel = "أدوات",
+                    shortcutHint = "Ctrl+Shift+U",
+                    icon = Icons.Rounded.AutoAwesome,
+                    onExecute = {
+                        onDismiss()
+                        onOpenNeonStudios()
+                    },
+                ),
+            )
+            add(
+                PaletteEntry(
                     id = "action:toggle_theme",
                     title = "تبديل مظهر فاليث",
                     subtitle = "التنقل بين سمات VÆLITH الخمس",
@@ -151,7 +167,7 @@ fun CommandPaletteDialog(
                     title = "قفل الخزنة الآن",
                     subtitle = "تأمين الشاشة والعودة لقفل رمز PIN",
                     categoryLabel = "أمان",
-                    shortcutHint = "Ctrl+L",
+                    shortcutHint = "Ctrl+Shift+L",
                     icon = Icons.Rounded.Lock,
                     onExecute = {
                         onDismiss()
@@ -179,25 +195,35 @@ fun CommandPaletteDialog(
             }
 
             // Notes
+            val nowMs = System.currentTimeMillis()
             notes.forEach { note ->
-                val safeTitle = if (note.isSecretLocked) {
-                    "ملاحظة سرّية"
-                } else {
-                    deriveDisplayTitle(note.title, note.excerpt)
+                val isCapsuleSealed = (note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs
+                val safeTitle = when {
+                    note.isSecretLocked -> "ملاحظة سرّية"
+                    isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                    else -> deriveDisplayTitle(note.title, note.excerpt)
                 }
-                val safeSubtitle = if (note.isSecretLocked) {
-                    "محتوى مشفّر — يتطلب فتح القفل"
-                } else {
-                    note.excerpt.replace('\n', ' ').trim().take(72).ifBlank { "${note.cachedWordCount} كلمة" }
+                val safeSubtitle = when {
+                    note.isSecretLocked -> "محتوى مشفّر — يتطلب فتح القفل"
+                    isCapsuleSealed -> "كبسولة زمنية مغلقة حتى الموعد المحدد"
+                    else -> note.excerpt.replace('\n', ' ').trim().take(72).ifBlank { "${note.cachedWordCount} كلمة" }
                 }
                 add(
                     PaletteEntry(
                         id = "note:${note.id}",
                         title = safeTitle,
                         subtitle = safeSubtitle,
-                        categoryLabel = if (note.isSecretLocked) "سرّي" else "ملاحظة",
-                        shortcutHint = "${note.cachedWordCount} كلمة",
-                        icon = if (note.isSecretLocked) Icons.Rounded.Lock else Icons.Rounded.Description,
+                        categoryLabel = when {
+                            note.isSecretLocked -> "سرّي"
+                            isCapsuleSealed -> "كبسولة"
+                            else -> "ملاحظة"
+                        },
+                        shortcutHint = when {
+                            note.isSecretLocked -> "مشفّر"
+                            isCapsuleSealed -> "مختومة"
+                            else -> "${note.cachedWordCount} كلمة"
+                        },
+                        icon = if (note.isSecretLocked || isCapsuleSealed) Icons.Rounded.Lock else Icons.Rounded.Description,
                         onExecute = {
                             onDismiss()
                             onOpenNote(note.id)

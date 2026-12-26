@@ -13,6 +13,7 @@ import android.graphics.RectF as AndroidRectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -62,7 +64,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewDay
 import androidx.compose.material.icons.rounded.WbSunny
@@ -71,6 +72,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -122,6 +124,7 @@ import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 import com.moryjin.moriyumi.core.ui.theme.parseHexColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -172,8 +175,13 @@ fun PdfViewerDialogScreen(
 
     var readingMode by remember { mutableStateOf(PdfReadingMode.NORMAL) }
     var annotateMode by remember { mutableStateOf(false) }
-    var activePreset by remember { mutableStateOf(DefaultPenCase.PRESETS.first()) }
-    var activeTool by remember { mutableStateOf(InkToolType.HIGHLIGHTER) }
+    var activePreset by remember {
+        mutableStateOf(
+            DefaultPenCase.PRESETS.firstOrNull { it.tool == InkToolType.HIGHLIGHTER }
+                ?: DefaultPenCase.PRESETS.first(),
+        )
+    }
+    var activeTool by remember { mutableStateOf(activePreset.tool) }
     var stylusOnlyLock by remember { mutableStateOf(false) }
     var annotationNotebook by remember(uriString) { mutableStateOf<InkNotebook?>(null) }
     var showPdfSearch by remember { mutableStateOf(false) }
@@ -188,36 +196,78 @@ fun PdfViewerDialogScreen(
         val nb = vm.getOrCreatePdfAnnotationNotebook(uriString, title)
         annotationNotebook = nb
         if (initialPage == null && nb.lastPageIndex > 0) {
-            currentPage = nb.lastPageIndex
+            currentPage = if (pageCount > 0) nb.lastPageIndex.coerceIn(0, pageCount - 1) else nb.lastPageIndex
         }
     }
 
-    val rendererHolder = remember(uriString) {
-        runCatching {
-            require(
-                com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(
-                    uriString = uriString,
-                    appPackageName = context.packageName,
-                ),
-            ) { tr("تعذر فتح ملف PDF") }
-            val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
-                ?: error(tr("تعذر فتح ملف PDF"))
-            pfd to PdfRenderer(pfd)
-        }.onFailure {
-            errorMsg = it.message ?: tr("تعذر فتح ملف PDF")
-        }.getOrNull()
+    var rendererHolder by remember(uriString) {
+        mutableStateOf<Pair<ParcelFileDescriptor, PdfRenderer>?>(null)
+    }
+
+    LaunchedEffect(uriString) {
+        errorMsg = null
+        val opened = withContext(Dispatchers.IO) {
+            runCatching {
+                require(
+                    com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(
+                        uriString = uriString,
+                        appPackageName = context.packageName,
+                    ),
+                ) { tr("تعذر فتح ملف PDF") }
+                val pfd = context.contentResolver.openFileDescriptor(Uri.parse(uriString), "r")
+                    ?: error(tr("تعذر فتح ملف PDF"))
+                try {
+                    val renderer = PdfRenderer(pfd)
+                    if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                        runCatching { renderer.close() }
+                        runCatching { pfd.close() }
+                        throw kotlinx.coroutines.CancellationException("PDF dialog disposed while opening")
+                    }
+                    pfd to renderer
+                } catch (t: Throwable) {
+                    runCatching { pfd.close() }
+                    throw t
+                }
+            }
+        }
+        opened.onSuccess { pair ->
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    synchronized(rendererLock) {
+                        runCatching { pair.second.close() }
+                        runCatching { pair.first.close() }
+                    }
+                }
+            } else {
+                rendererHolder = pair
+            }
+        }.onFailure { err ->
+            if (err !is kotlinx.coroutines.CancellationException) {
+                errorMsg = err.message ?: tr("تعذر فتح ملف PDF")
+            }
+        }
+    }
+
+    fun safePageCount(renderer: PdfRenderer?): Int {
+        if (renderer == null) return 0
+        return synchronized(rendererLock) {
+            runCatching { renderer.pageCount }.getOrDefault(0)
+        }
     }
 
     suspend fun renderPageIfNeeded(pageIdx: Int): Bitmap? {
         pageBitmapCache[pageIdx]?.let { return it }
         val renderer = rendererHolder?.second ?: return null
-        if (pageIdx !in 0 until renderer.pageCount) return null
         val bmp = withContext(Dispatchers.IO) {
             synchronized(rendererLock) {
                 runCatching {
+                    if (pageIdx !in 0 until renderer.pageCount) return@runCatching null
                     renderer.openPage(pageIdx).use { page ->
-                        val targetW = (page.width * 2).coerceIn(720, 1650)
-                        val targetH = (page.height * 2).coerceIn(960, 2250)
+                        val pw = page.width.coerceAtLeast(1).toFloat()
+                        val ph = page.height.coerceAtLeast(1).toFloat()
+                        val scale = minOf(2f, 1650f / pw, 2250f / ph).coerceAtLeast(0.5f)
+                        val targetW = (pw * scale).toInt().coerceIn(320, 1650)
+                        val targetH = (ph * scale).toInt().coerceIn(320, 2250)
                         val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(AndroidColor.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -241,18 +291,25 @@ fun PdfViewerDialogScreen(
         return bmp
     }
 
-    LaunchedEffect(rendererHolder) {
-        val total = rendererHolder?.second?.pageCount ?: 0
+    LaunchedEffect(rendererHolder, annotationNotebook?.id) {
+        val total = withContext(Dispatchers.IO) { safePageCount(rendererHolder?.second) }
         pageCount = total
-        if (total > 0 && currentPage >= total) currentPage = total - 1
+        if (total > 0 && currentPage !in 0 until total) {
+            currentPage = currentPage.coerceIn(0, total - 1)
+        }
     }
 
     LaunchedEffect(rendererHolder, currentPage, isHorizontalBookMode) {
         val renderer = rendererHolder?.second ?: return@LaunchedEffect
-        if (currentPage !in 0 until renderer.pageCount) return@LaunchedEffect
+        val total = withContext(Dispatchers.IO) { safePageCount(renderer) }
+        if (total <= 0) return@LaunchedEffect
+        if (currentPage !in 0 until total) {
+            currentPage = currentPage.coerceIn(0, total - 1)
+            return@LaunchedEffect
+        }
         renderPageIfNeeded(currentPage)
         // Prefetch next page in Book Mode for instant crisp page turns
-        if (isHorizontalBookMode && currentPage + 1 < renderer.pageCount) {
+        if (isHorizontalBookMode && currentPage + 1 < total) {
             renderPageIfNeeded(currentPage + 1)
         }
         scale = 1f
@@ -267,9 +324,9 @@ fun PdfViewerDialogScreen(
         }
     }
 
-    // Sync Vertical Scroll position with currentPage
-    LaunchedEffect(isHorizontalBookMode, pageCount) {
-        if (!isHorizontalBookMode && pageCount > 0) {
+    // Sync Vertical Scroll position with currentPage only AFTER annotationNotebook loads saved lastPageIndex
+    LaunchedEffect(isHorizontalBookMode, pageCount, annotationNotebook?.id) {
+        if (!isHorizontalBookMode && pageCount > 0 && annotationNotebook != null) {
             verticalListState.scrollToItem(currentPage.coerceIn(0, pageCount - 1))
             snapshotFlow { verticalListState.firstVisibleItemIndex }
                 .distinctUntilChanged()
@@ -282,12 +339,80 @@ fun PdfViewerDialogScreen(
     }
 
     DisposableEffect(rendererHolder) {
+        val toClose = rendererHolder
         onDispose {
-            synchronized(rendererLock) {
-                runCatching { rendererHolder?.second?.close() }
-                runCatching { rendererHolder?.first?.close() }
+            // Clear references so GC/NativeAllocationRegistry reclaims Bitmaps safely after HWUI RenderThread finishes
+            pageBitmapCache.clear()
+            cacheOrder.clear()
+            // Close PdfRenderer on a background IO thread so Main thread never blocks if export is running
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                synchronized(rendererLock) {
+                    runCatching { toClose?.second?.close() }
+                    runCatching { toClose?.first?.close() }
+                }
             }
         }
+    }
+
+    val pdfUndoStacks = remember(uriString) { mutableStateMapOf<Int, List<InkPage>>() }
+    val pdfRedoStacks = remember(uriString) { mutableStateMapOf<Int, List<InkPage>>() }
+    var lastAnnotatedPageIndex by remember(uriString) { mutableIntStateOf(currentPage) }
+
+    fun applyPdfInkMutation(pageIdx: Int, mutate: (InkNotebook) -> InkNotebook) {
+        val cur = annotationNotebook ?: return
+        val beforePage = cur.pages.firstOrNull { it.pageIndex == pageIdx } ?: InkPage(pageIdx)
+        val updated = mutate(cur)
+        if (updated !== cur) {
+            val prevStack = pdfUndoStacks[pageIdx].orEmpty()
+            pdfUndoStacks[pageIdx] = (prevStack + beforePage).takeLast(30)
+            pdfRedoStacks[pageIdx] = emptyList()
+            lastAnnotatedPageIndex = pageIdx
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        }
+    }
+
+    fun undoPdfInk() {
+        val cur = annotationNotebook ?: return
+        val targetPage = if (pdfUndoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty()) lastAnnotatedPageIndex else currentPage
+        val stack = pdfUndoStacks[targetPage].orEmpty()
+        if (stack.isNotEmpty()) {
+            val prevPage = stack.last()
+            val curPage = cur.pages.firstOrNull { it.pageIndex == targetPage } ?: InkPage(targetPage)
+            pdfUndoStacks[targetPage] = stack.dropLast(1)
+            pdfRedoStacks[targetPage] = (pdfRedoStacks[targetPage].orEmpty() + curPage).takeLast(30)
+            val replacedPages = if (cur.pages.any { it.pageIndex == targetPage }) {
+                cur.pages.map { if (it.pageIndex == targetPage) prevPage else it }
+            } else {
+                cur.pages + prevPage
+            }
+            val updated = cur.copy(pages = replacedPages, updatedAtMs = System.currentTimeMillis())
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        } else {
+            val updated = InkNotebookEngine.undoLastStroke(cur, targetPage)
+            annotationNotebook = updated
+            vm.saveInkNotebook(updated)
+        }
+    }
+
+    fun redoPdfInk() {
+        val cur = annotationNotebook ?: return
+        val targetPage = if (pdfRedoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty()) lastAnnotatedPageIndex else currentPage
+        val stack = pdfRedoStacks[targetPage].orEmpty()
+        if (stack.isEmpty()) return
+        val nextPage = stack.last()
+        val curPage = cur.pages.firstOrNull { it.pageIndex == targetPage } ?: InkPage(targetPage)
+        pdfRedoStacks[targetPage] = stack.dropLast(1)
+        pdfUndoStacks[targetPage] = (pdfUndoStacks[targetPage].orEmpty() + curPage).takeLast(30)
+        val replacedPages = if (cur.pages.any { it.pageIndex == targetPage }) {
+            cur.pages.map { if (it.pageIndex == targetPage) nextPage else it }
+        } else {
+            cur.pages + nextPage
+        }
+        val updated = cur.copy(pages = replacedPages, updatedAtMs = System.currentTimeMillis())
+        annotationNotebook = updated
+        vm.saveInkNotebook(updated)
     }
 
     fun goToPage(target: Int) {
@@ -384,7 +509,7 @@ fun PdfViewerDialogScreen(
                         }
                     },
                 ) {
-                    Icon(Icons.Rounded.Link, contentDescription = tr("رابط Flexcil للصفحة"), tint = c.primary)
+                    Icon(Icons.Rounded.Link, contentDescription = tr("ربط الصفحة بملاحظة"), tint = c.primary)
                 }
                 IconButton(
                     onClick = {
@@ -397,9 +522,18 @@ fun PdfViewerDialogScreen(
                                 }
                             }
                             if (exported != null) {
+                                val (outFile, wasTruncated) = exported
+                                if (wasTruncated) {
+                                    Toast.makeText(
+                                        context,
+                                        trf("صفحة %1\$s / %2\$s", 250, pageCount),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                vm.markExternalPickerOrShareInFlight()
                                 com.moryjin.moriyumi.MoriyumiNoteTools.shareCacheFile(
                                     context = context,
-                                    file = exported,
+                                    file = outFile,
                                     mimeType = "application/pdf",
                                     chooserTitle = tr("تصدير PDF المعلَّق"),
                                 ).onFailure {
@@ -463,6 +597,9 @@ fun PdfViewerDialogScreen(
                                 pdfSearchBusy = true
                                 scope.launch(Dispatchers.IO) {
                                     val hits = runCatching {
+                                        if (!com.moryjin.moriyumi.IntentInputValidator.isSafeMediaSourceUri(uriString, context.packageName)) {
+                                            return@runCatching emptyList()
+                                        }
                                         context.contentResolver.openInputStream(Uri.parse(uriString))?.use { stream ->
                                             MoriyumiPdfEngine.searchPdfPages(context, stream, pdfSearchQuery).getOrDefault(emptyList())
                                         } ?: emptyList()
@@ -528,7 +665,7 @@ fun PdfViewerDialogScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = if (isHorizontalBookMode) Icons.Rounded.MenuBook else Icons.Rounded.ViewDay,
+                            imageVector = if (isHorizontalBookMode) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.ViewDay,
                             contentDescription = null,
                             tint = c.primary,
                             modifier = Modifier.size(14.dp),
@@ -576,6 +713,9 @@ fun PdfViewerDialogScreen(
                                 .onSuccess { (noteId, _) ->
                                     Toast.makeText(context, tr("تم استخراج النص كملاحظة"), Toast.LENGTH_SHORT).show()
                                     onOpenExtractedNote(noteId)
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: tr("تعذر استخراج النص من ملف PDF"), Toast.LENGTH_LONG).show()
                                 }
                         }
                     },
@@ -670,15 +810,26 @@ fun PdfViewerDialogScreen(
                 }
                 item {
                     IconButton(
-                        onClick = {
-                            val cur = annotationNotebook ?: return@IconButton
-                            val updated = InkNotebookEngine.undoLastStroke(cur, currentPage)
-                            annotationNotebook = updated
-                            vm.saveInkNotebook(updated)
-                        },
+                        onClick = { undoPdfInk() },
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("تراجع"), tint = c.foreground, modifier = Modifier.size(18.dp))
+                    }
+                }
+                item {
+                    val hasRedo = pdfRedoStacks[lastAnnotatedPageIndex].orEmpty().isNotEmpty() ||
+                        pdfRedoStacks[currentPage].orEmpty().isNotEmpty()
+                    IconButton(
+                        onClick = { redoPdfInk() },
+                        enabled = hasRedo,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Redo,
+                            contentDescription = tr("إعادة"),
+                            tint = if (hasRedo) c.foreground else c.muted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -715,9 +866,13 @@ fun PdfViewerDialogScreen(
                                         if (!swipeConsumed && zoom in 0.98f..1.02f && abs(pan.x) > abs(pan.y)) {
                                             swipeAccumX += pan.x
                                             if (abs(swipeAccumX) >= 92f) {
-                                                swipeConsumed = true
                                                 val goNext = if (isRtl) swipeAccumX > 0f else swipeAccumX < 0f
-                                                if (goNext) goToPage(currentPage + 1) else goToPage(currentPage - 1)
+                                                val targetPage = if (goNext) currentPage + 1 else currentPage - 1
+                                                swipeAccumX = 0f
+                                                if (targetPage in 0 until pageCount) {
+                                                    swipeConsumed = true
+                                                    goToPage(targetPage)
+                                                }
                                             }
                                         }
                                     }
@@ -739,11 +894,8 @@ fun PdfViewerDialogScreen(
                     val bmp = pageBitmapCache[pageIdx]
                     val pageInk = nbLocal?.pages?.firstOrNull { it.pageIndex == pageIdx } ?: InkPage(pageIdx)
                     if (bmp != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
-                            shadowElevation = 6.dp,
+                        val pageRatio = if (bmp.height > 0) (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.25f, 4.0f) else 0.72f
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
@@ -752,63 +904,64 @@ fun PdfViewerDialogScreen(
                                     translationX = offsetX
                                     translationY = offsetY
                                 },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = tr("صفحة PDF"),
-                                    contentScale = ContentScale.Fit,
-                                    colorFilter = pageColorFilter,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                // Subtle book spine shadow on the binding edge
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .width(14.dp)
-                                        .fillMaxHeight()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent),
-                                            ),
-                                        ),
-                                )
-                                if (annotateMode || pageInk.strokes.isNotEmpty() || pageInk.studyTapes.isNotEmpty()) {
-                                    InkAnnotationCanvasOverlay(
-                                        page = pageInk,
-                                        paperTemplate = null,
-                                        activeTool = if (annotateMode) activeTool else InkToolType.STUDY_TAPE,
-                                        activePreset = activePreset,
-                                        stylusOnlyLock = if (annotateMode) stylusOnlyLock else false,
-                                        onStrokeCommitted = { stroke ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
-                                        onEraseAt = { nx, ny ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
-                                        onAddStudyTape = { strip ->
-                                            if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
-                                        onToggleStudyTapeAt = { nx, ny ->
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.toggleStudyTapeAt(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
-                                        },
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, c.border.copy(alpha = 0.7f)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.aspectRatio(pageRatio),
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = tr("صفحة PDF"),
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = pageColorFilter,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    // Subtle book spine shadow on the binding edge
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .width(14.dp)
+                                            .fillMaxHeight()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent),
+                                                ),
+                                            ),
+                                    )
+                                    if (annotateMode || pageInk.strokes.isNotEmpty() || pageInk.studyTapes.isNotEmpty()) {
+                                        InkAnnotationCanvasOverlay(
+                                            page = pageInk,
+                                            paperTemplate = null,
+                                            activeTool = activeTool,
+                                            activePreset = activePreset,
+                                            stylusOnlyLock = stylusOnlyLock,
+                                            readOnly = !annotateMode,
+                                            onStrokeCommitted = { stroke ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.appendStroke(cur, pageIdx, stroke) }
+                                            },
+                                            onEraseAt = { nx, ny ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny) }
+                                            },
+                                            onAddStudyTape = { strip ->
+                                                if (!annotateMode) return@InkAnnotationCanvasOverlay
+                                                applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.addStudyTape(cur, pageIdx, strip) }
+                                            },
+                                            onToggleStudyTapeAt = { nx, ny ->
+                                                val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
+                                                val updated = InkNotebookEngine.toggleStudyTapeAt(cur, pageIdx, nx, ny)
+                                                annotationNotebook = updated
+                                                vm.saveInkNotebook(updated)
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -844,7 +997,7 @@ fun PdfViewerDialogScreen(
                         shadowElevation = 4.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(ratio.coerceIn(0.45f, 1.8f)),
+                            .aspectRatio(ratio.coerceIn(0.25f, 4.0f)),
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (bmp != null) {
@@ -859,29 +1012,21 @@ fun PdfViewerDialogScreen(
                                     InkAnnotationCanvasOverlay(
                                         page = pageInk,
                                         paperTemplate = null,
-                                        activeTool = if (annotateMode) activeTool else InkToolType.STUDY_TAPE,
+                                        activeTool = activeTool,
                                         activePreset = activePreset,
-                                        stylusOnlyLock = if (annotateMode) stylusOnlyLock else false,
+                                        stylusOnlyLock = stylusOnlyLock,
+                                        readOnly = !annotateMode,
                                         onStrokeCommitted = { stroke ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.appendStroke(cur, pageIdx, stroke)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.appendStroke(cur, pageIdx, stroke) }
                                         },
                                         onEraseAt = { nx, ny ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.eraseStrokesNear(cur, pageIdx, nx, ny) }
                                         },
                                         onAddStudyTape = { strip ->
                                             if (!annotateMode) return@InkAnnotationCanvasOverlay
-                                            val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
-                                            val updated = InkNotebookEngine.addStudyTape(cur, pageIdx, strip)
-                                            annotationNotebook = updated
-                                            vm.saveInkNotebook(updated)
+                                            applyPdfInkMutation(pageIdx) { cur -> InkNotebookEngine.addStudyTape(cur, pageIdx, strip) }
                                         },
                                         onToggleStudyTapeAt = { nx, ny ->
                                             val cur = annotationNotebook ?: return@InkAnnotationCanvasOverlay
@@ -1003,63 +1148,102 @@ private fun exportAnnotatedPdfFile(
     renderer: PdfRenderer,
     notebook: InkNotebook?,
     title: String,
-): File? = runCatching {
+): Pair<File, Boolean>? = runCatching {
     val doc = PdfDocument()
-    val total = renderer.pageCount.coerceAtMost(80)
-    for (i in 0 until total) {
-        renderer.openPage(i).use { srcPage ->
-            val w = srcPage.width.coerceIn(300, 1200)
-            val h = srcPage.height.coerceIn(400, 1600)
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bmp.eraseColor(AndroidColor.WHITE)
-            srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+    var activeOutPage: PdfDocument.Page? = null
+    try {
+        val rawTotal = renderer.pageCount
+        val total = rawTotal.coerceAtMost(250)
+        val wasTruncated = rawTotal > total
+        // Adaptive resolution & RGB_565 (50% lower native RAM) to prevent OOM on long 100–250 page PDFs
+        val maxW = when {
+            total > 120 -> 720f
+            total > 50 -> 960f
+            else -> 1200f
+        }
+        val maxH = when {
+            total > 120 -> 960f
+            total > 50 -> 1280f
+            else -> 1600f
+        }
+        for (i in 0 until total) {
+            renderer.openPage(i).use { srcPage ->
+                val pw = srcPage.width.coerceAtLeast(1).toFloat()
+                val ph = srcPage.height.coerceAtLeast(1).toFloat()
+                val scale = minOf(1.5f, maxW / pw, maxH / ph).coerceAtLeast(0.45f)
+                val w = (pw * scale).toInt().coerceIn(280, maxW.toInt())
+                val h = (ph * scale).toInt().coerceIn(280, maxH.toInt())
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+                try {
+                    bmp.eraseColor(AndroidColor.WHITE)
+                    srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
 
-            val pageInfo = PdfDocument.PageInfo.Builder(w, h, i + 1).create()
-            val outPage = doc.startPage(pageInfo)
-            val canvas: AndroidCanvas = outPage.canvas
-            canvas.drawBitmap(bmp, 0f, 0f, null)
+                    val pageInfo = PdfDocument.PageInfo.Builder(w, h, i + 1).create()
+                    val outPage = doc.startPage(pageInfo)
+                    activeOutPage = outPage
+                    val canvas: AndroidCanvas = outPage.canvas
+                    canvas.drawBitmap(bmp, 0f, 0f, null)
 
-            val inkPage = notebook?.pages?.firstOrNull { it.pageIndex == i }
-            inkPage?.strokes?.forEach { stroke ->
-                if (stroke.points.size >= 2) {
-                    val col = runCatching { AndroidColor.parseColor(stroke.colorHex) }.getOrDefault(AndroidColor.CYAN)
-                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                        style = AndroidPaint.Style.STROKE
-                        strokeCap = AndroidPaint.Cap.ROUND
-                        strokeJoin = AndroidPaint.Join.ROUND
-                        color = AndroidColor.argb(
-                            (stroke.alpha.coerceIn(0.15f, 1f) * 255).toInt(),
-                            AndroidColor.red(col),
-                            AndroidColor.green(col),
-                            AndroidColor.blue(col),
+                    val inkPage = notebook?.pages?.firstOrNull { it.pageIndex == i }
+                    inkPage?.strokes?.forEach { stroke ->
+                        val pts = stroke.points
+                        if (pts.isNotEmpty()) {
+                            val col = runCatching { AndroidColor.parseColor(stroke.colorHex) }.getOrDefault(AndroidColor.CYAN)
+                            val avgPressure = pts.map { it.pressure }.average().toFloat().coerceIn(0.45f, 1.8f)
+                            val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                                style = AndroidPaint.Style.STROKE
+                                strokeCap = AndroidPaint.Cap.ROUND
+                                strokeJoin = AndroidPaint.Join.ROUND
+                                color = AndroidColor.argb(
+                                    (stroke.alpha.coerceIn(0.15f, 1f) * 255).toInt(),
+                                    AndroidColor.red(col),
+                                    AndroidColor.green(col),
+                                    AndroidColor.blue(col),
+                                )
+                                strokeWidth = (stroke.widthNorm * w * avgPressure).coerceIn(2f, 40f)
+                            }
+                            if (pts.size == 1) {
+                                canvas.drawPoint(pts[0].x * w, pts[0].y * h, paint)
+                            } else {
+                                val path = AndroidPath().apply {
+                                    moveTo(pts.first().x * w, pts.first().y * h)
+                                    for (idx in 1 until pts.size) {
+                                        val prev = pts[idx - 1]
+                                        val curr = pts[idx]
+                                        val midX = ((prev.x + curr.x) * 0.5f) * w
+                                        val midY = ((prev.y + curr.y) * 0.5f) * h
+                                        quadTo(prev.x * w, prev.y * h, midX, midY)
+                                    }
+                                    lineTo(pts.last().x * w, pts.last().y * h)
+                                }
+                                canvas.drawPath(path, paint)
+                            }
+                        }
+                    }
+                    inkPage?.studyTapes?.filterNot { it.isRevealed }?.forEach { strip ->
+                        val col = runCatching { AndroidColor.parseColor(strip.colorHex) }.getOrDefault(AndroidColor.YELLOW)
+                        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = col }
+                        canvas.drawRoundRect(
+                            AndroidRectF(strip.x * w, strip.y * h, (strip.x + strip.width) * w, (strip.y + strip.height) * h),
+                            8f,
+                            8f,
+                            paint,
                         )
-                        strokeWidth = (stroke.widthNorm * w).coerceIn(2f, 36f)
                     }
-                    val path = AndroidPath().apply {
-                        moveTo(stroke.points.first().x * w, stroke.points.first().y * h)
-                        stroke.points.drop(1).forEach { pt -> lineTo(pt.x * w, pt.y * h) }
-                    }
-                    canvas.drawPath(path, paint)
+                    doc.finishPage(outPage)
+                    activeOutPage = null
+                } finally {
+                    if (!bmp.isRecycled) bmp.recycle()
                 }
             }
-            inkPage?.studyTapes?.filterNot { it.isRevealed }?.forEach { strip ->
-                val col = runCatching { AndroidColor.parseColor(strip.colorHex) }.getOrDefault(AndroidColor.YELLOW)
-                val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = col }
-                canvas.drawRoundRect(
-                    AndroidRectF(strip.x * w, strip.y * h, (strip.x + strip.width) * w, (strip.y + strip.height) * h),
-                    8f,
-                    8f,
-                    paint,
-                )
-            }
-            doc.finishPage(outPage)
-            bmp.recycle()
         }
+        val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "vaelith_annotated" }
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
+        outFile.outputStream().use { doc.writeTo(it) }
+        outFile to wasTruncated
+    } finally {
+        activeOutPage?.let { p -> runCatching { doc.finishPage(p) } }
+        runCatching { doc.close() }
     }
-    val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(32).ifBlank { "moriyumi_annotated" }
-    val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-    val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.pdf")
-    outFile.outputStream().use { doc.writeTo(it) }
-    doc.close()
-    outFile
 }.getOrNull()

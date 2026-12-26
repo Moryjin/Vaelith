@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -268,6 +269,7 @@ private data class EditorAsyncIndex(
     val readingBlocks: List<ReadingBlock> = emptyList(),
     val checklistItems: List<ChecklistLineItem> = emptyList(),
     val audioMarkers: List<AudioTimestampMarker> = emptyList(),
+    val resolvedReadingText: String = "",
 )
 
 private const val MASSIVE_TEXT_THRESHOLD_CHARS = 18_000
@@ -292,6 +294,7 @@ fun NoteEditorScreen(
     onBack: () -> Unit,
     onOpenNote: (String) -> Unit,
     onOpenFocusTimer: () -> Unit = {},
+    onOpenSoundscapes: () -> Unit = {},
     enableSharedTransitions: Boolean = true,
 ) {
     val c = MoriyumiTheme.colors
@@ -303,6 +306,7 @@ fun NoteEditorScreen(
     val focusSession by vm.focusSession.collectAsStateWithLifecycle()
     val allSummaries by vm.activeSummaries.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val vaultTags by vm.tags.collectAsStateWithLifecycle()
     val snapshots by vm.observeSnapshots(noteId).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var loadedNote by remember(noteId) { mutableStateOf<NoteItem?>(null) }
@@ -315,7 +319,7 @@ fun NoteEditorScreen(
     var attachments by remember(noteId) { mutableStateOf<List<NoteAttachment>>(emptyList()) }
     var noteKind by remember(noteId) { mutableStateOf(NoteKind.TEXT) }
     var checklistItems by remember(noteId) { mutableStateOf<List<ChecklistItem>>(emptyList()) }
-    var initialWordCount by remember(noteId) { mutableStateOf(0) }
+    var initialWordCount by remember(noteId) { mutableIntStateOf(0) }
     // H4: Track elapsed seconds in a non-state holder so the 1s timer never recomposes the entire editor!
     val elapsedSecHolder = remember(noteId) { LongArray(1) }
     var hasUnsavedChanges by remember(noteId) { mutableStateOf(false) }
@@ -331,13 +335,22 @@ fun NoteEditorScreen(
     var showBookCompiler by remember(noteId) { mutableStateOf(false) }
     var showPowerProperties by remember(noteId) { mutableStateOf(false) }
     var showQuoteCardStudio by remember(noteId) { mutableStateOf(false) }
+    var showNeonPowerSheet by remember(noteId) { mutableStateOf(false) }
     var showTableBuilder by remember(noteId) { mutableStateOf(false) }
     var showProofreadDialog by remember(noteId) { mutableStateOf(false) }
     var showPageStyleDialog by remember(noteId) { mutableStateOf(false) }
     var showDocStatsDialog by remember(noteId) { mutableStateOf(false) }
     var showAutoToc by remember(noteId) { mutableStateOf(false) }
-    var bionicReadingEnabled by remember(noteId) { mutableStateOf(false) }
+    val bionicReadingEnabled = settings.bionicReadingEnabled
     var isSecretUnlockedInSession by remember(noteId) { mutableStateOf(false) }
+    val secretSessionEpoch by vm.secretSessionEpoch.collectAsState()
+    val viewingUnlockedSecret = loadedNote?.isSecretLocked == true && isSecretUnlockedInSession
+    DisposableEffect(viewingUnlockedSecret) {
+        if (viewingUnlockedSecret) vm.acquireSensitiveScreenFlag()
+        onDispose {
+            if (viewingUnlockedSecret) vm.releaseSensitiveScreenFlag()
+        }
+    }
     var secretUnlockPin by remember(noteId) { mutableStateOf("") }
     var secretUnlockError by remember(noteId) { mutableStateOf<String?>(null) }
     var secretUnlockBusy by remember(noteId) { mutableStateOf(false) }
@@ -362,30 +375,41 @@ fun NoteEditorScreen(
     var sections by remember(noteId) { mutableStateOf<List<DocumentSection>>(emptyList()) }
     var activeSectionDraft by remember(noteId) { mutableStateOf("") }
     var activeSectionDirty by remember(noteId) { mutableStateOf(false) }
+    var massiveEditTextRef by remember { mutableStateOf<EditText?>(null) }
 
     val speechToTextLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            val rawSpoken = matches?.firstOrNull()?.trim().orEmpty()
+            val spoken = runCatching {
+                com.moryjin.moriyumi.core.data.VoicePunctuationProcessor.process(rawSpoken)
+            }.getOrDefault(rawSpoken)
             if (spoken.isNotEmpty()) {
-                if (useSectionedMode) {
+                if (useSectionedMode && sections.isNotEmpty()) {
                     val prefix = if (activeSectionDraft.isNotEmpty() && !activeSectionDraft.last().isWhitespace()) " " else ""
                     activeSectionDraft += prefix + spoken
                     activeSectionDirty = true
+                    hasUnsavedChanges = true
                 } else {
                     val cur = bodyField.text
-                    val pos = bodyField.selection.start.coerceIn(0, cur.length)
-                    val endPos = bodyField.selection.end.coerceIn(pos, cur.length)
+                    val nativeEt = if (cur.length >= MASSIVE_TEXT_THRESHOLD_CHARS) massiveEditTextRef else null
+                    val rawStart = nativeEt?.selectionStart?.takeIf { it >= 0 } ?: bodyField.selection.start
+                    val rawEnd = nativeEt?.selectionEnd?.takeIf { it >= 0 } ?: bodyField.selection.end
+                    val pos = minOf(rawStart, rawEnd).coerceIn(0, cur.length)
+                    val endPos = maxOf(rawStart, rawEnd).coerceIn(pos, cur.length)
                     val needsLeadSpace = pos > 0 && !cur[pos - 1].isWhitespace()
                     val needsTrailSpace = endPos < cur.length && !cur[endPos].isWhitespace()
                     val snippet = (if (needsLeadSpace) " " else "") + spoken + (if (needsTrailSpace) " " else "")
+                    if (undoStack.size >= 50) undoStack.removeAt(0)
                     undoStack.add(cur)
                     redoStack.clear()
                     val nextText = cur.substring(0, pos) + snippet + cur.substring(endPos)
                     lastRecordedUndoText = nextText
                     bodyField = TextFieldValue(nextText, TextRange(pos + snippet.length))
+                    externalEditVersion += 1
+                    hasUnsavedChanges = true
                 }
                 Toast.makeText(context, tr("تم تحويل الصوت إلى نص وإدراجه في الملاحظة"), Toast.LENGTH_SHORT).show()
             }
@@ -415,20 +439,26 @@ fun NoteEditorScreen(
     var viewingPdfAttachment by remember { mutableStateOf<NoteAttachment?>(null) }
 
     var isRecording by remember { mutableStateOf(false) }
-    var isSpeaking by remember { mutableStateOf(false) }
+    val isSpeaking by vm.ttsEngine.isSpeaking.collectAsStateWithLifecycle()
+    var pendingScrollToHeading by remember(noteId) { mutableStateOf<String?>(null) }
 
     val readingListState = rememberLazyListState()
     val editScrollState = rememberScrollState()
     val smoothFling = rememberVaelithSmoothFlingBehavior()
-    var massiveEditTextRef by remember { mutableStateOf<EditText?>(null) }
     var massiveScrollFraction by remember { mutableStateOf(0f) }
     var massiveIsScrollable by remember { mutableStateOf(false) }
     var massiveScrollPing by remember { mutableStateOf(0) }
 
+    var isTrashedOut by remember(noteId) { mutableStateOf(false) }
+    var noteLoadFinished by remember(noteId) { mutableStateOf(false) }
+
+    val externalMutations by vm.externallyMutatedNoteIds.collectAsState()
+
     LaunchedEffect(noteId) {
-        vm.openTab(noteId)
-        val n = vm.storage.getNoteById(noteId)
-        if (n != null) {
+        noteLoadFinished = false
+        val n = vm.loadNoteById(noteId)
+        if (n != null && !n.isTrashed) {
+            vm.openTab(noteId)
             loadedNote = n
             title = n.title
             bodyField = TextFieldValue(n.content, selection = TextRange(0))
@@ -443,6 +473,23 @@ fun NoteEditorScreen(
             initialWordCount = n.wordCount
             elapsedSecHolder[0] = n.timeSpentSec
             useSectionedMode = n.content.length >= MASSIVE_TEXT_THRESHOLD_CHARS
+        } else {
+            loadedNote = null
+        }
+        noteLoadFinished = true
+    }
+
+    // Reload fresh note content if Vault-Wide Find & Replace mutated this open note (e.g. tablet split-view)
+    LaunchedEffect(externalMutations) {
+        val (ts, ids) = externalMutations
+        if (ts > 0L && noteId in ids) {
+            val fresh = vm.loadNoteById(noteId)
+            if (fresh != null && !fresh.isTrashed && fresh.content != bodyField.text) {
+                loadedNote = fresh
+                bodyField = TextFieldValue(fresh.content, selection = TextRange(0))
+                externalEditVersion += 1
+                lastRecordedUndoText = fresh.content
+            }
         }
     }
 
@@ -508,9 +555,10 @@ fun NoteEditorScreen(
     }
 
     fun applyTextMutation(newText: String, cursorPos: Int = newText.length) {
-        if (newText != bodyField.text) {
+        val currentBody = flushActiveSectionToBody()
+        if (newText != currentBody) {
             if (undoStack.size >= 50) undoStack.removeAt(0)
-            undoStack.add(bodyField.text)
+            undoStack.add(currentBody)
             redoStack.clear()
             lastRecordedUndoText = newText
             bodyField = TextFieldValue(newText, TextRange(cursorPos.coerceIn(0, newText.length)))
@@ -518,12 +566,18 @@ fun NoteEditorScreen(
         }
     }
 
-    fun persistCurrent(recordVersionSnapshot: Boolean = false) {
-        val base = loadedNote ?: return
+    fun isDirtyNow(): Boolean = hasUnsavedChanges || activeSectionDirty
+
+    fun buildNoteForPersist(): NoteItem? {
+        if (isTrashedOut) return null
+        val base = loadedNote ?: return null
         // SEC-03: Never overwrite encrypted secret note payload while locked or unverified!
-        if (base.isSecretLocked && (!isSecretUnlockedInSession || base.isLockedContentUnavailable)) return
+        if (base.isSecretLocked && (!isSecretUnlockedInSession || base.isLockedContentUnavailable)) return null
+        // Never overwrite or snapshot a sealed Time Capsule before its unlock time
+        val unlockAt = base.timeCapsuleUnlockAtMs
+        if (unlockAt != null && unlockAt > System.currentTimeMillis() && !timeCapsuleEarlyOpened) return null
         val contentText = flushActiveSectionToBody()
-        val next = base.copy(
+        return base.copy(
             title = title,
             content = contentText,
             folderId = folderId,
@@ -534,16 +588,37 @@ fun NoteEditorScreen(
             checklistItems = checklistItems,
             timeSpentSec = elapsedSecHolder[0],
         )
+    }
+
+    fun persistCurrent(recordVersionSnapshot: Boolean = false) {
+        val base = loadedNote ?: return
+        val next = buildNoteForPersist() ?: return
         loadedNote = next
         vm.saveNoteWithGamification(next, initialWordCount)
-        if (contentText.contains("::")) {
-            vm.syncFlashcardsForNote(noteId, contentText)
+        if (!base.isSecretLocked && (next.content.contains("::") || base.content.contains("::"))) {
+            vm.syncFlashcardsForNote(noteId, next.content)
         }
         initialWordCount = next.wordCount
         hasUnsavedChanges = false
         autoSavedOnce = true
-        if (recordVersionSnapshot) {
-            vm.recordSnapshot(noteId, title, contentText)
+        if (recordVersionSnapshot && !base.isSecretLocked) {
+            vm.recordSnapshot(noteId, title, next.content)
+        }
+    }
+
+    suspend fun persistCurrentAndAwait(recordVersionSnapshot: Boolean = false) {
+        val base = loadedNote ?: return
+        val next = buildNoteForPersist() ?: return
+        loadedNote = next
+        vm.saveNoteAndFlush(next, initialWordCount)
+        if (!base.isSecretLocked && (next.content.contains("::") || base.content.contains("::"))) {
+            vm.syncFlashcardsForNote(noteId, next.content)
+        }
+        initialWordCount = next.wordCount
+        hasUnsavedChanges = false
+        autoSavedOnce = true
+        if (recordVersionSnapshot && !base.isSecretLocked) {
+            vm.recordSnapshot(noteId, title, next.content)
         }
     }
 
@@ -569,7 +644,7 @@ fun NoteEditorScreen(
     LaunchedEffect(noteId) {
         while (true) {
             delay(15_000L)
-            if (loadedNote != null && hasUnsavedChanges) {
+            if (loadedNote != null && isDirtyNow()) {
                 persistCurrent()
             }
         }
@@ -578,31 +653,56 @@ fun NoteEditorScreen(
     // Layer 3: Immediate auto-save flush when app moves to background / screen turns off
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, noteId) {
+        vm.registerPreLockFlushHandler {
+            if (!isTrashedOut && loadedNote != null && isDirtyNow()) {
+                persistCurrent()
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                if (loadedNote != null && hasUnsavedChanges) {
+                if (loadedNote != null && isDirtyNow()) {
                     persistCurrent()
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            vm.registerPreLockFlushHandler(null)
             lifecycleOwner.lifecycle.removeObserver(observer)
-            persistCurrent(recordVersionSnapshot = true)
+            if (!isTrashedOut && (isDirtyNow() || autoSavedOnce)) {
+                persistCurrent(recordVersionSnapshot = true)
+            }
             if (isSpeaking) vm.ttsEngine.stop()
-            if (isRecording) vm.voiceRecorder.stopRecording()
+            if (isRecording) {
+                // Clean up in-progress voice recording so no orphaned .m4a file leaks on disk
+                val stopped = vm.voiceRecorder.stopRecording().getOrNull()
+                if (stopped != null) {
+                    runCatching { java.io.File(stopped.filePath).delete() }
+                }
+            }
         }
     }
+
+    fun buildExportBodyWithChecklists(baseText: String): String = buildString {
+        if (baseText.isNotBlank()) append(baseText.trim())
+        if (checklistItems.isNotEmpty()) {
+            if (isNotEmpty()) append("\n\n")
+            checklistItems.forEach { item ->
+                append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text.trim()).append('\n')
+            }
+        }
+    }.trim()
 
     // Export Launchers: Arabic RTL PDF, Microsoft Word (.docx), and Markdown (.md)
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = buildExportBodyWithChecklists(flushActiveSectionToBody())
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    MoriyumiPdfEngine.exportArabicRtlPdf(title, bodyField.text, out)
+                    MoriyumiPdfEngine.exportArabicRtlPdf(title, exportText, out)
                 } ?: error(tr("تعذر إنشاء ملف PDF"))
             }
             withContext(Dispatchers.Main) {
@@ -619,10 +719,12 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
+        val exportChecks = checklistItems
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    MoriyumiDocxEngine.exportDocx(deriveDisplayTitle(title, bodyField.text), bodyField.text, out)
+                    MoriyumiDocxEngine.exportDocx(deriveDisplayTitle(title, exportText), exportText, out, exportChecks)
                 } ?: error(tr("تعذر إنشاء ملف Word"))
             }
             withContext(Dispatchers.Main) {
@@ -639,13 +741,71 @@ fun NoteEditorScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAudioPermissionRationale by remember { mutableStateOf(false) }
 
+    // SEC-03 / B5-01: When activeDek is wiped (app backgrounded/locked), immediately close ALL open
+    // editor modals/sheets, scrub plaintext memory buffers, and stop TTS/audio so nothing leaks over the lock gate.
+    LaunchedEffect(secretSessionEpoch) {
+        if (secretSessionEpoch > 0L) {
+            isSecretUnlockedInSession = false
+            if (loadedNote?.isSecretLocked == true) {
+                showNeonPowerSheet = false
+                showExportSheet = false
+                showQuoteCardStudio = false
+                showProofreadDialog = false
+                showOutlineSheet = false
+                showAutoToc = false
+                showDocStatsDialog = false
+                showSnapshotsSheet = false
+                showPowerProperties = false
+                showRenameDialog = false
+                showDeleteConfirm = false
+                showTableBuilder = false
+                showLocalGraphSheet = false
+                showBookCompiler = false
+                showTemplatesDialog = false
+                showFolderSheet = false
+                showPageStyleDialog = false
+                viewingImageLightbox = null
+                viewingPdfAttachment = null
+                viewingPdfInitialPage = null
+                pendingDeleteAttachment = null
+                showFindReplace = false
+                findQuery = ""
+                replaceQuery = ""
+
+                title = ""
+                bodyField = TextFieldValue("")
+                externalEditVersion += 1
+                activeSectionDraft = ""
+                sections = emptyList()
+                activeSectionDirty = false
+                undoStack.clear()
+                redoStack.clear()
+                lastRecordedUndoText = ""
+                attachments = emptyList()
+                checklistItems = emptyList()
+                hasUnsavedChanges = false
+
+                vm.ttsEngine.stop()
+                vm.voiceRecorder.stopPlayback()
+                if (isRecording) {
+                    isRecording = false
+                    val stopped = vm.voiceRecorder.stopRecording().getOrNull()
+                    if (stopped != null) {
+                        runCatching { java.io.File(stopped.filePath).delete() }
+                    }
+                }
+            }
+        }
+    }
+
     val txtExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = buildExportBodyWithChecklists(flushActiveSectionToBody())
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val txt = MoriyumiNoteTools.exportPlainText(deriveDisplayTitle(title, bodyField.text), bodyField.text)
+                val txt = MoriyumiNoteTools.exportPlainText(deriveDisplayTitle(title, exportText), exportText)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(txt.toByteArray(Charsets.UTF_8)) }
                     ?: error(tr("تعذر إنشاء ملف TXT"))
             }
@@ -663,9 +823,11 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val exportText = flushActiveSectionToBody()
+        val exportChecks = checklistItems
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, bodyField.text)
+                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, exportText, exportChecks)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(md.toByteArray(Charsets.UTF_8)) }
                     ?: error(tr("تعذر إنشاء ملف Markdown"))
             }
@@ -699,12 +861,16 @@ fun NoteEditorScreen(
         }
         val name = resolveUriDisplayName(uri, tr("مرفق"))
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        val lowerName = name.lowercase(Locale.ROOT)
+        val isImageExt = lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ||
+            lowerName.endsWith(".webp") || lowerName.endsWith(".gif") || lowerName.endsWith(".bmp") || lowerName.endsWith(".heic")
         val type = when {
-            mime.contains("pdf", true) || name.endsWith(".pdf", true) -> AttachmentType.PDF
-            mime.contains("wordprocessingml", true) || name.endsWith(".docx", true) -> AttachmentType.DOCX
-            name.endsWith(".md", true) -> AttachmentType.MARKDOWN
-            mime.startsWith("audio/", true) || name.endsWith(".mp3", true) || name.endsWith(".m4a", true) -> AttachmentType.AUDIO
-            else -> AttachmentType.IMAGE
+            mime.contains("pdf", true) || lowerName.endsWith(".pdf") -> AttachmentType.PDF
+            mime.contains("wordprocessingml", true) || lowerName.endsWith(".docx") -> AttachmentType.DOCX
+            lowerName.endsWith(".md") -> AttachmentType.MARKDOWN
+            mime.startsWith("audio/", true) || lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a") || lowerName.endsWith(".ogg") || lowerName.endsWith(".wav") -> AttachmentType.AUDIO
+            mime.startsWith("image/", true) || isImageExt -> AttachmentType.IMAGE
+            else -> AttachmentType.MARKDOWN
         }
         val added = NoteAttachment(
             id = "att-${UUID.randomUUID()}",
@@ -744,8 +910,12 @@ fun NoteEditorScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            vm.voiceRecorder.startRecording()
-            isRecording = true
+            val started = vm.voiceRecorder.startRecording()
+            if (started.isSuccess) {
+                isRecording = true
+            } else {
+                Toast.makeText(context, started.exceptionOrNull()?.message ?: tr("تعذر بدء التسجيل الصوتي"), Toast.LENGTH_SHORT).show()
+            }
         } else {
             Toast.makeText(context, tr("يرجى منح إذن الميكروفون لتسجيل الملاحظات الصوتية"), Toast.LENGTH_SHORT).show()
         }
@@ -757,18 +927,23 @@ fun NoteEditorScreen(
         val textSnapshot = bodyField.text
         val readingModeNow = isReadingMode
         if (textSnapshot.length > 4_000) delay(280L)
+        val resolvedReading = if (readingModeNow && textSnapshot.contains("![[")) {
+            vm.resolveTransclusionsForReading(textSnapshot, rootTitle = title)
+        } else {
+            textSnapshot
+        }
         val computed = withContext(Dispatchers.Default) {
             val wc = countWords(textSnapshot)
             val mins = estimateReadingTimeMinutes(textSnapshot)
             val links = if (textSnapshot.contains("[[")) MoriyumiKnowledgeEngine.extractWikiLinks(textSnapshot) else emptyList()
             val tags = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractInlineTags(textSnapshot) else emptyList()
             val outlineList = if (textSnapshot.contains("#")) MoriyumiKnowledgeEngine.extractOutline(textSnapshot) else emptyList()
-            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(textSnapshot) else emptyList()
+            val blocks = if (readingModeNow) MoriyumiKnowledgeEngine.parseReadingBlocks(resolvedReading) else emptyList()
             val checks = if (textSnapshot.contains("[ ]") || textSnapshot.contains("[x]", true)) {
                 MoriyumiNoteTools.parseChecklistItems(textSnapshot)
             } else emptyList()
             val markers = if (textSnapshot.contains("[⏱")) AudioMarkerParser.extractMarkers(textSnapshot) else emptyList()
-            EditorAsyncIndex(wc, mins, links, tags, outlineList, blocks, checks, markers)
+            EditorAsyncIndex(wc, mins, links, tags, outlineList, blocks, checks, markers, resolvedReading)
         }
         asyncIndex = computed
     }
@@ -820,8 +995,12 @@ fun NoteEditorScreen(
     }
     val wikiSuggestions = remember(activeWikiQuery, allSummaries, noteId) {
         val q = activeWikiQuery ?: return@remember emptyList()
+        val nowMs = System.currentTimeMillis()
         allSummaries.filter {
-            it.id != noteId && !it.isSecretLocked && deriveDisplayTitle(it.title, it.excerpt).isNotBlank() &&
+            it.id != noteId &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                deriveDisplayTitle(it.title, it.excerpt).isNotBlank() &&
                 (q.query.isBlank() || deriveDisplayTitle(it.title, it.excerpt).contains(q.query, ignoreCase = true))
         }.take(6)
     }
@@ -832,8 +1011,9 @@ fun NoteEditorScreen(
     }
 
     val existingTitlesLower = remember(allSummaries) {
+        val nowMs = System.currentTimeMillis()
         allSummaries.asSequence()
-            .filterNot { it.isSecretLocked }
+            .filter { !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
             .map { deriveDisplayTitle(it.title, it.excerpt).trim().lowercase() }
             .filter { it.isNotBlank() }
             .toHashSet()
@@ -847,10 +1027,33 @@ fun NoteEditorScreen(
         }
     }
 
+    // Scroll Reading Mode to any heading selected from Outline or Auto TOC once readingBlocks finish parsing
+    LaunchedEffect(isReadingMode, asyncIndex.readingBlocks, pendingScrollToHeading) {
+        val target = pendingScrollToHeading ?: return@LaunchedEffect
+        if (!isReadingMode || asyncIndex.readingBlocks.isEmpty()) return@LaunchedEffect
+        val blockIdx = asyncIndex.readingBlocks.indexOfFirst { block ->
+            block is ReadingBlock.Heading && block.text.trim().equals(target.trim(), ignoreCase = true)
+        }
+        if (blockIdx >= 0) {
+            val headerOffset = 1 + (if (noteKind == NoteKind.CHECKLIST && checklistItems.isNotEmpty()) 1 else 0)
+            readingListState.animateScrollToItem(blockIdx + headerOffset)
+            pendingScrollToHeading = null
+        }
+    }
+
     fun insertAtCursor(snippet: String) {
+        if (useSectionedMode && sections.isNotEmpty()) {
+            activeSectionDraft = if (activeSectionDraft.isEmpty()) snippet else activeSectionDraft + snippet
+            activeSectionDirty = true
+            hasUnsavedChanges = true
+            return
+        }
         val txt = bodyField.text
-        val start = bodyField.selection.start.coerceIn(0, txt.length)
-        val end = bodyField.selection.end.coerceIn(0, txt.length)
+        val nativeEt = if (isMassiveText) massiveEditTextRef else null
+        val rawStart = nativeEt?.selectionStart?.takeIf { it >= 0 } ?: bodyField.selection.start
+        val rawEnd = nativeEt?.selectionEnd?.takeIf { it >= 0 } ?: bodyField.selection.end
+        val start = minOf(rawStart, rawEnd).coerceIn(0, txt.length)
+        val end = maxOf(rawStart, rawEnd).coerceIn(start, txt.length)
         val updated = txt.substring(0, start) + snippet + txt.substring(end)
         applyTextMutation(updated, start + snippet.length)
     }
@@ -891,20 +1094,44 @@ fun NoteEditorScreen(
     val isPaperSheetFrame = hasCustomPaperTint || isWordTheme
     val editorLineHeightSp = settings.fontSizeSp * settings.resolvedWritingLineSpacing.multiplier
     val editorTextAlign = when (settings.resolvedWritingTextAlign) {
-        WritingTextAlign.START -> TextAlign.Start
+        WritingTextAlign.RIGHT -> TextAlign.Right
         WritingTextAlign.CENTER -> TextAlign.Center
+        WritingTextAlign.LEFT -> TextAlign.Left
         WritingTextAlign.JUSTIFY -> TextAlign.Justify
+        WritingTextAlign.START -> TextAlign.Start
+    }
+    @android.annotation.SuppressLint("RtlHardcoded")
+    val editorNativeGravity = when (settings.resolvedWritingTextAlign) {
+        WritingTextAlign.RIGHT -> Gravity.TOP or Gravity.RIGHT
+        WritingTextAlign.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        WritingTextAlign.LEFT -> Gravity.TOP or Gravity.LEFT
+        WritingTextAlign.JUSTIFY, WritingTextAlign.START -> Gravity.TOP or Gravity.START
     }
     val actualCharCount = remember(bodyField.text) { bodyField.text.length }
     val attachedPdfBooks = remember(attachments) { attachments.filter { it.type == AttachmentType.PDF } }
     val attachedVoiceNotes = remember(attachments) { attachments.filter { it.type == AttachmentType.AUDIO } }
     val attachedImages = remember(attachments) { attachments.filter { it.type == AttachmentType.IMAGE } }
-    val editorFontFamily = when (settings.resolvedWritingFontFamily) {
-        WritingFontFamily.SERIF -> FontFamily.Serif
-        WritingFontFamily.MONO -> FontFamily.Monospace
-        WritingFontFamily.SANS -> FontFamily.SansSerif
+    val customEditorTypeface by androidx.compose.runtime.produceState<Typeface?>(
+        initialValue = null,
+        key1 = settings.activeCustomFontId,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            com.moryjin.moriyumi.media.VaelithCustomFontManager.loadTypefaceOrNull(context, settings.activeCustomFontId)
+        }
     }
-    val editorNativeTypeface = when (settings.resolvedWritingFontFamily) {
+    val editorFontFamily = remember(customEditorTypeface, settings.resolvedWritingFontFamily) {
+        val customTf = customEditorTypeface
+        if (customTf != null) {
+            FontFamily(customTf)
+        } else {
+            when (settings.resolvedWritingFontFamily) {
+                WritingFontFamily.SERIF -> FontFamily.Serif
+                WritingFontFamily.MONO -> FontFamily.Monospace
+                WritingFontFamily.SANS -> FontFamily.SansSerif
+            }
+        }
+    }
+    val editorNativeTypeface = customEditorTypeface ?: when (settings.resolvedWritingFontFamily) {
         WritingFontFamily.SERIF -> Typeface.SERIF
         WritingFontFamily.MONO -> Typeface.MONOSPACE
         WritingFontFamily.SANS -> Typeface.SANS_SERIF
@@ -917,6 +1144,11 @@ fun NoteEditorScreen(
         }
     }
 
+    val sealedUntilMs = loadedNote?.timeCapsuleUnlockAtMs
+    val isTimeCapsuleSealed = sealedUntilMs != null && sealedUntilMs > System.currentTimeMillis() && !timeCapsuleEarlyOpened
+    val isSecretGated = loadedNote?.isSecretLocked == true && !isSecretUnlockedInSession
+    val isContentBlocked = isTimeCapsuleSealed || isSecretGated
+
     Column(modifier = rootContainerModifier) {
         // 1. Open Document Tabs Strip (hides cleanly in Focus/Zen Mode)
         AnimatedVisibility(
@@ -924,6 +1156,7 @@ fun NoteEditorScreen(
             enter = expandVertically(MoriyumiMotion.snappySpring()) + fadeIn(),
             exit = shrinkVertically(MoriyumiMotion.snappySpring()) + fadeOut(),
         ) {
+            val tabNowMs = System.currentTimeMillis()
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -933,6 +1166,7 @@ fun NoteEditorScreen(
             ) {
                 items(openTabNotes, key = { it.id }) { tabNote ->
                     val active = tabNote.id == noteId
+                    val tabCapsuleSealed = (tabNote.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > tabNowMs
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (active) c.surfaceTint else c.background.copy(alpha = 0.55f),
@@ -952,7 +1186,11 @@ fun NoteEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = if (tabNote.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(tabNote.title, tabNote.excerpt),
+                                text = when {
+                                    tabNote.isSecretLocked -> tr("ملاحظة سرّية")
+                                    tabCapsuleSealed -> tabNote.title.ifBlank { tr("⏳ كبسولة زمنية مختومة") }
+                                    else -> deriveDisplayTitle(tabNote.title, tabNote.excerpt)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) c.primary else c.muted,
@@ -972,10 +1210,30 @@ fun NoteEditorScreen(
             }
         }
 
-        val sealedUntilMs = loadedNote?.timeCapsuleUnlockAtMs
-        val isTimeCapsuleSealed = sealedUntilMs != null && sealedUntilMs > System.currentTimeMillis() && !timeCapsuleEarlyOpened
-        val isSecretGated = loadedNote?.isSecretLocked == true && !isSecretUnlockedInSession
-        val isContentBlocked = isTimeCapsuleSealed || isSecretGated
+        if (noteLoadFinished && loadedNote == null) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = tr("الملاحظة غير موجودة أو تم حذفها"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.foreground,
+                    )
+                    Button(
+                        onClick = onBack,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary),
+                    ) {
+                        Text(tr("رجوع"))
+                    }
+                }
+            }
+            return@Column
+        }
 
         // 2. Slim Minimalist Top Header (zero clipped icons — all tools live in ONE collapsible top bar below)
         Row(
@@ -1079,20 +1337,26 @@ fun NoteEditorScreen(
             hasFolder = folderId != null,
             isFindOpen = showFindReplace,
             isFocusActive = focusSession.isActive,
+            currentTextAlign = settings.resolvedWritingTextAlign,
+            onSelectTextAlign = { vm.setWritingTextAlign(it) },
             onUndo = {
                 if (undoStack.isNotEmpty()) {
+                    val current = flushActiveSectionToBody()
                     val prev = undoStack.removeAt(undoStack.lastIndex)
-                    redoStack.add(bodyField.text)
+                    redoStack.add(current)
                     lastRecordedUndoText = prev
                     bodyField = TextFieldValue(prev, TextRange(prev.length))
+                    externalEditVersion += 1
                 }
             },
             onRedo = {
                 if (redoStack.isNotEmpty()) {
+                    val current = flushActiveSectionToBody()
                     val next = redoStack.removeAt(redoStack.lastIndex)
-                    undoStack.add(bodyField.text)
+                    undoStack.add(current)
                     lastRecordedUndoText = next
                     bodyField = TextFieldValue(next, TextRange(next.length))
+                    externalEditVersion += 1
                 }
             },
             onInsert = { insertAtCursor(it) },
@@ -1109,6 +1373,7 @@ fun NoteEditorScreen(
                     putExtra(RecognizerIntent.EXTRA_PROMPT, tr("تحدّث الآن لإملاء النص في ملاحظتك…"))
                 }
                 try {
+                    vm.markExternalPickerOrShareInFlight()
                     speechToTextLauncher.launch(intent)
                 } catch (_: ActivityNotFoundException) {
                     Toast.makeText(context, tr("لا يوجد محرّك إملاء صوتي مثبّت على الجهاز"), Toast.LENGTH_LONG).show()
@@ -1117,7 +1382,10 @@ fun NoteEditorScreen(
             onOpenProofread = { showProofreadDialog = true },
             onOpenPageStyle = { showPageStyleDialog = true },
             onOpenDocStats = { showDocStatsDialog = true },
-            onAttachPdfBook = { attachPdfBookLauncher.launch(arrayOf("application/pdf")) },
+            onAttachPdfBook = {
+                vm.markExternalPickerOrShareInFlight()
+                attachPdfBookLauncher.launch(arrayOf("application/pdf"))
+            },
             onOpenTemplates = { showTemplatesDialog = true },
             onToggleFindReplace = { showFindReplace = !showFindReplace },
             onOpenOutline = { showOutlineSheet = true },
@@ -1126,18 +1394,26 @@ fun NoteEditorScreen(
             onToggleSpeak = {
                 if (isSpeaking) {
                     vm.ttsEngine.stop()
-                    isSpeaking = false
                 } else {
-                    vm.ttsEngine.speak(bodyField.text.take(3500))
-                    isSpeaking = true
+                    vm.ttsEngine.speak(flushActiveSectionToBody().take(3500))
                 }
             },
             onOpenPowerProperties = { showPowerProperties = true },
             onToggleChecklist = { noteKind = if (noteKind == NoteKind.CHECKLIST) NoteKind.TEXT else NoteKind.CHECKLIST },
-            onOpenQuoteCard = { showQuoteCardStudio = true },
+            onOpenQuoteCard = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showQuoteCardStudio = true
+            },
+            onOpenNeonTools = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showNeonPowerSheet = true
+            },
             onOpenFocusTimer = onOpenFocusTimer,
             onOpenLocalGraph = { showLocalGraphSheet = true },
-            onOpenSnapshots = { showSnapshotsSheet = true },
+            onOpenSnapshots = {
+                if (useSectionedMode && activeSectionDirty) flushActiveSectionToBody()
+                showSnapshotsSheet = true
+            },
             onToggleVoice = {
                 if (isRecording) {
                     val res = vm.voiceRecorder.stopRecording().getOrNull()
@@ -1156,8 +1432,12 @@ fun NoteEditorScreen(
                 } else {
                     val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (hasPerm) {
-                        vm.voiceRecorder.startRecording()
-                        isRecording = true
+                        val started = vm.voiceRecorder.startRecording()
+                        if (started.isSuccess) {
+                            isRecording = true
+                        } else {
+                            Toast.makeText(context, started.exceptionOrNull()?.message ?: tr("تعذر بدء التسجيل الصوتي"), Toast.LENGTH_SHORT).show()
+                        }
                     } else {
                         showAudioPermissionRationale = true
                     }
@@ -1170,13 +1450,22 @@ fun NoteEditorScreen(
                 val uri = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).uri else null
                 if (uri != null) {
                     scope.launch {
-                        val savedId = vm.createOrAttachSharedImage(uri, targetNoteId = noteId)
-                        val refreshed = if (savedId != null) vm.storage.getNoteById(savedId) else null
-                        if (refreshed != null) {
-                            attachments = refreshed.attachments
-                            loadedNote = refreshed
+                        val copied = vm.copyImageUriToLocalFile(uri)
+                        if (copied != null) {
+                            val (localPath, sizeBytes) = copied
+                            val newAttachment = NoteAttachment(
+                                id = "img-${UUID.randomUUID()}",
+                                type = AttachmentType.IMAGE,
+                                name = localPath.substringAfterLast('/').substringAfterLast('\\').ifBlank { "image.jpg" },
+                                uri = localPath,
+                                sizeBytes = sizeBytes,
+                            )
+                            attachments = attachments + newAttachment
+                            persistCurrent()
+                            Toast.makeText(context, tr("تم حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, tr("تعذر حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, tr("تم حفظ الصورة داخل الملاحظة"), Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     Toast.makeText(context, tr("انسخ صورة من المتصفح أو شاركها إلى فاليث لإضافتها فوراً دون إنترنت"), Toast.LENGTH_LONG).show()
@@ -1186,18 +1475,26 @@ fun NoteEditorScreen(
                 val marker = AudioMarkerParser.formatTag(vm.voiceRecorder.currentRecordingElapsedSec())
                 insertAtCursor(" $marker ")
             },
-            onAttachFile = { attachFileLauncher.launch(arrayOf("*/*")) },
+            onAttachFile = {
+                vm.markExternalPickerOrShareInFlight()
+                attachFileLauncher.launch(arrayOf("*/*"))
+            },
             onSaveSnapshot = {
                 persistCurrent(recordVersionSnapshot = true)
-                Toast.makeText(context, tr("تم حفظ نسخة محلية في السجل"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (loadedNote?.isSecretLocked == true) tr("تم الحفظ تلقائياً") else tr("تم حفظ نسخة محلية في السجل"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
             onDeleteNote = { showDeleteConfirm = true },
         )
 
         // Moriyumi v7.0 «رين»: Time Capsule Sealed Guard & Per-Note Secret Vault Lock Guard (SEC-03)
-        if (isTimeCapsuleSealed && sealedUntilMs != null) {
-            val unlockDateStr = remember(sealedUntilMs) {
-                SimpleDateFormat("yyyy-MM-dd · HH:mm", Locale.US).format(Date(sealedUntilMs))
+        if (isTimeCapsuleSealed) {
+            val unlockAt = sealedUntilMs ?: 0L
+            val unlockDateStr = remember(unlockAt) {
+                SimpleDateFormat("yyyy-MM-dd · HH:mm", Locale.US).format(Date(unlockAt))
             }
             Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 AtelierCard(
@@ -1312,7 +1609,10 @@ fun NoteEditorScreen(
                                     secretUnlockBusy = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(if (secretUnlockBusy) tr("جارٍ فك التشفير...") else tr("🔓 فك التشفير والفتح"), fontWeight = FontWeight.Bold)
@@ -1475,9 +1775,19 @@ fun NoteEditorScreen(
                         IconButton(
                             onClick = {
                                 if (findMatchIndices.isNotEmpty()) {
-                                    currentMatchIdx = (currentMatchIdx + 1) % findMatchIndices.size
-                                    val pos = findMatchIndices[currentMatchIdx]
-                                    bodyField = bodyField.copy(selection = TextRange(pos, (pos + findQuery.length).coerceAtMost(bodyField.text.length)))
+                                    val txt = flushActiveSectionToBody()
+                                    val safeIdx = (currentMatchIdx + 1) % findMatchIndices.size
+                                    currentMatchIdx = safeIdx
+                                    val pos = findMatchIndices[safeIdx].coerceIn(0, txt.length)
+                                    val end = (pos + findQuery.length).coerceIn(pos, txt.length)
+                                    bodyField = bodyField.copy(selection = TextRange(pos, end))
+                                    if (isMassiveText && !useSectionedMode) {
+                                        massiveEditTextRef?.let { et ->
+                                            val etLen = et.text?.length ?: 0
+                                            et.requestFocus()
+                                            et.setSelection(pos.coerceIn(0, etLen), end.coerceIn(0, etLen))
+                                        }
+                                    }
                                 }
                             },
                             modifier = Modifier.size(32.dp),
@@ -1496,10 +1806,14 @@ fun NoteEditorScreen(
                         OutlinedButton(
                             onClick = {
                                 if (findQuery.isNotBlank() && findMatchIndices.isNotEmpty()) {
-                                    val pos = findMatchIndices[currentMatchIdx]
-                                    val txt = bodyField.text
-                                    val replaced = txt.substring(0, pos) + replaceQuery + txt.substring((pos + findQuery.length).coerceAtMost(txt.length))
-                                    applyTextMutation(replaced, pos + replaceQuery.length)
+                                    val txt = flushActiveSectionToBody()
+                                    val safeIdx = currentMatchIdx.coerceIn(0, findMatchIndices.lastIndex)
+                                    val pos = findMatchIndices[safeIdx].coerceIn(0, txt.length)
+                                    val end = (pos + findQuery.length).coerceIn(pos, txt.length)
+                                    if (end > pos && txt.substring(pos, end).equals(findQuery, ignoreCase = true)) {
+                                        val replaced = txt.substring(0, pos) + replaceQuery + txt.substring(end)
+                                        applyTextMutation(replaced, pos + replaceQuery.length)
+                                    }
                                 }
                             },
                             border = BorderStroke(1.dp, c.border),
@@ -1508,8 +1822,9 @@ fun NoteEditorScreen(
                         Button(
                             onClick = {
                                 if (findQuery.isNotBlank() && findMatchIndices.isNotEmpty()) {
+                                    val txt = flushActiveSectionToBody()
                                     val count = findMatchIndices.size
-                                    val replaced = bodyField.text.replace(findQuery, replaceQuery, ignoreCase = true)
+                                    val replaced = txt.replace(findQuery, replaceQuery, ignoreCase = true)
                                     applyTextMutation(replaced)
                                     Toast.makeText(context, trf("تم استبدال %1\$s موضع", count), Toast.LENGTH_SHORT).show()
                                 }
@@ -1670,19 +1985,37 @@ fun NoteEditorScreen(
                 useSectionedMode = !useSectionedMode
             },
             safeExportName = deriveDisplayTitle(title, bodyField.text).replace(Regex("""[^\p{L}\p{N}_-]"""), "_"),
-            onExportDocx = { docxExportLauncher.launch("$it.docx") },
-            onExportPdf = { pdfExportLauncher.launch("$it.pdf") },
-            onExportMd = { mdExportLauncher.launch("$it.md") },
+            onExportDocx = {
+                vm.markExternalPickerOrShareInFlight()
+                docxExportLauncher.launch("$it.docx")
+            },
+            onExportPdf = {
+                vm.markExternalPickerOrShareInFlight()
+                pdfExportLauncher.launch("$it.pdf")
+            },
+            onExportMd = {
+                vm.markExternalPickerOrShareInFlight()
+                mdExportLauncher.launch("$it.md")
+            },
             onShare = {
-                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, bodyField.text)
+                val liveBody = flushActiveSectionToBody()
+                val md = MoriyumiMarkdownVaultEngine.exportMarkdownWithFrontmatter(title, liveBody, checklistItems)
+                val safeShareText = if (md.length > 180_000) md.take(180_000) + "\n\n…" else md
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, deriveDisplayTitle(title, bodyField.text))
-                    putExtra(Intent.EXTRA_TEXT, md)
+                    putExtra(Intent.EXTRA_SUBJECT, deriveDisplayTitle(title, liveBody))
+                    putExtra(Intent.EXTRA_TEXT, safeShareText)
                 }
-                context.startActivity(Intent.createChooser(send, tr("مشاركة الملاحظة")))
+                vm.markExternalPickerOrShareInFlight()
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, tr("مشاركة الملاحظة")))
+                }.onFailure {
+                    Toast.makeText(context, tr("تعذر فتح نافذة المشاركة"), Toast.LENGTH_SHORT).show()
+                }
             },
-            onTrash = { loadedNote?.let { vm.moveToTrash(it); onBack() } },
+            onTrash = {
+                showDeleteConfirm = true
+            },
         )
 
         // Smart Chapter/Section Selector Strip for Ultra-Massive Documents
@@ -1709,7 +2042,7 @@ fun NoteEditorScreen(
                         Text(
                             text = sec.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) Color(0xFF061E1A) else c.foreground,
+                            color = if (active) MaterialTheme.colorScheme.onSecondary else c.foreground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
                     }
@@ -1803,6 +2136,12 @@ fun NoteEditorScreen(
                 label = "pureCanvasMode",
             ) { reading ->
             if (reading) {
+                com.moryjin.moriyumi.core.ui.theme.ProvidePaperAwarePalette(
+                    paperBg = paperBgColor,
+                    paperText = paperTextColor,
+                    paperIsDark = if (hasCustomPaperTint) activePaperTint.isDark else c.isDark,
+                ) {
+                val rc = MoriyumiTheme.colors
                 // Virtualized LazyColumn Reading Engine with Bionic Reading & Collapsible Sections
                 LazyColumn(
                     state = readingListState,
@@ -1819,27 +2158,27 @@ fun NoteEditorScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (bionicReadingEnabled) c.primary.copy(alpha = 0.22f) else c.surface,
-                                border = BorderStroke(1.dp, if (bionicReadingEnabled) c.primary else c.border),
-                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { bionicReadingEnabled = !bionicReadingEnabled },
+                                color = if (bionicReadingEnabled) rc.primary.copy(alpha = 0.22f) else rc.surface,
+                                border = BorderStroke(1.dp, if (bionicReadingEnabled) rc.primary else rc.border),
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { vm.setBionicReading(!bionicReadingEnabled) },
                             ) {
                                 Text(
                                     text = if (bionicReadingEnabled) tr("قراءة بيونيك + طيّ: مفعّل") else tr("قراءة بيونيك + طيّ الأقسام"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (bionicReadingEnabled) c.primary else c.muted,
+                                    color = if (bionicReadingEnabled) rc.primary else rc.muted,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = c.surface,
-                                border = BorderStroke(1.dp, c.border),
+                                color = rc.surface,
+                                border = BorderStroke(1.dp, rc.border),
                                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { showAutoToc = true },
                             ) {
                                 Text(
                                     text = tr("فهرس تلقائي"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = c.foreground,
+                                    color = rc.foreground,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 )
                             }
@@ -1856,8 +2195,12 @@ fun NoteEditorScreen(
                     if (bionicReadingEnabled && bodyField.text.isNotBlank()) {
                         item {
                             CollapsibleBionicReadingPanel(
-                                content = bodyField.text,
+                                content = asyncIndex.resolvedReadingText.ifBlank { bodyField.text },
                                 bionicEnabled = true,
+                                fontSizeSp = settings.fontSizeSp,
+                                textAlign = editorTextAlign,
+                                fontFamily = editorFontFamily,
+                                lineHeightMultiplier = settings.resolvedWritingLineSpacing.multiplier,
                             )
                         }
                     } else if (asyncIndex.readingBlocks.isEmpty()) {
@@ -1865,18 +2208,27 @@ fun NoteEditorScreen(
                             Text(
                                 text = tr("صفحة فارغة — اضغط «تحرير» في الأعلى للبدء."),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = c.muted,
+                                color = rc.muted,
                                 modifier = Modifier.padding(vertical = 32.dp),
                             )
                         }
                     } else {
+                        val hasExpandedTransclusions = asyncIndex.resolvedReadingText.isNotEmpty() &&
+                            asyncIndex.resolvedReadingText != bodyField.text
                         itemsIndexed(asyncIndex.readingBlocks) { _, block ->
                             ReadingBlockCard(
                                 block = block,
                                 fontSizeSp = settings.fontSizeSp,
+                                textAlign = editorTextAlign,
+                                fontFamily = editorFontFamily,
+                                lineHeightMultiplier = settings.resolvedWritingLineSpacing.multiplier,
                                 onToggleChecklist = { lineIdx ->
-                                    val nextText = MoriyumiNoteTools.toggleChecklistItem(bodyField.text, lineIdx)
-                                    applyTextMutation(nextText)
+                                    if (hasExpandedTransclusions) {
+                                        Toast.makeText(context, tr("افتح وضع التحرير لتبديل المهام مع التضمين الحي"), Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val nextText = MoriyumiNoteTools.toggleChecklistItem(bodyField.text, lineIdx)
+                                        applyTextMutation(nextText)
+                                    }
                                 },
                                 onClickWikiLink = { targetTitle ->
                                     scope.launch {
@@ -1919,7 +2271,25 @@ fun NoteEditorScreen(
                         }
                     }
                 }
-            } else if (useSectionedMode && sections.isNotEmpty()) {
+                }
+            } else {
+                com.moryjin.moriyumi.core.ui.theme.ProvidePaperAwarePalette(
+                    paperBg = paperBgColor,
+                    paperText = paperTextColor,
+                    paperIsDark = if (hasCustomPaperTint) activePaperTint.isDark else c.isDark,
+                ) {
+                val ec = MoriyumiTheme.colors
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (noteKind == NoteKind.CHECKLIST && (useSectionedMode || isMassiveText)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                            ChecklistEditorPanel(
+                                items = checklistItems,
+                                onItemsChanged = { checklistItems = it },
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (useSectionedMode && sections.isNotEmpty()) {
                 // H4: Sectioned Long-Document Editor — edits ONLY activeSectionDraft on keystrokes (0 full-doc join/split!)
                 Column(
                     modifier = Modifier
@@ -1942,9 +2312,10 @@ fun NoteEditorScreen(
                             fontSize = settings.fontSizeSp.sp,
                             lineHeight = editorLineHeightSp.sp,
                             textAlign = editorTextAlign,
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
-                        cursorBrush = SolidColor(c.primary),
+                        cursorBrush = SolidColor(ec.primary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 420.dp),
                         decorationBox = { inner ->
                             if (activeSectionDraft.isEmpty()) {
@@ -1953,34 +2324,54 @@ fun NoteEditorScreen(
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontSize = settings.fontSizeSp.sp,
                                         lineHeight = editorLineHeightSp.sp,
+                                        textAlign = editorTextAlign,
+                                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                        fontFamily = editorFontFamily,
                                     ),
                                     color = paperMutedColor,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             inner()
                         },
                     )
-                    Spacer(modifier = Modifier.height(48.dp))
+                    Spacer(modifier = Modifier.height(96.dp))
                 }
             } else if (isMassiveText) {
                 // Contiguous Native Android EditText — uses externalEditVersion so update never copies 200k chars during typing!
                 val textColorArgb = paperTextColor.toArgb()
                 val hintColorArgb = paperMutedColor.toArgb()
+                val lineSpacingMult = settings.resolvedWritingLineSpacing.multiplier
+                val wantJustify = settings.resolvedWritingTextAlign == com.moryjin.moriyumi.core.model.WritingTextAlign.JUSTIFY
                 AndroidView(
                     factory = { ctx ->
                         EditText(ctx).apply {
                             background = null
-                            gravity = Gravity.TOP or Gravity.START
+                            textAlignment = android.view.View.TEXT_ALIGNMENT_GRAVITY
+                            gravity = editorNativeGravity
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                justificationMode = if (wantJustify) {
+                                    android.text.Layout.JUSTIFICATION_MODE_INTER_WORD
+                                } else {
+                                    android.text.Layout.JUSTIFICATION_MODE_NONE
+                                }
+                            }
                             setTextColor(textColorArgb)
                             setHintTextColor(hintColorArgb)
                             hint = editorGhostPlaceholder
                             textSize = settings.fontSizeSp
                             typeface = editorNativeTypeface
-                            setLineSpacing(8f, 1.35f)
+                            setLineSpacing(6f, lineSpacingMult)
                             setPadding(52, 24, 52, 96)
                             isVerticalScrollBarEnabled = false
                             tag = externalEditVersion
                             setText(bodyField.text)
+                            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                                val etView = v as? EditText ?: return@addOnLayoutChangeListener
+                                val contentH = (etView.layout?.height ?: 0) + etView.totalPaddingTop + etView.totalPaddingBottom
+                                val maxY = (contentH - etView.height).coerceAtLeast(0)
+                                massiveIsScrollable = maxY > 64
+                            }
                             setOnScrollChangeListener { v, _, scrollY, _, _ ->
                                 val etView = v as? EditText ?: return@setOnScrollChangeListener
                                 val contentH = (etView.layout?.height ?: 0) + etView.totalPaddingTop + etView.totalPaddingBottom
@@ -2004,9 +2395,20 @@ fun NoteEditorScreen(
                     },
                     update = { et ->
                         massiveEditTextRef = et
+                        et.textAlignment = android.view.View.TEXT_ALIGNMENT_GRAVITY
+                        et.gravity = editorNativeGravity
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            et.justificationMode = if (wantJustify) {
+                                android.text.Layout.JUSTIFICATION_MODE_INTER_WORD
+                            } else {
+                                android.text.Layout.JUSTIFICATION_MODE_NONE
+                            }
+                        }
                         et.setTextColor(textColorArgb)
+                        et.setHintTextColor(hintColorArgb)
                         et.textSize = settings.fontSizeSp
                         et.typeface = editorNativeTypeface
+                        et.setLineSpacing(6f, lineSpacingMult)
                         val contentH = (et.layout?.height ?: 0) + et.totalPaddingTop + et.totalPaddingBottom
                         val maxY = (contentH - et.height).coerceAtLeast(0)
                         massiveIsScrollable = maxY > 64
@@ -2050,11 +2452,11 @@ fun NoteEditorScreen(
                             LinearProgressIndicator(
                                 progress = { progress },
                                 modifier = Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)),
-                                color = c.success,
-                                trackColor = c.surfaceElevated,
+                                color = ec.success,
+                                trackColor = ec.surfaceElevated,
                                 strokeCap = StrokeCap.Round,
                             )
-                            Text("$done/${asyncIndex.checklistItems.size}", style = MaterialTheme.typography.labelSmall, color = c.success)
+                            Text("$done/${asyncIndex.checklistItems.size}", style = MaterialTheme.typography.labelSmall, color = ec.success)
                         }
                     }
 
@@ -2071,9 +2473,10 @@ fun NoteEditorScreen(
                             fontSize = settings.fontSizeSp.sp,
                             lineHeight = editorLineHeightSp.sp,
                             textAlign = editorTextAlign,
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                             fontFamily = editorFontFamily,
                         ),
-                        cursorBrush = SolidColor(c.primary),
+                        cursorBrush = SolidColor(ec.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 380.dp)
@@ -2085,8 +2488,12 @@ fun NoteEditorScreen(
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontSize = settings.fontSizeSp.sp,
                                         lineHeight = editorLineHeightSp.sp,
+                                        textAlign = editorTextAlign,
+                                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                        fontFamily = editorFontFamily,
                                     ),
                                     color = paperMutedColor,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             inner()
@@ -2120,8 +2527,12 @@ fun NoteEditorScreen(
                             },
                         )
                     }
-                    Spacer(modifier = Modifier.height(64.dp))
+                    Spacer(modifier = Modifier.height(112.dp))
                 }
+            }
+            }
+            }
+            }
             }
             }
             }
@@ -2192,7 +2603,7 @@ fun NoteEditorScreen(
 
             // Ultra-Smooth Floating Quick-Jump Navigator Pill (Top / Outline / Bottom)
             // Lives in outer BoxScope (NOT inside AnimatedContent!) so it wraps tightly around its 3 icons!
-            if (!isZenMode && bodyField.text.length >= 420) {
+            if (!isZenMode && bodyField.text.length >= 1600) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = c.surface.copy(alpha = 0.94f),
@@ -2256,6 +2667,8 @@ fun NoteEditorScreen(
         }
     }
 
+    // SEC-03 / B5-01: Never render or keep open any plaintext/export/properties dialog over a locked secret or sealed capsule gate!
+    if (!isContentBlocked) {
     val attToDelete = pendingDeleteAttachment
     if (attToDelete != null) {
         val isVoice = attToDelete.type == AttachmentType.AUDIO
@@ -2316,6 +2729,7 @@ fun NoteEditorScreen(
             onConfirm = {
                 val current = loadedNote
                 showDeleteConfirm = false
+                isTrashedOut = true
                 if (current != null) {
                     vm.moveToTrash(current)
                     Toast.makeText(context, tr("تم نقل الملاحظة إلى سلة المحذوفات"), Toast.LENGTH_SHORT).show()
@@ -2374,55 +2788,88 @@ fun NoteEditorScreen(
             note = currentLoadedForProps,
             planets = solarPlanets,
             activeAmbientSound = activeAmbientSound,
+            availableTags = vaultTags,
+            onToggleTag = { tagId ->
+                persistCurrent()
+                val baseProps = loadedNote ?: currentLoadedForProps
+                val nextTags = if (tagId in baseProps.tagIds) baseProps.tagIds - tagId else baseProps.tagIds + tagId
+                vm.toggleNoteTag(baseProps.id, tagId)
+                loadedNote = baseProps.copy(tagIds = nextTags)
+            },
             onColorChange = { hex ->
+                persistCurrent()
                 vm.updateNoteColor(currentLoadedForProps.id, hex)
-                loadedNote = currentLoadedForProps.copy(colorHex = hex)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(colorHex = hex)
             },
             onMoodChange = { mood ->
+                persistCurrent()
                 vm.updateNoteMood(currentLoadedForProps.id, mood)
-                loadedNote = currentLoadedForProps.copy(moodEmoji = mood)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(moodEmoji = mood)
             },
             onKanbanChange = { status ->
+                persistCurrent()
                 vm.updateNoteKanbanStatus(currentLoadedForProps.id, status)
-                loadedNote = currentLoadedForProps.copy(kanbanStatus = status)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(kanbanStatus = status)
             },
             onSetReminder = { atMs, rep ->
+                persistCurrent()
                 if (atMs != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 vm.setNoteReminder(currentLoadedForProps.id, atMs, rep)
-                loadedNote = currentLoadedForProps.copy(reminderAtMs = atMs, reminderRepeat = rep)
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(reminderAtMs = atMs, reminderRepeat = rep)
                 Toast.makeText(context, if (atMs != null) tr("تم جدولة التذكير المحلي بنجاح 🔔") else tr("تم إلغاء التذكير"), Toast.LENGTH_SHORT).show()
             },
             onToggleStatusBarPin = {
-                val nextPinned = !currentLoadedForProps.isStatusBarPinned
+                persistCurrent()
+                val baseProps = loadedNote ?: currentLoadedForProps
+                val nextPinned = !baseProps.isStatusBarPinned
                 if (nextPinned && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                vm.toggleNoteStatusBarPin(currentLoadedForProps.id)
-                loadedNote = currentLoadedForProps.copy(isStatusBarPinned = nextPinned)
+                vm.toggleNoteStatusBarPin(baseProps.id)
+                loadedNote = baseProps.copy(isStatusBarPinned = nextPinned)
                 Toast.makeText(context, if (nextPinned) tr("تم تثبيت الملاحظة في شريط الإشعارات 📌") else tr("تم فك التثبيت من الشريط"), Toast.LENGTH_SHORT).show()
             },
             onToggleSecretLock = {
-                val nextLocked = !currentLoadedForProps.isSecretLocked
-                vm.toggleNoteSecretLock(currentLoadedForProps.id)
-                loadedNote = currentLoadedForProps.copy(isSecretLocked = nextLocked)
-                if (nextLocked) isSecretUnlockedInSession = true
-                Toast.makeText(context, if (nextLocked) tr("تم تفعيل القفل السري لهذه الملاحظة 🔒") else tr("تم إلغاء القفل السري"), Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    // Flush & await latest unsaved typing/edits before toggling encryption so Room encrypts fresh content
+                    persistCurrentAndAwait()
+                    val baseProps = loadedNote ?: currentLoadedForProps
+                    vm.toggleNoteSecretLockVerified(baseProps.id).onSuccess { nextLocked ->
+                        loadedNote = (loadedNote ?: baseProps).copy(isSecretLocked = nextLocked)
+                        if (nextLocked) isSecretUnlockedInSession = true
+                        Toast.makeText(
+                            context,
+                            if (nextLocked) tr("تم تفعيل القفل السري لهذه الملاحظة 🔒") else tr("تم إلغاء القفل السري"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }.onFailure {
+                        Toast.makeText(context, tr("تعذّر حفظ حالة القفل السري — حاول مجدداً"), Toast.LENGTH_SHORT).show()
+                    }
+                }
             },
             onSetTimeCapsule = { unlockMs ->
-                vm.setNoteTimeCapsule(currentLoadedForProps.id, unlockMs)
-                loadedNote = currentLoadedForProps.copy(timeCapsuleUnlockAtMs = unlockMs)
-                Toast.makeText(context, if (unlockMs != null) tr("تم ختم الكبسولة الزمنية ⏳") else tr("تم فتح الكبسولة الزمنية"), Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    // Flush & await latest unsaved typing BEFORE sealing Time Capsule (since sealing blocks further persistCurrent)
+                    persistCurrentAndAwait()
+                    vm.setNoteTimeCapsule(currentLoadedForProps.id, unlockMs)
+                    loadedNote = (loadedNote ?: currentLoadedForProps).copy(timeCapsuleUnlockAtMs = unlockMs)
+                    if (unlockMs != null && unlockMs > System.currentTimeMillis()) {
+                        timeCapsuleEarlyOpened = false
+                    }
+                    Toast.makeText(context, if (unlockMs != null) tr("تم ختم الكبسولة الزمنية ⏳") else tr("تم فتح الكبسولة الزمنية"), Toast.LENGTH_SHORT).show()
+                }
             },
             onSelectAmbientSound = { preset -> vm.selectAmbientSound(preset) },
             onMoveToCelestial = { planetId, moonId, countryCode, lat, lon ->
+                persistCurrent()
                 vm.moveNoteToCelestialBody(currentLoadedForProps.id, planetId, moonId, countryCode, lat, lon)
-                loadedNote = currentLoadedForProps.copy(
+                loadedNote = (loadedNote ?: currentLoadedForProps).copy(
                     planetId = planetId,
                     moonId = moonId,
                     countryCode = countryCode,
@@ -2435,17 +2882,41 @@ fun NoteEditorScreen(
         )
     }
 
-    if (showQuoteCardStudio) {
-        val selStart = bodyField.selection.min.coerceIn(0, bodyField.text.length)
-        val selEnd = bodyField.selection.max.coerceIn(0, bodyField.text.length)
-        val pickedQuote = if (selEnd > selStart) {
-            bodyField.text.substring(selStart, selEnd)
+    if (showNeonPowerSheet) {
+        val liveBody = if (useSectionedMode && activeSectionDirty && sections.isNotEmpty()) {
+            val idx = activeSectionIndex.coerceIn(0, sections.lastIndex)
+            MoriyumiMarkdownVaultEngine.joinSections(
+                sections.mapIndexed { i, sec -> if (i == idx) sec.copy(content = activeSectionDraft) else sec },
+            )
         } else {
-            bodyField.text.take(260)
+            bodyField.text
+        }
+        EditorNeonPowerSheet(
+            currentNote = loadedNote?.copy(title = title, content = liveBody, noteKind = noteKind, checklistItems = checklistItems),
+            currentText = liveBody,
+            hapticsPreset = settings.resolvedHapticsPreset,
+            onInsertSnippet = { snippet -> insertAtCursor(snippet) },
+            onReplaceWholeText = { replaced ->
+                applyTextMutation(replaced, replaced.length)
+            },
+            onOpenSoundscapes = onOpenSoundscapes,
+            onDismiss = { showNeonPowerSheet = false },
+            onPrepareShare = { vm.markExternalPickerOrShareInFlight() },
+        )
+    }
+
+    if (showQuoteCardStudio) {
+        val liveBody = bodyField.text
+        val selStart = bodyField.selection.min.coerceIn(0, liveBody.length)
+        val selEnd = bodyField.selection.max.coerceIn(0, liveBody.length)
+        val pickedQuote = if (selEnd > selStart) {
+            liveBody.substring(selStart, selEnd)
+        } else {
+            liveBody.take(260)
         }
         QuoteCardStudioDialog(
             initialQuote = pickedQuote,
-            sourceTitle = deriveDisplayTitle(title, bodyField.text),
+            sourceTitle = deriveDisplayTitle(title, liveBody),
             onDismiss = { showQuoteCardStudio = false },
         )
     }
@@ -2459,9 +2930,20 @@ fun NoteEditorScreen(
 
     if (showProofreadDialog) {
         val currentText = if (useSectionedMode) activeSectionDraft else bodyField.text
-        val proofIssues = remember(currentText) { VaelithProofreadingEngine.analyze(currentText) }
+        val proofState by androidx.compose.runtime.produceState<Pair<Boolean, List<com.moryjin.moriyumi.core.data.ProofreadIssue>>>(
+            initialValue = true to emptyList(),
+            key1 = currentText,
+        ) {
+            value = true to emptyList()
+            val analyzed = withContext(Dispatchers.Default) {
+                VaelithProofreadingEngine.analyze(currentText)
+            }
+            value = false to analyzed
+        }
+        val (isProofAnalyzing, proofIssues) = proofState
         EditorProofreadDialog(
             issues = proofIssues,
+            isAnalyzing = isProofAnalyzing,
             onApplyOne = { issue ->
                 val fixed = VaelithProofreadingEngine.applyFix(currentText, issue)
                 if (fixed != currentText) {
@@ -2469,10 +2951,7 @@ fun NoteEditorScreen(
                         activeSectionDraft = fixed
                         activeSectionDirty = true
                     } else {
-                        undoStack.add(currentText)
-                        redoStack.clear()
-                        lastRecordedUndoText = fixed
-                        bodyField = TextFieldValue(fixed, TextRange(fixed.length.coerceAtMost(issue.start + issue.suggestion.length)))
+                        applyTextMutation(fixed, fixed.length.coerceAtMost(issue.start + issue.suggestion.length))
                     }
                 }
             },
@@ -2483,10 +2962,7 @@ fun NoteEditorScreen(
                         activeSectionDraft = fixed
                         activeSectionDirty = true
                     } else {
-                        undoStack.add(currentText)
-                        redoStack.clear()
-                        lastRecordedUndoText = fixed
-                        bodyField = TextFieldValue(fixed, TextRange(fixed.length))
+                        applyTextMutation(fixed, fixed.length)
                     }
                     Toast.makeText(context, tr("تم تصحيح جميع الأخطاء اللغوية بنجاح"), Toast.LENGTH_SHORT).show()
                 }
@@ -2517,7 +2993,7 @@ fun NoteEditorScreen(
     }
 
     if (showDocStatsDialog) {
-        val currentText = if (useSectionedMode) activeSectionDraft else bodyField.text
+        val currentText = bodyField.text
         WordStyleDocumentStatsDialog(
             text = currentText,
             onDismiss = { showDocStatsDialog = false },
@@ -2533,6 +3009,10 @@ fun NoteEditorScreen(
                 if (idx >= 0) {
                     bodyField = bodyField.copy(selection = TextRange(idx))
                 }
+                if (isReadingMode) {
+                    pendingScrollToHeading = h.title
+                }
+                showAutoToc = false
             },
             onDismiss = { showAutoToc = false },
         )
@@ -2545,15 +3025,7 @@ fun NoteEditorScreen(
             onSelectHeading = { h ->
                 isReadingMode = true
                 showOutlineSheet = false
-                val blockIdx = asyncIndex.readingBlocks.indexOfFirst {
-                    it is ReadingBlock.Heading && it.text == h.text
-                }
-                if (blockIdx >= 0) {
-                    scope.launch {
-                        delay(120L)
-                        readingListState.animateScrollToItem(blockIdx)
-                    }
-                }
+                pendingScrollToHeading = h.text
             },
             onDismiss = { showOutlineSheet = false },
         )
@@ -2575,9 +3047,10 @@ fun NoteEditorScreen(
 
     // Local Version Snapshots History Sheet (with Visual Color Diff!)
     if (showSnapshotsSheet) {
+        val liveBody = bodyField.text
         EditorSnapshotsSheet(
             snapshots = snapshots,
-            currentContent = bodyField.text,
+            currentContent = liveBody,
             onSaveSnapshotNow = {
                 persistCurrent(recordVersionSnapshot = true)
                 Toast.makeText(context, tr("تم حفظ لقطة الآن"), Toast.LENGTH_SHORT).show()
@@ -2625,21 +3098,25 @@ fun NoteEditorScreen(
         EditorExportSheet(
             safeBaseName = safeBaseName,
             hasTreeId = !curLoaded?.treeId.isNullOrBlank(),
-            showTreeAction = curLoaded != null,
+            showTreeAction = curLoaded != null && !curLoaded.isSecretLocked,
             onExportPdf = { filename ->
                 showExportSheet = false
+                vm.markExternalPickerOrShareInFlight()
                 pdfExportLauncher.launch(filename)
             },
             onExportDocx = { filename ->
                 showExportSheet = false
+                vm.markExternalPickerOrShareInFlight()
                 docxExportLauncher.launch(filename)
             },
             onExportTxt = { filename ->
                 showExportSheet = false
+                vm.markExternalPickerOrShareInFlight()
                 txtExportLauncher.launch(filename)
             },
             onExportMd = { filename ->
                 showExportSheet = false
+                vm.markExternalPickerOrShareInFlight()
                 mdExportLauncher.launch(filename)
             },
             onOpenBookCompiler = {
@@ -2650,14 +3127,23 @@ fun NoteEditorScreen(
             onTreeAction = {
                 val cur = loadedNote
                 showExportSheet = false
-                if (cur != null) {
-                    persistCurrent()
-                    if (cur.treeId.isNullOrBlank()) {
-                        vm.convertNoteToSeedTree(cur.copy(title = title, content = bodyField.text))
-                        Toast.makeText(context, tr("أصبحت هذه الملاحظة بذرة في غابة الأفكار!"), Toast.LENGTH_SHORT).show()
-                    } else {
-                        scope.launch {
-                            val branchId = vm.growBranchNote(cur.copy(title = title, content = bodyField.text), tr("غصن جديد"))
+                if (cur != null && !cur.isSecretLocked) {
+                    val fullBody = flushActiveSectionToBody()
+                    scope.launch {
+                        persistCurrentAndAwait()
+                        val latest = loadedNote ?: cur
+                        if (latest.treeId.isNullOrBlank()) {
+                            val preSeedNote = latest.copy(title = title, content = fullBody, treeId = null)
+                            vm.convertNoteToSeedTree(preSeedNote)
+                            loadedNote = preSeedNote.copy(
+                                treeId = preSeedNote.id,
+                                parentNoteId = null,
+                                treeWordGoal = com.moryjin.moriyumi.core.data.IdeaTreeGrowthEngine.DEFAULT_GOAL_SILVER,
+                                treeVisualStyle = com.moryjin.moriyumi.core.model.IdeaTreeVisualStyle.ORGANIC_TREE.name,
+                            )
+                            Toast.makeText(context, tr("أصبحت هذه الملاحظة بذرة في غابة الأفكار!"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val branchId = vm.growBranchNote(latest.copy(title = title, content = fullBody), tr("غصن جديد"))
                             Toast.makeText(context, tr("تم تفريع غصن فكرة جديد!"), Toast.LENGTH_SHORT).show()
                             onOpenNote(branchId)
                         }
@@ -2698,12 +3184,13 @@ fun NoteEditorScreen(
                     title = deriveDisplayTitle(title, bodyField.text),
                     dateKey = vm.todayDateKey(),
                     timeLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date()),
-                    dayNameAr = tr("اليوم"),
+                    dayNameAr = vm.currentArabicDayName(),
                 )
                 insertAtCursor(if (bodyField.text.isBlank()) expanded else "\n\n$expanded")
             },
         )
     }
+    } // end if (!isContentBlocked)
 }
 
 @Composable
@@ -2923,6 +3410,8 @@ private fun NoteEditorUnifiedTopToolbar(
     hasFolder: Boolean,
     isFindOpen: Boolean,
     isFocusActive: Boolean,
+    currentTextAlign: WritingTextAlign,
+    onSelectTextAlign: (WritingTextAlign) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onInsert: (String) -> Unit,
@@ -2940,6 +3429,7 @@ private fun NoteEditorUnifiedTopToolbar(
     onOpenPowerProperties: () -> Unit,
     onToggleChecklist: () -> Unit,
     onOpenQuoteCard: () -> Unit,
+    onOpenNeonTools: () -> Unit,
     onOpenFocusTimer: () -> Unit,
     onOpenLocalGraph: () -> Unit,
     onOpenSnapshots: () -> Unit,
@@ -2974,10 +3464,71 @@ private fun NoteEditorUnifiedTopToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!isReadingMode) {
-                    item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Undo, label = tr("تراجع"), highlight = canUndo, onClick = onUndo) }
-                    item { RibbonActionChip(icon = Icons.AutoMirrored.Rounded.Redo, label = tr("إعادة"), highlight = canRedo, onClick = onRedo) }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (canUndo) c.primary.copy(alpha = 0.16f) else c.background.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, if (canUndo) c.primary.copy(alpha = 0.45f) else c.border),
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = canUndo, onClick = onUndo),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("تراجع"), tint = if (canUndo) c.primary else c.muted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (canRedo) c.primary.copy(alpha = 0.16f) else c.background.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, if (canRedo) c.primary.copy(alpha = 0.45f) else c.border),
+                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = canRedo, onClick = onRedo),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("إعادة"), tint = if (canRedo) c.primary else c.muted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
+                item { RibbonActionChip(icon = Icons.Rounded.AutoAwesome, label = tr("التنسيق"), highlight = true, onClick = onOpenNeonTools) }
                 item { RibbonActionChip(icon = Icons.Rounded.FormatColorFill, label = tr("الورقة"), highlight = hasCustomPaperTint, onClick = onOpenPageStyle) }
+                item {
+                    val alignChoices = listOf(
+                        WritingTextAlign.RIGHT to "يمين",
+                        WritingTextAlign.CENTER to "وسط",
+                        WritingTextAlign.LEFT to "يسار",
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = c.background.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, c.border),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            alignChoices.forEach { (al, lbl) ->
+                                val active = currentTextAlign == al
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (active) c.primary.copy(alpha = 0.22f) else Color.Transparent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { onSelectTextAlign(al) },
+                                ) {
+                                    Text(
+                                        text = tr(lbl),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (active) c.primary else c.foreground,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!isReadingMode) {
                     item { RibbonActionChip(icon = Icons.Rounded.RecordVoiceOver, label = tr("إملاء"), highlight = true, onClick = onVoiceDictation) }
                     item { RibbonActionChip(icon = Icons.Rounded.Spellcheck, label = tr("تدقيق"), highlight = true, onClick = onOpenProofread) }

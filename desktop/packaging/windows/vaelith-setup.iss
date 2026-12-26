@@ -1,16 +1,20 @@
 ; =============================================================================
-; VÆLITH 1.0.0 «رين» (Ren) — Brand-New Windows Native Installer (Inno Setup 6)
-; Brand-new native Kotlin + Compose Multiplatform Desktop installer (zero legacy code)
+; VÆLITH 1.2.0 «نيون» (Neon) — Windows Native Installer (Inno Setup 6)
+; Native Kotlin + Compose Multiplatform Desktop installer (zero legacy code)
 ; =============================================================================
 
 #define MyAppName "Vaelith"
-#define MyAppDisplayName "VÆLITH 1.1.0 «رين» — فاليث"
-#define MyAppVersion "1.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.2.0"
+#endif
+#define MyAppDisplayName "VÆLITH " + MyAppVersion + " «نيون» — فاليث"
 #define MyAppPublisher "Moryjin"
 #define MyAppURL "https://moryjin.github.io/Vaelith/"
 #define MyAppExeName "Vaelith.exe"
 #define MyAssocExt ".mori"
 #define MyAssocProgId "Vaelith.EncryptedVault"
+#define MyVaelithPkgExt ".vaelith"
+#define MyVaelithPkgProgId "Vaelith.NotePackage"
 #ifndef SourceAppDir
   #define SourceAppDir "..\..\build\compose\binaries\main\app\Vaelith"
 #endif
@@ -35,7 +39,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDistDir}
-OutputBaseFilename=Vaelith-{#MyAppVersion}-Ren-Setup
+OutputBaseFilename=Vaelith-{#MyAppVersion}-Neon-Setup
 SetupIconFile=vaelith.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName}
@@ -53,14 +57,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 arabic.TaskDesktopIcon=إنشاء اختصار VÆLITH على سطح المكتب
 english.TaskDesktopIcon=Create a VÆLITH desktop shortcut
-arabic.TaskMoriAssoc=ربط ملفات النسخ الاحتياطية المشفّرة (.mori) بتطبيق VÆLITH
-english.TaskMoriAssoc=Associate encrypted backup files (.mori) with VÆLITH
+arabic.TaskMoriAssoc=ربط ملفات فاليث المشفّرة (.vaelith و .mori) بتطبيق VÆLITH
+english.TaskMoriAssoc=Associate VÆLITH note packages (.vaelith) and encrypted backups (.mori)
 arabic.TaskStartWithWindows=التشغيل التلقائي مصغّراً في شريط النظام عند بدء ويندوز
 english.TaskStartWithWindows=Start VÆLITH minimized in System Tray on Windows login
 arabic.TaskCleanLegacy=تنظيف اختصارات وتثبيت Moriyumi v6 القديم تلقائياً (مع حفظ بيانات الخزنة للترحيل)
 english.TaskCleanLegacy=Clean up legacy Moriyumi v6 shortcuts/installer entries (vault data preserved for auto-migration)
-arabic.LaunchAfterInstall=تشغيل VÆLITH 1.0.0 «رين» الآن
-english.LaunchAfterInstall=Launch VÆLITH 1.0.0 "Ren" now
+arabic.LaunchAfterInstall=تشغيل VÆLITH 1.2.0 «نيون» الآن
+english.LaunchAfterInstall=Launch VÆLITH 1.2.0 "Neon" now
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -77,14 +81,19 @@ Name: "{autoprograms}\{#MyAppName}\Uninstall Vaelith"; Filename: "{uninstallexe}
 Name: "{autodesktop}\Vaelith"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-; Encrypted .mori backup file association (HKCU — zero admin required, UTF-16 Unicode path safe)
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyAssocProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Encrypted Vault Backup (.mori)"; Flags: uninsdeletekey; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
-Root: HKCU; Subkey: "Software\Classes\{#MyAssocProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
+; Encrypted .mori backup & .vaelith note package associations (HKA respects both per-user HKCU and All Users HKLM installs)
+Root: HKA; Subkey: "Software\Classes\{#MyAssocExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyAssocProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Encrypted Vault Backup (.mori)"; Flags: uninsdeletekey; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyAssocProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
+
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgExt}"; ValueType: string; ValueName: ""; ValueData: "{#MyVaelithPkgProgId}"; Flags: uninsdeletevalue; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}"; ValueType: string; ValueName: ""; ValueData: "VÆLITH Portable Note Package (.vaelith)"; Flags: uninsdeletekey; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: moriassoc
+Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: moriassoc
 
 ; Optional Start with Windows (minimized to System Tray)
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Vaelith"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Vaelith"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent

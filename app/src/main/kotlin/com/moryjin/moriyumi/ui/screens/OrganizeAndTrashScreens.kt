@@ -116,6 +116,8 @@ fun FoldersAndTagsScreen(
     val paletteSwatches = listOf("#F2B84B", "#A882FF", "#5CD6C0", "#E87A90", "#63A4FF")
     var chosenColor by remember { mutableStateOf(paletteSwatches.first()) }
 
+    var pendingDeleteFolder by remember { mutableStateOf<com.moryjin.moriyumi.core.model.FolderItem?>(null) }
+    var pendingDeleteTag by remember { mutableStateOf<com.moryjin.moriyumi.core.model.TagItem?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         AtelierTopBar(title = tr("المجلدات والوسوم"), subtitle = trf("%1\$s مجلد · %2\$s وسم", folders.size, tags.size), onBack = onBack)
         LazyColumn(
@@ -168,13 +170,18 @@ fun FoldersAndTagsScreen(
                             TextButton(
                                 onClick = {
                                     folderScope.launch {
-                                        vm.compileFolderIntoBookNote(f.id, f.name)
-                                        Toast.makeText(ctx, trf("تم تجميع «%1\$s» ككتاب منسّق في ملاحظاتك!", f.name), Toast.LENGTH_SHORT).show()
+                                        val createdId = vm.compileFolderIntoBookNote(f.id, f.name)
+                                        val msg = if (createdId.isNotBlank()) {
+                                            trf("تم تجميع «%1\$s» ككتاب منسّق في ملاحظاتك!", f.name)
+                                        } else {
+                                            tr("لا توجد ملاحظات متاحة للتجميع في هذا المجلد")
+                                        }
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             ) { Text(tr("تجميع ككتاب"), color = c.primary, style = MaterialTheme.typography.labelSmall) }
                         }
-                        IconButton(onClick = { vm.deleteFolder(f.id) }) {
+                        IconButton(onClick = { pendingDeleteFolder = f }) {
                             Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = c.error)
                         }
                     }
@@ -194,16 +201,22 @@ fun FoldersAndTagsScreen(
                         )
                         Button(
                             onClick = { vm.createTag(newTagName, chosenColor); newTagName = "" },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = Color(0xFF061E1A)),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                         ) { Text(tr("إضافة")) }
                     }
                 }
             }
             items(tags, key = { it.id }) { t ->
+                val tagUseCount = remember(summaries, t.id, t.name) {
+                    summaries.count { !it.isSecretLocked && (t.id in it.tagIds || it.cachedInlineTags.any { inline -> inline.equals(t.name, ignoreCase = true) }) }
+                }
                 AtelierCard(contentPadding = PaddingValues(14.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        AtelierChip(label = "#${t.name}", containerColor = c.secondarySoft, contentColor = c.secondary)
-                        IconButton(onClick = { vm.deleteTag(t.id) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AtelierChip(label = "#${t.name}", containerColor = c.secondarySoft, contentColor = c.secondary)
+                            Text(trf("%1\$s فصل/ملاحظة", tagUseCount), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                        }
+                        IconButton(onClick = { pendingDeleteTag = t }) {
                             Icon(Icons.Rounded.Delete, contentDescription = tr("حذف الوسم"), tint = c.error)
                         }
                     }
@@ -211,6 +224,52 @@ fun FoldersAndTagsScreen(
             }
             item { Spacer(modifier = Modifier.height(64.dp)) }
         }
+    }
+    val folderToDelete = pendingDeleteFolder
+    if (folderToDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteFolder = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف المجلد"), color = c.foreground) },
+            text = { Text(folderToDelete.name, color = c.muted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteFolder(folderToDelete.id)
+                        pendingDeleteFolder = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteFolder = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
+    }
+    val tagToDelete = pendingDeleteTag
+    if (tagToDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteTag = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف الوسم"), color = c.foreground) },
+            text = { Text("#${tagToDelete.name}", color = c.muted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteTag(tagToDelete.id)
+                        pendingDeleteTag = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteTag = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
     }
 }
 
@@ -221,7 +280,11 @@ fun TrashScreen(
 ) {
     val c = MoriyumiTheme.colors
     val trashed by vm.trashedNotes.collectAsState()
+    var showEmptyTrashConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteNote by remember { mutableStateOf<com.moryjin.moriyumi.core.model.NoteItem?>(null) }
 
+    var pendingDeleteFolder by remember { mutableStateOf<com.moryjin.moriyumi.core.model.FolderItem?>(null) }
+    var pendingDeleteTag by remember { mutableStateOf<com.moryjin.moriyumi.core.model.TagItem?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         AtelierTopBar(
             title = tr("سلة المحذوفات"),
@@ -229,12 +292,34 @@ fun TrashScreen(
             onBack = onBack,
             actions = {
                 if (trashed.isNotEmpty()) {
-                    OutlinedButton(onClick = { vm.emptyTrash() }, border = BorderStroke(1.dp, c.error)) {
+                    OutlinedButton(onClick = { showEmptyTrashConfirm = true }, border = BorderStroke(1.dp, c.error)) {
                         Text(tr("إفراغ السلة"), color = c.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             },
         )
+        if (showEmptyTrashConfirm) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showEmptyTrashConfirm = false },
+                containerColor = c.surface,
+                title = { Text(tr("إفراغ سلة المحذوفات؟"), color = c.foreground) },
+                text = { Text(tr("سيتم حذف جميع الملاحظات الموجودة في السلة نهائياً ولا يمكن التراجع."), color = c.muted) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.emptyTrash()
+                            showEmptyTrashConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                    ) { Text(tr("إفراغ السلة")) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showEmptyTrashConfirm = false }) {
+                        Text(tr("إلغاء"), color = c.muted)
+                    }
+                },
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -245,7 +330,11 @@ fun TrashScreen(
             } else {
                 items(trashed, key = { it.id }) { note ->
                     AtelierCard {
-                        Text(note.title.ifBlank { tr("ملاحظة بدون عنوان") }, style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                        Text(
+                            text = if (note.isSecretLocked) tr("ملاحظة سرّية") else note.title.ifBlank { tr("ملاحظة بدون عنوان") },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.foreground,
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { vm.restoreFromTrash(note) }, border = BorderStroke(1.dp, c.primary), modifier = Modifier.weight(1f)) {
@@ -253,7 +342,7 @@ fun TrashScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(tr("استعادة"), color = c.primary)
                             }
-                            OutlinedButton(onClick = { vm.deleteForever(note.id) }, border = BorderStroke(1.dp, c.error), modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { pendingDeleteNote = note }, border = BorderStroke(1.dp, c.error), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = c.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(tr("حذف نهائي"), color = c.error)
@@ -263,6 +352,34 @@ fun TrashScreen(
                 }
             }
         }
+    }
+    val noteToPurge = pendingDeleteNote
+    if (noteToPurge != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteNote = null },
+            containerColor = c.surface,
+            title = { Text(tr("حذف نهائي"), color = c.foreground) },
+            text = {
+                Text(
+                    text = if (noteToPurge.isSecretLocked) tr("ملاحظة سرّية") else noteToPurge.title.ifBlank { tr("ملاحظة بدون عنوان") },
+                    color = c.muted,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteForever(noteToPurge.id)
+                        pendingDeleteNote = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = Color.White),
+                ) { Text(tr("حذف نهائي")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDeleteNote = null }) {
+                    Text(tr("إلغاء"), color = c.muted)
+                }
+            },
+        )
     }
 }
 

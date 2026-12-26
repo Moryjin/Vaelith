@@ -44,7 +44,7 @@ class MoriyumiQuickNoteWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_moriyumi_root, openPending)
 
             val newNoteIntent = Intent(context, MainActivity::class.java).apply {
-                action = ACTION_QUICK_NEW_NOTE
+                action = if (isLocked) Intent.ACTION_MAIN else ACTION_QUICK_NEW_NOTE
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val newNotePending = PendingIntent.getActivity(

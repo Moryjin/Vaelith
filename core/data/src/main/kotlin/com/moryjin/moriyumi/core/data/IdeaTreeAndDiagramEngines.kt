@@ -138,11 +138,17 @@ object IdeaTreeGrowthEngine {
     fun evaluateAllTrees(
         allNotes: List<NoteItem>,
         claimedTreeIds: Set<String>,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<IdeaTreeStatus> {
-        val active = allNotes.filter { !it.isTrashed && !it.treeId.isNullOrBlank() }
+        val active = allNotes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                !it.treeId.isNullOrBlank()
+        }
         val grouped = active.groupBy { it.treeId!! }
         return grouped.mapNotNull { (tid, members) ->
-            evaluateTree(tid, members, claimedTreeIds)
+            evaluateTree(tid, members, claimedTreeIds, nowMs)
         }.sortedByDescending { it.totalSubstantiveWords }
     }
 
@@ -150,8 +156,14 @@ object IdeaTreeGrowthEngine {
         treeId: String,
         treeNotes: List<NoteItem>,
         claimedTreeIds: Set<String>,
+        nowMs: Long = System.currentTimeMillis(),
     ): IdeaTreeStatus? {
-        val members = treeNotes.filter { !it.isTrashed && it.treeId == treeId }
+        val members = treeNotes.filter {
+            !it.isTrashed &&
+                !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.treeId == treeId
+        }
         if (members.isEmpty()) return null
         val root = members.firstOrNull { it.parentNoteId == null } ?: members.minByOrNull { it.createdAtMs } ?: return null
         val goal = root.treeWordGoal.coerceIn(DEFAULT_GOAL_SILVER, GOAL_GOLD)
@@ -171,15 +183,21 @@ object IdeaTreeGrowthEngine {
                 }
             }
         }
-        // Any orphaned node in the tree attaches to depth 1
+        // Any orphaned node in the tree attaches to depth 1 and re-parents cleanly to root
+        val memberIds = members.map { it.id }.toSet()
         members.forEach { m -> if (m.id !in depthMap) depthMap[m.id] = 1 }
 
         val branchNodes = members.map { n ->
             val nodeText = extractNoteText(n)
+            val safeParentId = if (n.id == root.id) {
+                null
+            } else {
+                n.parentNoteId?.takeIf { it in memberIds } ?: root.id
+            }
             IdeaTreeBranchNode(
                 noteId = n.id,
                 displayTitle = deriveDisplayTitle(n.title, n.content),
-                parentNoteId = if (n.id == root.id) null else (n.parentNoteId ?: root.id),
+                parentNoteId = safeParentId,
                 depth = depthMap[n.id] ?: 1,
                 substantiveWords = countSubstantiveWords(nodeText),
                 rawWords = n.wordCount,

@@ -8,18 +8,18 @@ on:
         required: true
         type: string
       tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v1.2.0)"
         required: true
         type: string
       apk_name:
         description: "Output APK asset filename"
         required: true
-        default: "vaelith-v1.0.0-ren-android.apk"
+        default: "vaelith-v1.2.0-neon-android.apk"
         type: string
       aab_name:
         description: "Output AAB asset filename"
         required: true
-        default: "vaelith-v1.0.0-ren-play.aab"
+        default: "vaelith-v1.2.0-neon-play.aab"
         type: string
 
 permissions:

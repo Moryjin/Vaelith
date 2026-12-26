@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -166,6 +167,7 @@ fun VaelithScrollStateFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(scrollState) {
         derivedStateOf { scrollState.maxValue > 64 }
     }
@@ -179,7 +181,8 @@ fun VaelithScrollStateFastScrubber(
         scrollActivityKey = scrollState.value,
         onScrubToFraction = { targetFraction ->
             val targetPx = VaelithFastScrubberMath.targetOffsetForFraction(targetFraction, scrollState.maxValue)
-            scope.launch { scrollState.scrollTo(targetPx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { scrollState.scrollTo(targetPx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,
@@ -196,6 +199,7 @@ fun VaelithLazyListFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -205,11 +209,16 @@ fun VaelithLazyListFastScrubber(
     val fraction by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
-            VaelithFastScrubberMath.fractionFromLazy(
-                firstVisibleIndex = listState.firstVisibleItemIndex,
-                visibleItemCount = info.visibleItemsInfo.size,
-                totalItemCount = info.totalItemsCount,
-            )
+            val firstVis = info.visibleItemsInfo.firstOrNull()
+            val itemFraction = if (firstVis != null && firstVis.size > 0) {
+                (listState.firstVisibleItemScrollOffset.toFloat() / firstVis.size.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            val maxFirst = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(0)
+            if (maxFirst > 0) {
+                ((listState.firstVisibleItemIndex.toFloat() + itemFraction) / maxFirst.toFloat()).coerceIn(0f, 1f)
+            } else if (listState.canScrollForward || listState.canScrollBackward) {
+                itemFraction
+            } else 0f
         }
     }
     val activityKey by remember(listState) {
@@ -227,7 +236,8 @@ fun VaelithLazyListFastScrubber(
                 visibleItemCount = info.visibleItemsInfo.size,
                 totalItemCount = info.totalItemsCount,
             )
-            scope.launch { listState.scrollToItem(targetIdx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { listState.scrollToItem(targetIdx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,
@@ -244,6 +254,7 @@ fun VaelithLazyGridFastScrubber(
     bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
 ) {
     val scope = rememberCoroutineScope()
+    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val isScrollable by remember(gridState) {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -275,7 +286,56 @@ fun VaelithLazyGridFastScrubber(
                 visibleItemCount = info.visibleItemsInfo.size,
                 totalItemCount = info.totalItemsCount,
             )
-            scope.launch { gridState.scrollToItem(targetIdx) }
+            scrubJob?.cancel()
+            scrubJob = scope.launch { gridState.scrollToItem(targetIdx) }
+        },
+        bubbleLabelProvider = bubbleLabelProvider,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Auto-hiding translucent side fast-scrubber for [LazyStaggeredGridState].
+ */
+@Composable
+fun VaelithLazyStaggeredGridFastScrubber(
+    staggeredState: LazyStaggeredGridState,
+    modifier: Modifier = Modifier,
+    bubbleLabelProvider: (Float) -> String? = { VaelithFastScrubberMath.formatPercentWithContext(it, null) },
+) {
+    val scope = rememberCoroutineScope()
+    val isScrollable by remember(staggeredState) {
+        derivedStateOf {
+            val info = staggeredState.layoutInfo
+            info.totalItemsCount > 0 && (staggeredState.canScrollForward || staggeredState.canScrollBackward)
+        }
+    }
+    val fraction by remember(staggeredState) {
+        derivedStateOf {
+            val info = staggeredState.layoutInfo
+            VaelithFastScrubberMath.fractionFromLazy(
+                firstVisibleIndex = staggeredState.firstVisibleItemIndex,
+                visibleItemCount = info.visibleItemsInfo.size,
+                totalItemCount = info.totalItemsCount,
+            )
+        }
+    }
+    val activityKey by remember(staggeredState) {
+        derivedStateOf { staggeredState.firstVisibleItemIndex * 31 + (staggeredState.firstVisibleItemScrollOffset / 16) }
+    }
+    VaelithFastScrubberOverlay(
+        fraction = fraction,
+        isScrollable = isScrollable,
+        isScrolling = staggeredState.isScrollInProgress,
+        scrollActivityKey = activityKey,
+        onScrubToFraction = { targetFraction ->
+            val info = staggeredState.layoutInfo
+            val targetIdx = VaelithFastScrubberMath.targetLazyIndexForFraction(
+                fraction = targetFraction,
+                visibleItemCount = info.visibleItemsInfo.size,
+                totalItemCount = info.totalItemsCount,
+            )
+            scope.launch { staggeredState.scrollToItem(targetIdx) }
         },
         bubbleLabelProvider = bubbleLabelProvider,
         modifier = modifier,
@@ -350,7 +410,6 @@ fun VaelithFastScrubberOverlay(
 
     val displayFraction = if (isDragging) dragFraction else fraction.coerceIn(0f, 1f)
 
-    // When completely faded out and idle, do not attach pointer input so edge touches pass straight through.
     if (overlayAlpha <= 0.01f && !isDragging && !isVisible) return
 
     BoxWithConstraints(
@@ -362,42 +421,46 @@ fun VaelithFastScrubberOverlay(
     ) {
         val trackHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val thumbHeightPx = with(density) { thumbHeight.toPx() }
+        val latestTrackHeightPx by rememberUpdatedState(trackHeightPx)
+        val latestThumbHeightPx by rememberUpdatedState(thumbHeightPx)
         val maxTravelPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
-        val thumbOffsetY = (displayFraction * maxTravelPx).roundToInt()
+        val safeFraction = if (displayFraction.isFinite()) displayFraction.coerceIn(0f, 1f) else 0f
+        val thumbOffsetY = (safeFraction * maxTravelPx).roundToInt()
 
-        // Interactive edge touch rail (28.dp wide for comfortable thumb acquisition while visible)
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(28.dp)
-                .pointerInput(trackHeightPx, thumbHeightPx) {
+                .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragStart = { startOffset ->
                             isDragging = true
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = startOffset.y,
-                                trackHeightPx = trackHeightPx,
-                                thumbHeightPx = thumbHeightPx,
+                                trackHeightPx = latestTrackHeightPx,
+                                thumbHeightPx = latestThumbHeightPx,
                             )
-                            dragFraction = f
-                            lastHapticBucket = (f * 10f).roundToInt()
+                            val safeF = if (f.isFinite()) f.coerceIn(0f, 1f) else 0f
+                            dragFraction = safeF
+                            lastHapticBucket = (safeF * 10f).roundToInt()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            latestOnScrub(f)
+                            latestOnScrub(safeF)
                         },
                         onVerticalDrag = { change, _ ->
                             change.consume()
                             val f = VaelithFastScrubberMath.fractionFromTouchY(
                                 touchY = change.position.y,
-                                trackHeightPx = trackHeightPx,
-                                thumbHeightPx = thumbHeightPx,
+                                trackHeightPx = latestTrackHeightPx,
+                                thumbHeightPx = latestThumbHeightPx,
                             )
-                            dragFraction = f
-                            val bucket = (f * 10f).roundToInt()
+                            val safeF = if (f.isFinite()) f.coerceIn(0f, 1f) else 0f
+                            dragFraction = safeF
+                            val bucket = (safeF * 10f).roundToInt()
                             if (bucket != lastHapticBucket) {
                                 lastHapticBucket = bucket
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            latestOnScrub(f)
+                            latestOnScrub(safeF)
                         },
                         onDragEnd = {
                             isDragging = false
@@ -409,7 +472,6 @@ fun VaelithFastScrubberOverlay(
                 },
             contentAlignment = Alignment.TopEnd,
         ) {
-            // Subtle translucent rail line only while dragging
             if (isDragging) {
                 Box(
                     modifier = Modifier
@@ -421,7 +483,6 @@ fun VaelithFastScrubberOverlay(
                 )
             }
 
-            // Translucent auto-hiding thumb capsule
             Box(
                 modifier = Modifier
                     .offset { IntOffset(x = 0, y = thumbOffsetY) }
@@ -436,7 +497,6 @@ fun VaelithFastScrubberOverlay(
             )
         }
 
-        // Contextual floating pill (percentage + nearest heading or note index), ONLY while dragging
         val bubbleLabel = if (isDragging) bubbleLabelProvider(displayFraction) else null
         AnimatedVisibility(
             visible = isDragging && !bubbleLabel.isNullOrBlank(),

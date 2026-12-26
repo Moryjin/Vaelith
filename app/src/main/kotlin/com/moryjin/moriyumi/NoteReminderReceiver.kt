@@ -52,7 +52,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                             return@launch
                         }
                         val nowMs = System.currentTimeMillis()
-                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(false)
+                        // Fail closed: if settings cannot be read, treat vault as locked so no plaintext leaks on lock screen
+                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(true)
                         val (title, preview) = NotificationRedactor.buildReminderContent(
                             note = note,
                             nowMs = nowMs,
@@ -75,6 +76,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                                 repeat = note.reminderRepeat,
                             )
                         }
+                    } catch (_: Throwable) {
+                        // Never crash background receiver on transient SQLite/DataStore failure
                     } finally {
                         pending.finish()
                     }
@@ -83,16 +86,30 @@ class NoteReminderReceiver : BroadcastReceiver() {
             ACTION_UNPIN_STATUS_BAR -> {
                 val noteId = intent.getStringExtra(EXTRA_NOTE_ID) ?: return
                 NoteReminderScheduler.unpinFromStatusBar(context, noteId)
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        MoriyumiStorage(context.applicationContext).clearNoteStatusBarPin(noteId)
+                    } catch (_: Throwable) {
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             -> {
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+                    // Clear stale focus session prefs whose ELAPSED_REALTIME alarms were wiped by device reboot
+                    runCatching { WritingFocusAlarmScheduler.stopSession(context.applicationContext) }
+                }
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val storage = MoriyumiStorage(context.applicationContext)
+                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(true)
                         val active = storage.getNotesWithActiveReminders()
                         val nowMs = System.currentTimeMillis()
                         active.forEach { note ->
@@ -105,8 +122,31 @@ class NoteReminderReceiver : BroadcastReceiver() {
                             if (targetMs != null) {
                                 if (targetMs != at) storage.updateNoteReminderAt(note.id, targetMs)
                                 NoteReminderScheduler.scheduleReminder(context, note.id, targetMs, note.reminderRepeat)
+                            } else {
+                                // Clear expired one-shot reminder from DB and surface it if missed within the last 24h
+                                storage.updateNoteReminderAt(note.id, null)
+                                if (nowMs - at in 0L..(24L * 60L * 60_000L)) {
+                                    val (title, preview) = NotificationRedactor.buildReminderContent(
+                                        note = note,
+                                        nowMs = nowMs,
+                                        appLockEnabled = appLockEnabled,
+                                    )
+                                    NoteReminderScheduler.postReminderNotification(context, note.id, title, preview)
+                                }
                             }
                         }
+                        // Sync status-bar pins after reboot/app upgrade
+                        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                            if (appLockEnabled) {
+                                storage.clearAllStatusBarPins()
+                            } else {
+                                storage.getStatusBarPinnedNotes().forEach { pinnedNote ->
+                                    NoteReminderScheduler.pinNoteToStatusBar(context, pinnedNote, appLockEnabled = false)
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        // Never crash system boot/time-change receiver on transient DB failure
                     } finally {
                         pending.finish()
                     }
@@ -251,7 +291,7 @@ object NoteReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notif = NotificationCompat.Builder(context, NoteReminderReceiver.CHANNEL_REMINDERS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_vaelith)
             .setContentTitle("🔔 $title")
             .setContentText(preview.ifBlank { tr("افتح الملاحظة في فاليث") })
             .setStyle(NotificationCompat.BigTextStyle().bigText(preview.ifBlank { tr("افتح الملاحظة في فاليث") }))
@@ -300,7 +340,7 @@ object NoteReminderScheduler {
         )
 
         val notif = NotificationCompat.Builder(context, NoteReminderReceiver.CHANNEL_PINNED)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_vaelith)
             .setContentTitle("📌 $title")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -322,6 +362,37 @@ object NoteReminderScheduler {
     fun unpinFromStatusBar(context: Context, noteId: String) {
         runCatching {
             NotificationManagerCompat.from(context).cancel(stableRequestCode("pin", noteId))
+        }
+    }
+
+    /** Cancels all active pinned status-bar note notifications (e.g. when vault locks or PIN is configured). */
+    fun unpinAllStatusBarNotes(context: Context) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.activeNotifications
+                    .filter { it.notification.channelId == NoteReminderReceiver.CHANNEL_PINNED }
+                    .forEach { nm.cancel(it.tag, it.id) }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                nm.activeNotifications
+                    .filter { (it.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0 }
+                    .forEach { nm.cancel(it.tag, it.id) }
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { MoriyumiStorage(context.applicationContext).clearAllStatusBarPins() }
+        }
+    }
+
+    /** Cancels previously posted reminder notifications so plaintext reminders don't remain visible after App Lock enables. */
+    fun cancelAllReminderNotifications(context: Context) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.activeNotifications
+                    .filter { it.notification.channelId == NoteReminderReceiver.CHANNEL_REMINDERS }
+                    .forEach { nm.cancel(it.tag, it.id) }
+            }
         }
     }
 }

@@ -340,7 +340,13 @@ class VaelithBackupAndMigrationTest {
                 assertEquals(androidInternalPath, restoredNormal.treeNodeImageUri)
                 assertEquals(2, restoredNormal.attachments.size)
                 assertFalse(isLocalAttachmentAvailable(dstVaultDir, androidContentUri))
-                assertTrue(isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
+                assertFalse("Vault-relative attachment should not resolve in a different vault until copied", isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
+                // Copy attachments directory as portable bundle / drive move and verify vault-relative resolution
+                val srcAttFile = srcVaultDir.resolve(localAttachmentUri)
+                val dstAttFile = dstVaultDir.resolve(localAttachmentUri)
+                Files.createDirectories(dstAttFile.parent)
+                Files.copy(srcAttFile, dstAttFile)
+                assertTrue("Vault-relative attachment resolves after vault move", isLocalAttachmentAvailable(dstVaultDir, localAttachmentUri))
 
                 // Verify secret-locked note flag & SEC-03 re-encryption in destination DB
                 val lockedView = dstRepo.getNoteById("note-secret", unlockSecret = false)
@@ -440,7 +446,8 @@ class VaelithBackupAndMigrationTest {
                 assertEquals(2, plainReport.notesCount)
                 assertEquals(1, plainReport.foldersCount)
                 assertEquals("مذكرة v6 نصية", repo.getNoteById("v6-plain-1")?.title)
-                assertEquals(640, repo.gamification.value.totalXp)
+                // Non-destructive Gamification merge preserves higher existing XP (920) while adopting higher streak (15)
+                assertEquals(920, repo.gamification.value.totalXp)
                 assertEquals(15, repo.gamification.value.longestStreak)
             }
         }
@@ -927,5 +934,32 @@ class VaelithBackupAndMigrationTest {
                 assertEquals(0, moriReport.notesCount)
             }
         }
+    }
+
+    @Test
+    fun attachmentResolverRejectsUncSmbPathsAndVaultRootInternalFiles() {
+        val vaultDir = tempFolder.newFolder("confined-att-vault").toPath()
+        val attachmentsDir = vaultDir.resolve("attachments")
+        Files.createDirectories(attachmentsDir)
+        Files.writeString(vaultDir.resolve("vaelith.db"), "db-secret", Charsets.UTF_8)
+        Files.writeString(vaultDir.resolve("vault.key.pin"), "key-secret", Charsets.UTF_8)
+        val safeFile = attachmentsDir.resolve("safe_pic.png").also {
+            Files.writeString(it, "png", Charsets.UTF_8)
+        }
+
+        // Valid vault-relative attachment resolves
+        assertTrue(isLocalAttachmentAvailable(vaultDir, "attachments/safe_pic.png"))
+        assertEquals(safeFile.toAbsolutePath().normalize(), resolveConfinedAttachmentPath(vaultDir, "attachments/safe_pic.png"))
+
+        // UNC / SMB / remote file:// host URIs MUST be rejected without network access
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "\\\\attacker.example\\share\\x.png"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "//attacker.example/share/x.png"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "file://attacker.example/share/x.png"))
+
+        // Internal vault files outside attachments/ MUST be rejected
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "vaelith.db"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "vault.key.pin"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, "attachments/../vault.key.pin"))
+        assertFalse(isLocalAttachmentAvailable(vaultDir, vaultDir.resolve("vaelith.db").toAbsolutePath().toString()))
     }
 }

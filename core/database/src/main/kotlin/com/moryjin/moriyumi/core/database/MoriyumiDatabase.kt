@@ -107,6 +107,7 @@ data class NoteSummaryRow(
     val cachedInlineTagsJson: String = "[]",
     val cachedChecklistDone: Int = 0,
     val cachedChecklistTotal: Int = 0,
+    val tagIdsJson: String = "[]",
 )
 
 @Entity(tableName = "folders")
@@ -205,17 +206,54 @@ interface NoteDao {
         """
         SELECT id,
                CASE WHEN isSecretLocked = 1 THEN '' ELSE title END AS title,
-               CASE WHEN isSecretLocked = 1 THEN '' WHEN cachedExcerpt != '' THEN cachedExcerpt ELSE SUBSTR(content, 1, 240) END AS excerpt,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWordCount END AS cachedWordCount,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE LENGTH(content) END AS charCount,
-               folderId, isFavorite, isPinned,
-               timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId, treeNodeImageUri,
-               colorHex, noteKind, moodEmoji, kanbanStatus, reminderAtMs, isStatusBarPinned,
-               calendarDateKey, planetId, moonId, countryCode, isSecretLocked, timeCapsuleUnlockAtMs,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedWikiLinksCount END AS cachedWikiLinksCount,
-               CASE WHEN isSecretLocked = 1 THEN '[]' ELSE cachedInlineTagsJson END AS cachedInlineTagsJson,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistDone END AS cachedChecklistDone,
-               CASE WHEN isSecretLocked = 1 THEN 0 ELSE cachedChecklistTotal END AS cachedChecklistTotal
+               CASE
+                   WHEN isSecretLocked = 1 THEN ''
+                   WHEN timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000) THEN ''
+                   WHEN cachedExcerpt != '' THEN cachedExcerpt
+                   ELSE SUBSTR(content, 1, 240)
+               END AS excerpt,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedWordCount
+               END AS cachedWordCount,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE LENGTH(content)
+               END AS charCount,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE folderId END AS folderId,
+               isFavorite, isPinned,
+               timeSpentSec, createdAtMs, updatedAtMs, treeId, parentNoteId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE treeNodeImageUri END AS treeNodeImageUri,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE colorHex END AS colorHex,
+               noteKind,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE moodEmoji END AS moodEmoji,
+               CASE WHEN isSecretLocked = 1 THEN 'IDEA' ELSE kanbanStatus END AS kanbanStatus,
+               reminderAtMs, isStatusBarPinned,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE calendarDateKey END AS calendarDateKey,
+               CASE WHEN isSecretLocked = 1 THEN 'earth' ELSE planetId END AS planetId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE moonId END AS moonId,
+               CASE WHEN isSecretLocked = 1 THEN NULL ELSE countryCode END AS countryCode,
+               isSecretLocked, timeCapsuleUnlockAtMs,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedWikiLinksCount
+               END AS cachedWikiLinksCount,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN '[]'
+                   ELSE cachedInlineTagsJson
+               END AS cachedInlineTagsJson,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedChecklistDone
+               END AS cachedChecklistDone,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN 0
+                   ELSE cachedChecklistTotal
+               END AS cachedChecklistTotal,
+               CASE
+                   WHEN isSecretLocked = 1 OR (timeCapsuleUnlockAtMs IS NOT NULL AND timeCapsuleUnlockAtMs > (CAST(strftime('%s','now') AS INTEGER) * 1000)) THEN '[]'
+                   ELSE tagIdsJson
+               END AS tagIdsJson
         FROM notes
         WHERE isTrashed = 0
         ORDER BY isPinned DESC, updatedAtMs DESC
@@ -226,12 +264,15 @@ interface NoteDao {
     @Query(
         """
         SELECT id FROM notes
-        WHERE isTrashed = 0 AND isSecretLocked = 0 AND (title LIKE '%' || :query || '%' ESCAPE '\' OR content LIKE '%' || :query || '%' ESCAPE '\')
+        WHERE isTrashed = 0
+          AND isSecretLocked = 0
+          AND (timeCapsuleUnlockAtMs IS NULL OR timeCapsuleUnlockAtMs <= :nowMs)
+          AND (title LIKE '%' || :query || '%' ESCAPE '\' OR content LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY isPinned DESC, updatedAtMs DESC
         LIMIT 200
         """,
     )
-    suspend fun searchActiveNoteIds(query: String): List<String>
+    suspend fun searchActiveNoteIds(query: String, nowMs: Long = System.currentTimeMillis()): List<String>
 
     @Query("SELECT * FROM notes WHERE isTrashed = 1 ORDER BY trashedAtMs DESC")
     fun observeTrashedNotes(): Flow<List<NoteEntity>>
@@ -271,6 +312,46 @@ interface NoteDao {
 
     @Query("UPDATE notes SET reminderAtMs = :reminderAtMs WHERE id = :noteId")
     suspend fun updateReminderAt(noteId: String, reminderAtMs: Long?)
+
+    @Query("UPDATE notes SET isStatusBarPinned = 0 WHERE id = :noteId")
+    suspend fun clearStatusBarPin(noteId: String)
+
+    @Query("SELECT * FROM notes WHERE isTrashed = 0 AND isStatusBarPinned = 1")
+    suspend fun getStatusBarPinnedNotes(): List<NoteEntity>
+
+    @Query("UPDATE notes SET isStatusBarPinned = 0 WHERE isStatusBarPinned = 1")
+    suspend fun clearAllStatusBarPins()
+
+    @Query("SELECT COUNT(*) FROM notes WHERE isSecretLocked = 1 AND encryptionVersion >= 1")
+    suspend fun countEncryptedSecretNotes(): Int
+
+    @Query("UPDATE notes SET isTrashed = :isTrashed, trashedAtMs = :trashedAtMs, updatedAtMs = :updatedAtMs WHERE id = :noteId")
+    suspend fun updateTrashedState(noteId: String, isTrashed: Boolean, trashedAtMs: Long?, updatedAtMs: Long)
+
+    @Query(
+        """
+        UPDATE notes SET
+            cachedExcerpt = :excerpt,
+            cachedWordCount = :wordCount,
+            cachedWikiLinksCount = :wikiLinksCount,
+            cachedInlineTagsJson = :inlineTagsJson,
+            cachedChecklistDone = :checklistDone,
+            cachedChecklistTotal = :checklistTotal
+        WHERE id = :noteId
+        """,
+    )
+    suspend fun updateCachedSummaryMeta(
+        noteId: String,
+        excerpt: String,
+        wordCount: Int,
+        wikiLinksCount: Int,
+        inlineTagsJson: String,
+        checklistDone: Int,
+        checklistTotal: Int,
+    )
+
+    @Query("UPDATE notes SET planetId = 'earth', moonId = NULL WHERE planetId = :planetId")
+    suspend fun resetPlanetForDeletedCustomPlanet(planetId: String)
 
     @Query("SELECT * FROM notes WHERE isSecretLocked = 1 AND encryptionVersion = 0")
     suspend fun getLegacyPlaintextSecretNotes(): List<NoteEntity>
@@ -320,8 +401,14 @@ interface NoteSnapshotDao {
     @Query("SELECT * FROM note_snapshots WHERE noteId = :noteId ORDER BY savedAtMs DESC")
     suspend fun getForNoteOnce(noteId: String): List<NoteSnapshotEntity>
 
+    @Query("SELECT * FROM note_snapshots ORDER BY savedAtMs DESC")
+    suspend fun getAllOnce(): List<NoteSnapshotEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(snapshot: NoteSnapshotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(snapshots: List<NoteSnapshotEntity>)
 
     @Query("DELETE FROM note_snapshots WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
@@ -386,7 +473,19 @@ interface InkNotebookDao {
 
 @Dao
 interface FlashcardDao {
-    @Query("SELECT * FROM flashcards ORDER BY nextReviewAtMs ASC")
+    @Query(
+        """
+        SELECT f.* FROM flashcards f
+        LEFT JOIN notes n ON f.noteId = n.id
+        WHERE n.id IS NULL
+           OR (
+               n.isTrashed = 0
+               AND n.isSecretLocked = 0
+               AND (n.timeCapsuleUnlockAtMs IS NULL OR n.timeCapsuleUnlockAtMs <= (CAST(strftime('%s','now') AS INTEGER) * 1000))
+           )
+        ORDER BY f.nextReviewAtMs ASC
+        """,
+    )
     fun observeAll(): Flow<List<FlashcardEntity>>
 
     @Query("SELECT * FROM flashcards ORDER BY nextReviewAtMs ASC")
@@ -608,6 +707,7 @@ abstract class MoriyumiDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedInlineTagsJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedChecklistDone INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE notes ADD COLUMN cachedChecklistTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DROP INDEX IF EXISTS idx_notes_country")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_active_sort ON notes (isTrashed, isPinned, updatedAtMs)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes (folderId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_tree ON notes (treeId)")
@@ -628,6 +728,15 @@ abstract class MoriyumiDatabase : RoomDatabase() {
                     MoriyumiDatabase::class.java,
                     "moriyumi_studio_v2.db",
                 )
+                    .addCallback(
+                        object : RoomDatabase.Callback() {
+                            override fun onOpen(db: SupportSQLiteDatabase) {
+                                super.onOpen(db)
+                                // SEC-03: Zero freed/overwritten SQLite pages so locked/deleted plaintext cannot linger on disk
+                                runCatching { db.execSQL("PRAGMA secure_delete = ON") }
+                            }
+                        },
+                    )
                     .addMigrations(
                         MIGRATION_1_2,
                         MIGRATION_2_3,

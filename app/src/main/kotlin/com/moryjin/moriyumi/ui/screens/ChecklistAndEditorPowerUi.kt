@@ -368,13 +368,25 @@ fun CollapsibleBionicReadingPanel(
     content: String,
     bionicEnabled: Boolean,
     modifier: Modifier = Modifier,
+    fontSizeSp: Float = 16f,
+    textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    lineHeightMultiplier: Float = 1.65f,
 ) {
     val c = MoriyumiTheme.colors
-    val sections = remember(content) { NoteTextPowerEngine.splitCollapsibleSections(content) }
+    val sections by androidx.compose.runtime.produceState(
+        initialValue = emptyList<com.moryjin.moriyumi.core.data.CollapsibleSectionBlock>(),
+        key1 = content,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            NoteTextPowerEngine.splitCollapsibleSections(content)
+        }
+    }
+    val lineHeightSp = (fontSizeSp * lineHeightMultiplier.coerceIn(1.25f, 2.2f)).sp
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        sections.forEach { block ->
-            var expanded by remember(block.title) { mutableStateOf(true) }
+        sections.forEachIndexed { secIdx, block ->
+            var expanded by remember(secIdx, block.title) { mutableStateOf(true) }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = c.surface.copy(alpha = 0.85f),
@@ -389,7 +401,12 @@ fun CollapsibleBionicReadingPanel(
                     ) {
                         Text(
                             text = block.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                textAlign = textAlign,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                fontFamily = fontFamily ?: MaterialTheme.typography.titleSmall.fontFamily,
+                            ),
                             color = c.primary,
                             modifier = Modifier.weight(1f),
                         )
@@ -400,21 +417,50 @@ fun CollapsibleBionicReadingPanel(
                         )
                     }
                     AnimatedVisibility(visible = expanded && block.body.isNotBlank()) {
-                        val rendered = remember(block.body, bionicEnabled) {
-                            if (!bionicEnabled) buildAnnotatedString { append(block.body) }
-                            else buildAnnotatedString {
-                                val tokens = Regex("""(\S+|\s+)""").findAll(block.body)
-                                tokens.forEach { m ->
-                                    val tok = m.value
-                                    if (tok.isBlank()) {
-                                        append(tok)
-                                    } else {
-                                        val split = NoteTextPowerEngine.bionicAnchorLength(tok)
-                                        withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
-                                            append(tok.substring(0, split))
-                                        }
-                                        if (split < tok.length) {
-                                            append(tok.substring(split))
+                        val rendered by androidx.compose.runtime.produceState(
+                            initialValue = buildAnnotatedString { append(block.body) },
+                            key1 = block.body,
+                            key2 = bionicEnabled,
+                            key3 = c.foreground,
+                        ) {
+                            if (!bionicEnabled) {
+                                value = buildAnnotatedString { append(block.body) }
+                                return@produceState
+                            }
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                buildAnnotatedString {
+                                    val tokens = Regex("""(\S+|\s+)""").findAll(block.body)
+                                    var wordIdx = 0
+                                    tokens.forEach { m ->
+                                        val tok = m.value
+                                        if (tok.isBlank()) {
+                                            append(tok)
+                                        } else if (NoteTextPowerEngine.isCursiveScript(tok)) {
+                                            // Never split FontWeight mid-word on Arabic/cursive scripts (preserves HarfBuzz joining, `لا`, & Harakaat)
+                                            val highlightWord = (wordIdx % 2 == 0) && tok.length >= 3
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = if (highlightWord) c.foreground else c.foreground.copy(alpha = 0.78f),
+                                                    fontWeight = if (highlightWord) FontWeight.SemiBold else FontWeight.Normal,
+                                                ),
+                                            ) {
+                                                append(tok)
+                                            }
+                                            wordIdx++
+                                        } else {
+                                            val range = NoteTextPowerEngine.bionicSplitRange(tok)
+                                            if (range == null) {
+                                                append(tok)
+                                            } else {
+                                                if (range.first > 0) append(tok.substring(0, range.first))
+                                                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.foreground)) {
+                                                    append(tok.substring(range.first, range.last + 1))
+                                                }
+                                                if (range.last + 1 < tok.length) {
+                                                    append(tok.substring(range.last + 1))
+                                                }
+                                            }
+                                            wordIdx++
                                         }
                                     }
                                 }
@@ -422,9 +468,15 @@ fun CollapsibleBionicReadingPanel(
                         }
                         Text(
                             text = rendered,
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = lineHeightSp,
+                                textAlign = textAlign,
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                fontFamily = fontFamily ?: MaterialTheme.typography.bodyLarge.fontFamily,
+                            ),
                             color = c.foreground,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
                     }
                 }
@@ -442,6 +494,8 @@ fun NotePowerPropertiesDialog(
     note: NoteItem,
     planets: List<SolarPlanetDef>,
     activeAmbientSound: AmbientSoundPreset,
+    availableTags: List<com.moryjin.moriyumi.core.model.TagItem> = emptyList(),
+    onToggleTag: (String) -> Unit = {},
     onColorChange: (String?) -> Unit,
     onMoodChange: (String?) -> Unit,
     onKanbanChange: (KanbanStatus) -> Unit,
@@ -456,12 +510,12 @@ fun NotePowerPropertiesDialog(
     val c = MoriyumiTheme.colors
     var selectedPlanetId by remember(note.planetId) { mutableStateOf(note.planetId.ifBlank { DefaultSolarSystem.EARTH_ID }) }
     var selectedMoonId by remember(note.moonId) { mutableStateOf(note.moonId) }
-    val selectedPlanet = planets.firstOrNull { it.id == selectedPlanetId } ?: planets.first()
+    val selectedPlanet = planets.firstOrNull { it.id == selectedPlanetId } ?: planets.firstOrNull()
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = c.surface,
+            color = c.sheetSurface,
             border = BorderStroke(1.2.dp, c.primary.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -496,6 +550,33 @@ fun NotePowerPropertiesDialog(
                     }
                 }
 
+                // 1b. Manual Vault Tags Picker (TagItem -> note.tagIds)
+                if (availableTags.isNotEmpty()) {
+                    item {
+                        Text(tr("🏷️ وسوم الخزنة"), style = MaterialTheme.typography.labelLarge, color = c.muted)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(availableTags, key = { it.id }) { tag ->
+                                val active = tag.id in note.tagIds
+                                val tagColor = parseHexColor(tag.colorHex, c.secondary)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) tagColor.copy(alpha = 0.24f) else c.surfaceTint.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (active) tagColor else c.border),
+                                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onToggleTag(tag.id) },
+                                ) {
+                                    Text(
+                                        text = "${if (active) "✓ " else ""}#${tag.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) tagColor else c.foreground,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 2. Daily Mood + Kanban Status
                 item {
                     Text(tr("😌 مزاج اليوم"), style = MaterialTheme.typography.labelLarge, color = c.muted)
@@ -511,7 +592,7 @@ fun NotePowerPropertiesDialog(
                                     onMoodChange(if (active) null else emoji)
                                 },
                             ) {
-                                Text("$emoji $label", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                Text("$emoji ${tr(label)}", style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                             }
                         }
                     }
@@ -538,20 +619,19 @@ fun NotePowerPropertiesDialog(
                     Text(tr("التذكيرات والتثبيت في شريط الإشعارات"), style = MaterialTheme.typography.labelLarge, color = c.muted)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val now = System.currentTimeMillis()
                         val presets = listOf(
-                            tr("بعد 30د") to (now + 30L * 60_000L to ReminderRepeat.NONE),
-                            tr("بعد 2س") to (now + 120L * 60_000L to ReminderRepeat.NONE),
-                            tr("يومي") to (now + 86_400_000L to ReminderRepeat.DAILY),
-                            tr("إلغاء") to (null to ReminderRepeat.NONE),
+                            Triple(tr("بعد 30د"), 30L * 60_000L, ReminderRepeat.NONE),
+                            Triple(tr("بعد 2س"), 120L * 60_000L, ReminderRepeat.NONE),
+                            Triple(tr("يومي"), 86_400_000L, ReminderRepeat.DAILY),
+                            Triple(tr("إلغاء"), null, ReminderRepeat.NONE),
                         )
-                        presets.forEach { (label, pair) ->
+                        presets.forEach { (label, offsetMs, repeat) ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = c.surfaceTint.copy(alpha = 0.55f),
                                 border = BorderStroke(1.dp, c.border),
                                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                                    onSetReminder(pair.first, pair.second)
+                                    onSetReminder(offsetMs?.let { System.currentTimeMillis() + it }, repeat)
                                 },
                             ) {
                                 Text(label, style = MaterialTheme.typography.labelSmall, color = c.foreground, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp))
@@ -652,7 +732,7 @@ fun NotePowerPropertiesDialog(
                         }
                     }
 
-                    if (selectedPlanet.moons.isNotEmpty()) {
+                    if (selectedPlanet != null && selectedPlanet.moons.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(trf("أقمار %1\$s:", tr(selectedPlanet.nameAr)), style = MaterialTheme.typography.labelSmall, color = c.muted)
                         Spacer(modifier = Modifier.height(4.dp))

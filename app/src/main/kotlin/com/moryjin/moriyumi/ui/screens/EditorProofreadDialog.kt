@@ -46,12 +46,13 @@ import com.moryjin.moriyumi.core.ui.theme.MoriyumiTheme
 @Composable
 internal fun EditorProofreadDialog(
     issues: List<ProofreadIssue>,
+    isAnalyzing: Boolean = false,
     onApplyOne: (ProofreadIssue) -> Unit,
     onApplyAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    val fixableCount = issues.count { it.canAutoFix }
+    val fixableCount = if (isAnalyzing) 0 else issues.count { it.canAutoFix }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -63,7 +64,18 @@ internal fun EditorProofreadDialog(
             }
         },
         text = {
-            if (issues.isEmpty()) {
+            if (isAnalyzing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = c.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            } else if (issues.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = c.success.copy(alpha = 0.12f),
@@ -90,11 +102,14 @@ internal fun EditorProofreadDialog(
                         style = MaterialTheme.typography.labelMedium,
                         color = c.muted,
                     )
+                    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val arrowSymbol = if (isRtl) "←" else "→"
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(issues, key = { "${it.start}_${it.end}_${it.original}" }) { issue ->
+                        items(issues.size, key = { idx -> "${idx}_${issues[idx].start}_${issues[idx].end}" }) { idx ->
+                            val issue = issues[idx]
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = c.background.copy(alpha = 0.6f),
@@ -140,7 +155,7 @@ internal fun EditorProofreadDialog(
                                             color = c.error,
                                             textDecoration = TextDecoration.LineThrough,
                                         )
-                                        Text("←", color = c.muted)
+                                        Text(arrowSymbol, color = c.muted)
                                         Text(
                                             text = issue.suggestion.replace(" ", "␣"),
                                             style = MaterialTheme.typography.bodyMedium,

@@ -1,6 +1,7 @@
 package com.moryjin.moriyumi.viewmodel
 
 import android.content.Context
+import android.os.SystemClock
 import com.moryjin.moriyumi.MoriyumiViewModel
 import com.moryjin.moriyumi.WritingFocusAlarmScheduler
 import com.moryjin.moriyumi.core.data.MoriyumiGamificationEngine
@@ -34,6 +35,14 @@ internal class FocusAndTourCoordinator(
     val dailyGoalBannerMessage: StateFlow<String?> = _dailyGoalBannerMessage.asStateFlow()
 
     private var focusTickerJob: Job? = null
+    private var focusStartedElapsedMs: Long = 0L
+
+    init {
+        // Reconcile orphaned focus alarm left active across process death so background alerts don't fire while UI shows inactive
+        if (WritingFocusAlarmScheduler.isPersistedSessionActive(appContext)) {
+            WritingFocusAlarmScheduler.stopSession(appContext)
+        }
+    }
 
     fun setDailyGoalBanner(message: String?) {
         _dailyGoalBannerMessage.value = message
@@ -53,7 +62,9 @@ internal class FocusAndTourCoordinator(
     }
 
     fun startFocusWritingSession() {
-        val now = System.currentTimeMillis()
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        focusStartedElapsedMs = nowElapsed
         val s = settingsFlow.value
         val g = gamificationFlow.value
         val todayWords = g.wordsWrittenOn(todayDateKeyProvider())
@@ -67,12 +78,12 @@ internal class FocusAndTourCoordinator(
         )
         _focusSession.value = MoriyumiViewModel.FocusSessionUiState(
             isActive = true,
-            startedAtMs = now,
+            startedAtMs = nowWall,
             elapsedSeconds = 0L,
             sessionWordsWritten = 0,
             lastReturnWarningsCount = 0,
         )
-        startFocusTicker(now)
+        startFocusTicker(nowElapsed)
     }
 
     fun stopFocusWritingSession() {
@@ -170,11 +181,11 @@ internal class FocusAndTourCoordinator(
         }
     }
 
-    private fun startFocusTicker(startedAtMs: Long) {
+    private fun startFocusTicker(startedElapsedMs: Long) {
         focusTickerJob?.cancel()
         focusTickerJob = scope.launch {
             while (_focusSession.value.isActive) {
-                val elapsed = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceAtLeast(0L)
+                val elapsed = ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).coerceAtLeast(0L)
                 _focusSession.value = _focusSession.value.copy(elapsedSeconds = elapsed)
                 delay(1_000L)
             }

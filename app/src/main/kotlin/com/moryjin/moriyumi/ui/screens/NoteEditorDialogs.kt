@@ -6,6 +6,8 @@ import com.moryjin.moriyumi.core.model.trf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -165,8 +167,14 @@ internal fun EditorOutlineSheet(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(trf("فهرس العناوين (%1\$s)", outline.size), style = MaterialTheme.typography.titleLarge, color = c.foreground)
             if (outline.isEmpty()) {
                 Text(tr("أضف عناوين باستخدام # أو ## أو ### لتظهر هنا كفهرس قفز فوري."), style = MaterialTheme.typography.bodySmall, color = c.muted)
@@ -208,7 +216,7 @@ internal fun EditorLocalGraphSheet(
         localGraph = vm.buildLocalGraphForNote(noteId)
     }
     val graph = localGraph
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(tr("الشبكة الموضعية لهذه الملاحظة"), style = MaterialTheme.typography.titleLarge, color = c.foreground)
             Text(trf("%1\$s عقدة متصلة · انقر مرتين على أي عقدة لفتحها", graph?.nodes?.size ?: 0), style = MaterialTheme.typography.bodySmall, color = c.muted)
@@ -248,8 +256,14 @@ internal fun EditorSnapshotsSheet(
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
     var diffingSnapshot by remember { mutableStateOf<NoteSnapshot?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(trf("سجل النسخ المحلية (%1\$s)", snapshots.size), style = MaterialTheme.typography.titleLarge, color = c.foreground)
                 Button(
@@ -319,8 +333,14 @@ internal fun EditorFolderPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(tr("اختر مجلد الملاحظة"), style = MaterialTheme.typography.titleLarge, color = c.foreground)
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -365,7 +385,7 @@ internal fun EditorExportSheet(
     onDismiss: () -> Unit,
 ) {
     val c = MoriyumiTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.sheetSurface, scrimColor = c.sheetScrim) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

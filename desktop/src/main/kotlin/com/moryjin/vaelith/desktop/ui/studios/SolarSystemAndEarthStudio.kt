@@ -129,11 +129,23 @@ object SolarAndEarthLogic {
         return base + added
     }
 
-    fun filterNotesByPlanet(notes: List<NoteItem>, planetId: String): List<NoteItem> =
-        notes.filter { !it.isTrashed && it.planetId == planetId }
+    fun filterNotesByPlanet(notes: List<NoteItem>, planetId: String): List<NoteItem> {
+        val nowMs = System.currentTimeMillis()
+        return notes.filter {
+            !it.isTrashed && !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.planetId == planetId
+        }
+    }
 
-    fun filterNotesByCountry(notes: List<NoteItem>, countryCode: String): List<NoteItem> =
-        notes.filter { !it.isTrashed && it.countryCode.equals(countryCode, ignoreCase = true) }
+    fun filterNotesByCountry(notes: List<NoteItem>, countryCode: String): List<NoteItem> {
+        val nowMs = System.currentTimeMillis()
+        return notes.filter {
+            !it.isTrashed && !it.isSecretLocked &&
+                (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs &&
+                it.countryCode.equals(countryCode, ignoreCase = true)
+        }
+    }
 }
 
 data class ProjectedGeoPoint(
@@ -217,14 +229,15 @@ fun SolarSystemAndEarthStudio(
     var orbitYaw by remember { mutableStateOf(0f) }
     var simTimeSec by remember { mutableStateOf(0f) }
 
-    LaunchedEffect(reduceMotion, earthMapMode) {
+    var solarSpeed by remember { mutableStateOf(0.30f) }
+    LaunchedEffect(reduceMotion, earthMapMode, solarSpeed) {
         if (reduceMotion || earthMapMode) return@LaunchedEffect
         var lastNs = 0L
         while (true) {
             withFrameNanos { ns ->
                 if (lastNs != 0L) {
                     val dt = ((ns - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
-                    simTimeSec += dt
+                    simTimeSec += dt * solarSpeed
                 }
                 lastNs = ns
             }
@@ -257,6 +270,27 @@ fun SolarSystemAndEarthStudio(
                         modifier = Modifier.clickable { earthMapMode = true },
                     ) {
                         Text("خريطة دول الأرض", style = MaterialTheme.typography.labelLarge, color = c.foreground, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                    }
+                }
+            }
+            if (!earthMapMode) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("سرعة الدورة الفلكية:", style = MaterialTheme.typography.labelMedium, color = c.muted)
+                    com.moryjin.moriyumi.core.model.SolarSpeedPreset.entries.forEach { preset ->
+                        val active = kotlin.math.abs(solarSpeed - preset.multiplier) < 0.02f
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) c.primary.copy(alpha = 0.22f) else c.surface,
+                            border = BorderStroke(1.dp, if (active) c.primary else c.border),
+                            modifier = Modifier.clickable { solarSpeed = preset.multiplier },
+                        ) {
+                            Text(preset.label, style = MaterialTheme.typography.labelSmall, color = if (active) c.foreground else c.muted, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                        }
                     }
                 }
             }
@@ -420,23 +454,26 @@ fun SolarSystemAndEarthStudio(
                                 drawPath(mPath, color = Color(0xFF6EC6FF).copy(alpha = 0.12f), style = Stroke(width = 1f))
                             }
 
-                            // Vector Continents from WorldContinentPolygons
+                            // Vector Continents — True 3D Spherical Horizon Clipping (zero rotation distortion!)
                             WorldContinentPolygons.POLYGONS.forEach { poly ->
-                                val landPath = Path()
-                                var started = false
-                                var visiblePts = 0
-                                poly.forEach { (lat, lon) ->
-                                    val p = EarthGlobeProjection.projectGeo3D(lat, lon, globeCenterLat, globeCenterLon, radius, cx, cy)
-                                    if (p.visible) {
-                                        visiblePts++
-                                        if (!started) { landPath.moveTo(p.x, p.y); started = true } else landPath.lineTo(p.x, p.y)
-                                    } else if (started) {
-                                        started = false
+                                val clipped = com.moryjin.moriyumi.core.data.EarthGlobeClipper.projectAndClipPolygon(
+                                    latLonPolygon = poly,
+                                    camLatDeg = globeCenterLat,
+                                    camLonDeg = globeCenterLon,
+                                    cx = cx,
+                                    cy = cy,
+                                    radius = radius,
+                                )
+                                if (clipped.size >= 3) {
+                                    val landPath = Path().apply {
+                                        moveTo(clipped[0].x, clipped[0].y)
+                                        for (i in 1 until clipped.size) {
+                                            lineTo(clipped[i].x, clipped[i].y)
+                                        }
+                                        close()
                                     }
-                                }
-                                if (visiblePts >= 3) {
-                                    drawPath(landPath, color = Color(0xFF1F6F5C).copy(alpha = 0.62f))
-                                    drawPath(landPath, color = Color(0xFF67E8B5).copy(alpha = 0.72f), style = Stroke(width = 1.4f))
+                                    drawPath(landPath, color = Color(0xFF1F6F5C).copy(alpha = 0.64f))
+                                    drawPath(landPath, color = Color(0xFF67E8B5).copy(alpha = 0.78f), style = Stroke(width = 1.4f))
                                 }
                             }
 

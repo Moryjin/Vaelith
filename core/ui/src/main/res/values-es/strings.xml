@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vx_0001" formatted="false">\n&gt; [!tip] Nota\n&gt; </string>
-    <string name="vx_0002"> + pegatina %1$s</string>
-    <string name="vx_0003"> · ¡Tu próximo objetivo subió automáticamente a %1$s palabras!</string>
+    <string name="vx_0001" formatted="false">"\n&gt; [!tip] Nota\n&gt; "</string>
+    <string name="vx_0002">" + pegatina %1$s"</string>
+    <string name="vx_0003">" · ¡Tu próximo objetivo subió automáticamente a %1$s palabras!"</string>
     <string name="vx_0004" formatted="false"> · 🖼️ Imagen</string>
     <string name="vx_0005">## Capítulo %1$s: %2$s</string>
-    <string name="vx_0006" formatted="false">## Página </string>
+    <string name="vx_0006" formatted="false">"## Página "</string>
     <string name="vx_0007" formatted="false">## Índice de capítulos</string>
-    <string name="vx_0008" formatted="false">${h}h ${m}min</string>
-    <string name="vx_0009" formatted="false">${m}m ${s}s</string>
-    <string name="vx_0010" formatted="false">${s}s</string>
+    <string name="vx_0008">%1$sh %2$smin</string>
+    <string name="vx_0009">%1$smin %2$ss</string>
+    <string name="vx_0010">%1$ss</string>
     <string name="vx_0011">%1$s\nProgreso de hoy: %2$s / %3$s palabras</string>
     <string name="vx_0012">%1$s (+ crear)</string>
     <string name="vx_0013">%1$s / %2$s palabras · %3$s nodos · %4$s</string>
@@ -55,15 +55,15 @@
     <string name="vx_0053" formatted="false">¡5 minutos escribiendo ahora valen más que una hora navegando!</string>
     <string name="vx_0054" formatted="false">500 palabras (Plateado)</string>
     <string name="vx_0055">&gt; Autor: %1$s</string>
-    <string name="vx_0056" formatted="false">PDF (árabe)</string>
+    <string name="vx_0056" formatted="false">PDF</string>
     <string name="vx_0057" formatted="false">VÆLITH 1.0 «Ren»</string>
     <string name="vx_0058" formatted="false">VÆLITH 1.0.0 — Ren</string>
     <string name="vx_0059" formatted="false">VÆLITH v1.0.0 «Ren»</string>
     <string name="vx_0060" formatted="false">VÆLITH · «Ren»</string>
     <string name="vx_0061" formatted="false">[#*_`&gt;\\[\\]()!.,;:?¡¿</string>
     <string name="vx_0062" formatted="false">[[Enlace]]</string>
-    <string name="vx_0063" formatted="false">morax21hp (v6 Rimai)</string>
-    <string name="vx_0064" formatted="false">v6 «Rimai»</string>
+    <string name="vx_0063" formatted="false">morax21hp</string>
+    <string name="vx_0064" formatted="false">VÆLITH</string>
     <string name="vx_0065">· ~%1$s min</string>
     <string name="vx_0066" formatted="false">· Guardando…</string>
     <string name="vx_0067" formatted="false">· Autoguardado</string>
@@ -426,7 +426,7 @@
     <string name="vx_0424" formatted="false">Notas fijadas en la barra de notificaciones</string>
     <string name="vx_0425" formatted="false">No se encontró la nota</string>
     <string name="vx_0426" formatted="false">El archivo está vacío</string>
-    <string name="vx_0427" formatted="false">El archivo no es un documento PDF válido (falta la cabecera %PDF-)</string>
+    <string name="vx_0427" formatted="false">El archivo no es un documento PDF válido (falta la cabecera PDF)</string>
     <string name="vx_0428" formatted="false">El archivo no es un documento Word (.docx) válido o está protegido con contraseña</string>
     <string name="vx_0429" formatted="false">El archivo contiene datos binarios y no puede importarse como Markdown</string>
     <string name="vx_0430" formatted="false">Enciclopedias, libros y gran conocimiento</string>
@@ -730,7 +730,7 @@
     <string name="vx_0728" formatted="false">Primer paso</string>
     <string name="vx_0729" formatted="false">Un solo paso pequeño ahora construye un capítulo entero: vuelve a tu página.</string>
     <string name="vx_0730" formatted="false">Cuadernos de tinta y papel</string>
-    <string name="vx_0731" formatted="false">Cuadernos de tinta y papel (Jnotes)</string>
+    <string name="vx_0731" formatted="false">Cuadernos de tinta y papel</string>
     <string name="vx_0732">Cuaderno %1$s</string>
     <string name="vx_0733" formatted="false">Cuaderno del saber</string>
     <string name="vx_0734" formatted="false">Cuaderno de tinta</string>
@@ -746,7 +746,7 @@
     <string name="vx_0744" formatted="false">Pionero creativo</string>
     <string name="vx_0745" formatted="false">Genial</string>
     <string name="vx_0746" formatted="false">Enlace</string>
-    <string name="vx_0747" formatted="false">Enlace Flexcil a la página</string>
+    <string name="vx_0747" formatted="false">Vincular página a nota</string>
     <string name="vx_0748" formatted="false">Enlace dorado</string>
     <string name="vx_0749" formatted="false">Enlace de nota</string>
     <string name="vx_0750" formatted="false">Rania Talhan</string>
@@ -800,7 +800,7 @@
     <string name="vx_0798" formatted="false">Maestro de palabras</string>
     <string name="vx_0799" formatted="false">Maestro de epopeyas</string>
     <string name="vx_0800" formatted="false">Común</string>
-    <string name="vx_0801" formatted="false">Grafo</string>
+    <string name="vx_0801" formatted="false">Cuadrícula</string>
     <string name="vx_0802" formatted="false">Grafo 2D</string>
     <string name="vx_0803" formatted="false">Red de ideas</string>
     <string name="vx_0804" formatted="false">Grafo de enlaces</string>
@@ -1112,7 +1112,7 @@
     <string name="vx_1110">Notas de la luna %1$s (%2$s)</string>
     <string name="vx_1111">Notas del %1$s</string>
     <string name="vx_1112" formatted="false">Nota</string>
-    <string name="vx_1113" formatted="false">Nota Moriyumi</string>
+    <string name="vx_1113" formatted="false">Nota de VÆLITH</string>
     <string name="vx_1114" formatted="false">Nota de hoy</string>
     <string name="vx_1115" formatted="false">Nota sin título</string>
     <string name="vx_1116" formatted="false">Nueva nota</string>
@@ -1159,7 +1159,7 @@
     <string name="vx_1157" formatted="false">Tarea sin título</string>
     <string name="vx_1158" formatted="false">Arquitecto de enlaces</string>
     <string name="vx_1159" formatted="false">Ola de inspiración</string>
-    <string name="vx_1160" formatted="false">Cristal Mori</string>
+    <string name="vx_1160" formatted="false">Cristal VÆLITH</string>
     <string name="vx_1161" formatted="false">Mauritania</string>
     <string name="vx_1162" formatted="false">Moussa Ali</string>
     <string name="vx_1163" formatted="false">Prisma de luz</string>
@@ -1248,7 +1248,7 @@
     <string name="vx_1246" formatted="false">Julio</string>
     <string name="vx_1247" formatted="false">Diario</string>
     <string name="vx_1248" formatted="false">Diarios</string>
-    <string name="vx_1249" formatted="false">Diario </string>
+    <string name="vx_1249" formatted="false">"Diario "</string>
     <string name="vx_1250">Diario %1$s</string>
     <string name="vx_1251">Diario %1$s · Registra tus metas e ideas al instante</string>
     <string name="vx_1252" formatted="false">Diario {{date}}</string>
@@ -1552,7 +1552,7 @@
     <string name="vx_1550">Sprint</string>
     <string name="vx_1551">Análisis de causa raíz (5 Porqués)</string>
     <string name="vx_1552">Investigación objetiva sin culpas con plan para evitar recurrencia</string>
-    <string name="vx_1553">Postmortem — {{date}}</string>
+    <string name="vx_1553">Análisis de incidente — {{date}}</string>
     <string name="vx_1554">Análisis</string>
     <string name="vx_1555">Propuesta comercial para cliente</string>
     <string name="vx_1556">Necesidades del cliente, alcance, cronograma y presupuesto</string>
@@ -1680,4 +1680,569 @@
     <string name="vx_1678">Serif literaria</string>
     <string name="vx_1679">Monoespaciada</string>
     <string name="vx_1680">Usa tu PIN para volver a sincronizar la biometría</string>
+    <string name="vx_1681" formatted="false">Herramientas de escritura y formato</string>
+    <string name="vx_1682" formatted="false">Capítulos, novelas, poesía y exportación de libros</string>
+    <string name="vx_1683" formatted="false">Herramientas VÆLITH</string>
+    <string name="vx_1684" formatted="false">Estilo de espacio y movimiento</string>
+    <string name="vx_1685" formatted="false">Sonidos de enfoque</string>
+    <string name="vx_1686" formatted="false">Crea al menos una nota para exportar un libro.</string>
+    <string name="vx_1687" formatted="false">Quitar</string>
+    <string name="vx_1688" formatted="false">Quitar diacríticos</string>
+    <string name="vx_1689" formatted="false">Marco de página:</string>
+    <string name="vx_1690" formatted="false">Hasta página</string>
+    <string name="vx_1691" formatted="false">Detener audio</string>
+    <string name="vx_1692" formatted="false">Buscar ajustes (bloqueo, fuente, tema, sonido…)</string>
+    <string name="vx_1693" formatted="false">Elegir archivo de fuente del dispositivo</string>
+    <string name="vx_1694" formatted="false">Selecciona dos o más archivos para combinar.</string>
+    <string name="vx_1695" formatted="false">Elegir archivo para importar</string>
+    <string name="vx_1696" formatted="false">Importar nota desde código</string>
+    <string name="vx_1697" formatted="false">Importar nota desde archivo VÆLITH</string>
+    <string name="vx_1698" formatted="false">Importar desde otras apps</string>
+    <string name="vx_1699" formatted="false">Comillas « »</string>
+    <string name="vx_1700" formatted="false">Escribe una operación matemática</string>
+    <string name="vx_1701" formatted="false">Escribe una fórmula matemática</string>
+    <string name="vx_1702" formatted="false">Importar y compartir</string>
+    <string name="vx_1703" formatted="false">Datos</string>
+    <string name="vx_1704" formatted="false">Diacríticos, diálogos y poesía en dos hemistiquios</string>
+    <string name="vx_1705" formatted="false">Formato</string>
+    <string name="vx_1706" formatted="false">Calculadora y fórmulas</string>
+    <string name="vx_1707" formatted="false">Código no válido.</string>
+    <string name="vx_1708">Opacidad: %1$s%%</string>
+    <string name="vx_1709" formatted="false">Pega el código aquí</string>
+    <string name="vx_1710" formatted="false">Impresión y fuentes</string>
+    <string name="vx_1711" formatted="false">Título</string>
+    <string name="vx_1712">Bloqueo activo: tus notas están cifradas en el dispositivo con bloqueo automático tras %1$s min.</string>
+    <string name="vx_1713" formatted="false">Bloqueo y privacidad</string>
+    <string name="vx_1714" formatted="false">Listas y numeración</string>
+    <string name="vx_1715" formatted="false">Escritura y sonido</string>
+    <string name="vx_1716" formatted="false">Libros · Impresión y fuentes · Importar · Calculadora</string>
+    <string name="vx_1717" formatted="false">Libros y resumen</string>
+    <string name="vx_1718" formatted="false">Apariencia</string>
+    <string name="vx_1719">Notas: %1$s · Palabras: %2$s · Favoritas: %3$s · Fijadas: %4$s</string>
+    <string name="vx_1720" formatted="false">Tareas</string>
+    <string name="vx_1721" formatted="false">Copia de seguridad</string>
+    <string name="vx_1722" formatted="false">Texto</string>
+    <string name="vx_1723" formatted="false">Interfaz</string>
+    <string name="vx_1724">Etiqueta principal: %1$s · Nota más larga: %2$s</string>
+    <string name="vx_1725" formatted="false">Etiquetas</string>
+    <string name="vx_1726" formatted="false">Mezcla hasta 3 sonidos relajantes juntos · Sin conexión</string>
+    <string name="vx_1727" formatted="false">Importa fácilmente tus notas desde Google Keep, Notion, Obsidian o cualquier archivo de texto en tu dispositivo.</string>
+    <string name="vx_1728" formatted="false">Simple</string>
+    <string name="vx_1729" formatted="false">Verso en dos hemistiquios</string>
+    <string name="vx_1730" formatted="false">Actualizar PIN alternativo</string>
+    <string name="vx_1731" formatted="false">Exportar PDF personalizado</string>
+    <string name="vx_1732" formatted="false">Exportar última nota a PDF</string>
+    <string name="vx_1733" formatted="false">Exportar libro ahora</string>
+    <string name="vx_1734" formatted="false">Exportar libro electrónico (EPUB)</string>
+    <string name="vx_1735" formatted="false">No se pudo exportar el archivo .vaelith</string>
+    <string name="vx_1736" formatted="false">No se pudo guardar el PIN alternativo</string>
+    <string name="vx_1737" formatted="false">No se pudo abrir el archivo — revisa la contraseña</string>
+    <string name="vx_1738" formatted="false">No se pudo dividir el PDF.</string>
+    <string name="vx_1739" formatted="false">No se pudieron combinar los PDF.</string>
+    <string name="vx_1740" formatted="false">Formas inteligentes</string>
+    <string name="vx_1741" formatted="false">PDF personalizado creado con éxito ✨</string>
+    <string name="vx_1742">Páginas (%1$s–%2$s) extraídas sin conexión ✨</string>
+    <string name="vx_1743">%1$s fuente importada y activada en editor y PDF ✨</string>
+    <string name="vx_1744">Se importaron %1$s notas (%2$s) con éxito ✨</string>
+    <string name="vx_1745" formatted="false">Nota importada con éxito</string>
+    <string name="vx_1746" formatted="false">Nota importada con éxito ✨</string>
+    <string name="vx_1747" formatted="false">Nota importada y añadida a tu bóveda con éxito.</string>
+    <string name="vx_1748">Libro preparado con éxito (%1$s capítulos · %2$s palabras en el cap. 1) ✨</string>
+    <string name="vx_1749" formatted="false">PIN alternativo guardado</string>
+    <string name="vx_1750">Se combinaron %1$s archivos PDF sin conexión ✨</string>
+    <string name="vx_1751" formatted="false">Código copiado ✨</string>
+    <string name="vx_1752" formatted="false">Diacríticos eliminados del texto</string>
+    <string name="vx_1753" formatted="false">PIN alternativo eliminado</string>
+    <string name="vx_1754" formatted="false">Todas las herramientas y espacios de VÆLITH activos</string>
+    <string name="vx_1755" formatted="false">Movimiento</string>
+    <string name="vx_1756" formatted="false">Guardar PIN alternativo</string>
+    <string name="vx_1757" formatted="false">Diálogo (—)</string>
+    <string name="vx_1758" formatted="false">Acerca de la app</string>
+    <string name="vx_1759" formatted="false">Tus fuentes personalizadas</string>
+    <string name="vx_1760" formatted="false">Suave</string>
+    <string name="vx_1761" formatted="false">Combinar archivos PDF</string>
+    <string name="vx_1762" formatted="false">Combinar y dividir PDFs</string>
+    <string name="vx_1763" formatted="false">PIN de espacio alternativo (opcional)</string>
+    <string name="vx_1764" formatted="false">PIN alternativo (4 a 12 dígitos)</string>
+    <string name="vx_1765" formatted="false">Fluidez de movimiento y respuesta háptica</string>
+    <string name="vx_1766" formatted="false">Chispa aleatoria (Abre una idea antigua)</string>
+    <string name="vx_1767" formatted="false">Barra de audio flotante</string>
+    <string name="vx_1768" formatted="false">Activo</string>
+    <string name="vx_1769" formatted="false">Estudiante</string>
+    <string name="vx_1770" formatted="false">Marca de agua personalizada</string>
+    <string name="vx_1771" formatted="false">Al ingresar este PIN en la pantalla de bloqueo, la app abre un espacio vacío para ocultar tus notas privadas sin borrarlas.</string>
+    <string name="vx_1772" formatted="false">Título del libro / novela</string>
+    <string name="vx_1773" formatted="false">Abrir sonidos de enfoque y ambiente</string>
+    <string name="vx_1774" formatted="false">Abrir mezclador de sonidos</string>
+    <string name="vx_1775" formatted="false">Error al importar la fuente.</string>
+    <string name="vx_1776" formatted="false">Error al importar.</string>
+    <string name="vx_1777" formatted="false">Dividir rango de PDF</string>
+    <string name="vx_1778" formatted="false">Firme</string>
+    <string name="vx_1779" formatted="false">Escritor</string>
+    <string name="vx_1780" formatted="false">Completo</string>
+    <string name="vx_1781" formatted="false">Contraseña opcional para proteger el archivo</string>
+    <string name="vx_1782" formatted="false">Aún no hay notas disponibles para una chispa aleatoria.</string>
+    <string name="vx_1783" formatted="false">No hay ninguna nota para exportar.</string>
+    <string name="vx_1784" formatted="false">No hay ninguna nota para generar un código.</string>
+    <string name="vx_1785" formatted="false">El PIN alternativo no puede coincidir con el PIN principal.</string>
+    <string name="vx_1786" formatted="false">No se encontraron notas válidas en este archivo.</string>
+    <string name="vx_1787" formatted="false">Háptica</string>
+    <string name="vx_1788" formatted="false">Estudio de PDF, cuadernos de tinta y tarjetas</string>
+    <string name="vx_1789" formatted="false">Compartir PDF personalizado</string>
+    <string name="vx_1790" formatted="false">Compartir PDF combinado</string>
+    <string name="vx_1791" formatted="false">Compartir PDF dividido</string>
+    <string name="vx_1792" formatted="false">Compartir libro electrónico</string>
+    <string name="vx_1793" formatted="false">Compartir nota con código rápido</string>
+    <string name="vx_1794" formatted="false">Compartir nota como archivo VÆLITH</string>
+    <string name="vx_1795" formatted="false">Compartir como archivo VÆLITH</string>
+    <string name="vx_1796" formatted="false">Compartir archivo .vaelith</string>
+    <string name="vx_1797" formatted="false">Vista previa de poesía clásica en dos hemistiquios</string>
+    <string name="vx_1798" formatted="false">Activo en el editor</string>
+    <string name="vx_1799" formatted="false">Activo: al ingresarlo en el bloqueo se abre un espacio vacío y tranquilo sin tocar tus notas reales.</string>
+    <string name="vx_1800" formatted="false">Nota VÆLITH</string>
+    <string name="vx_1801" formatted="false">Resumen de tu escritura</string>
+    <string name="vx_1802" formatted="false">Desde página</string>
+    <string name="vx_1803" formatted="false">Suave</string>
+    <string name="vx_1804" formatted="false">Copiar código de la última nota</string>
+    <string name="vx_1805" formatted="false">Texto de marca de agua</string>
+    <string name="vx_1806" formatted="false">Una interfaz serena centrada solo en escribir</string>
+    <string name="vx_1807" formatted="false">El PIN alternativo debe tener al menos 4 dígitos.</string>
+    <string name="vx_1808" formatted="false">Muestra el audio activo arriba para detenerlo con un toque</string>
+    <string name="vx_1809" formatted="false">✨ Formas inteligentes</string>
+    <string name="vx_1810" formatted="false">Aire acondicionado suave</string>
+    <string name="vx_1811" formatted="false">Ventilador de techo</string>
+    <string name="vx_1812" formatted="false">Tren nocturno</string>
+    <string name="vx_1813" formatted="false">Máquina de escribir suave</string>
+    <string name="vx_1814" formatted="false">Sin marco</string>
+    <string name="vx_1815" formatted="false">Marco lineal clásico</string>
+    <string name="vx_1816" formatted="false">Marco doble real</string>
+    <string name="vx_1817" formatted="false">Esquinas editoriales</string>
+    <string name="vx_1818" formatted="false">Margen de cuaderno</string>
+    <string name="vx_1819" formatted="false">Borde de manuscrito marfil</string>
+    <string name="vx_1820" formatted="false">Derecha</string>
+    <string name="vx_1821" formatted="false">Centro</string>
+    <string name="vx_1822" formatted="false">Izquierda</string>
+    <string name="vx_1823" formatted="false">Justificar</string>
+    <string name="vx_1824" formatted="false">15 min</string>
+    <string name="vx_1825" formatted="false">30 min</string>
+    <string name="vx_1826" formatted="false">60 min</string>
+    <string name="vx_1827">Última copia en Drive: %1$s</string>
+    <string name="vx_1828" formatted="false">Estilo del espacio</string>
+    <string name="vx_1829" formatted="false">Crea un PIN (6 a 12 dígitos) para proteger tus notas privadas con biometría y bloqueo automático.</string>
+    <string name="vx_1830" formatted="false">Detener sesión de enfoque</string>
+    <string name="vx_1831" formatted="false">Sube o restaura tu copia cifrada directamente en Google Drive sin permisos de internet en la app.</string>
+    <string name="vx_1832" formatted="false">Actualizaciones y Acerca de VÆLITH</string>
+    <string name="vx_1833" formatted="false">Movimiento, sonido y enfoque</string>
+    <string name="vx_1834" formatted="false">El nuevo PIN debe tener al menos 6 dígitos.</string>
+    <string name="vx_1835" formatted="false">Escritura, papel y PDF</string>
+    <string name="vx_1836" formatted="false">Copia de seguridad e importación</string>
+    <string name="vx_1837" formatted="false">Exportar ZIP</string>
+    <string name="vx_1838" formatted="false">No se pudo extraer el texto del PDF</string>
+    <string name="vx_1839">No se pudo preparar la copia para Drive: %1$s</string>
+    <string name="vx_1840" formatted="false">No se pudo cargar la imagen o fue movida</string>
+    <string name="vx_1841" formatted="false">No se pudo abrir la ventana para compartir</string>
+    <string name="vx_1842" formatted="false">Google Drive abierto: pulsa Guardar para completar la subida de tu copia cifrada.</string>
+    <string name="vx_1843" formatted="false">Ventana de compartir abierta: elige Google Drive o cualquier nube para guardar tu copia.</string>
+    <string name="vx_1844" formatted="false">Prueba otra palabra como: bloqueo, fuente, tema, sonido o copia.</string>
+    <string name="vx_1845" formatted="false">Sesión de enfoque</string>
+    <string name="vx_1846" formatted="false">Guardar copia</string>
+    <string name="vx_1847" formatted="false">acerca desarrollador colaboradores actualización versión vaelith about</string>
+    <string name="vx_1848" formatted="false">Exporta una copia local cifrada, importa un archivo .vaelith o sincroniza con Google Drive u Obsidian.</string>
+    <string name="vx_1849" formatted="false">Abrir sesión de enfoque</string>
+    <string name="vx_1850" formatted="false">bloqueo pin biometría huella seguridad privacidad recuperación lock</string>
+    <string name="vx_1851" formatted="false">escritura fuente papel líneas pdf sonido movimiento háptica temporizador</string>
+    <string name="vx_1852" formatted="false">Contraseña de cifrado de copia o archivo (opcional)</string>
+    <string name="vx_1853" formatted="false">No hay ajustes coincidentes</string>
+    <string name="vx_1854" formatted="false">100 % local</string>
+    <string name="vx_1855" formatted="false">Sincronizar carpeta</string>
+    <string name="vx_1856" formatted="false">Continuo</string>
+    <string name="vx_1857" formatted="false">Borrar búsqueda</string>
+    <string name="vx_1858" formatted="false">tema apariencia colores oscuro claro cristal word marfil theme</string>
+    <string name="vx_1859" formatted="false">Activado</string>
+    <string name="vx_1860">Activo · %1$s min</string>
+    <string name="vx_1861" formatted="false">Activo · Inmediato</string>
+    <string name="vx_1862" formatted="false">copia restaurar exportar importar sincronizar papelera carpetas drive obsidian zip</string>
+    <string name="vx_1863" formatted="false">Identidad de la bóveda e idioma</string>
+    <string name="vx_1864" formatted="false">interfaz idioma bóveda nombre simple escritor estudiante completo perfil language</string>
+    <string name="vx_1865">Se detiene en %1$s</string>
+    <string name="vx_1866" formatted="false">❄️ Escritura nocturna</string>
+    <string name="vx_1867" formatted="false">🔥 Calidez y lluvia</string>
+    <string name="vx_1868" formatted="false">🚆 Tren nocturno</string>
+    <string name="vx_1869">%1$s árboles · varios estilos y posición libre</string>
+    <string name="vx_1870">%1$s para hoy · %2$s tarjetas</string>
+    <string name="vx_1871" formatted="false">Mezclas listas</string>
+    <string name="vx_1872">Racha más larga: %1$s días</string>
+    <string name="vx_1873">Álbum de pegatinas (%1$s)</string>
+    <string name="vx_1874">¡Meta diaria lograda (%1$s palabras)! Racha: %2$s días (+120 XP)%3$s</string>
+    <string name="vx_1875" formatted="false">Crea un cuaderno nuevo con tu papel favorito</string>
+    <string name="vx_1876" formatted="false">Hitos de constancia</string>
+    <string name="vx_1877" formatted="false">Hitos de palabras</string>
+    <string name="vx_1878" formatted="false">Elige tu meta diaria de palabras para mantener tu racha y escribe tu mensaje personal para el temporizador si sales de la app:</string>
+    <string name="vx_1879" formatted="false">Elige una plantilla arriba para empezar a escribir a mano con cinta de estudio y puntero láser.</string>
+    <string name="vx_1880" formatted="false">Importar documento</string>
+    <string name="vx_1881" formatted="false">Configura tu meta diaria de palabras, el incremento automático y tu racha, personaliza el aviso de regreso o repite el recorrido guiado.</string>
+    <string name="vx_1882" formatted="false">Escribe una línea en cualquier nota con este formato:</string>
+    <string name="vx_1883" formatted="false">Sonidos</string>
+    <string name="vx_1884" formatted="false">Logros y actividad</string>
+    <string name="vx_1885" formatted="false">Pregunta :: Respuesta</string>
+    <string name="vx_1886">Racha %1$s</string>
+    <string name="vx_1887">Racha: %1$s días</string>
+    <string name="vx_1888" formatted="false">Diario y recuerdos</string>
+    <string name="vx_1889" formatted="false">Meta diaria</string>
+    <string name="vx_1890" formatted="false">Meta diaria de palabras y racha</string>
+    <string name="vx_1891" formatted="false">Tarjetas de estudio</string>
+    <string name="vx_1892" formatted="false">Compilador de libros y novelas</string>
+    <string name="vx_1893" formatted="false">¡Mantén viva tu racha diaria y no te detengas!</string>
+    <string name="vx_1894" formatted="false">2 minutos</string>
+    <string name="vx_1895" formatted="false">Aún no hay cuadernos de tinta</string>
+    <string name="vx_1896" formatted="false">Tu temporizador de enfoque te llama: ¡mantén viva tu racha diaria!</string>
+    <string name="vx_1897" formatted="false">Ejemplo: ¡Vuelve a escribir ahora y mantén tu racha!</string>
+    <string name="vx_1898" formatted="false">Ejemplo: Capital de Palestina :: Jerusalén\nVÆLITH la convertirá automáticamente en tarjetas de repaso espaciado.</string>
+    <string name="vx_1899" formatted="false">Actividad de escritura (12 semanas)</string>
+    <string name="vx_1900" formatted="false">días</string>
+    <string name="vx_1901" formatted="false">Cuadrícula</string>
+    <string name="vx_1902" formatted="false">Punteado</string>
+    <string name="vx_1903" formatted="false">Copias · Drive · Obsidian</string>
+    <string name="vx_1904" formatted="false">¡5 minutos escribiendo valen más que una hora navegando!</string>
+    <string name="vx_1905" formatted="false">¡Vuelve a tu página ahora!</string>
+    <string name="vx_1906" formatted="false">Racha: 1 día</string>
+    <string name="vx_1907" formatted="false">¡Mantén viva tu racha diaria!</string>
+    <string name="vx_1908" formatted="false">Palabras y caract.</string>
+    <string name="vx_1909" formatted="false">Ejemplo: Capital de Palestina :: Jerusalén\nVÆLITH la convertirá automáticamente en tarjetas de repaso espaciado.</string>
+    <string name="vx_1910">Desbloquea la bóveda primero para incluir notas secretas en la copia cifrada</string>
+    <string name="vx_1911">El documento Word descomprimido supera el límite seguro de tamaño</string>
+    <string name="vx_1912">¿Eliminar cuaderno de tinta?</string>
+    <string name="vx_1913">Este cuaderno y todas sus páginas dibujadas se eliminarán permanentemente.</string>
+    <string name="vx_1914">¿Vaciar la papelera?</string>
+    <string name="vx_1915">Todas las notas de la papelera se eliminarán de forma permanente e irreversible.</string>
+    <string name="vx_1916">Todas las plantillas (%1$s)...</string>
+    <string name="vx_1917">No hay plantillas coincidentes</string>
+    <string name="vx_1918">Prueba otra palabra clave o explora las 5 áreas.</string>
+    <string name="vx_1919">No se encontraron comentarios al margen en este documento de Word.</string>
+    <string name="vx_1920">Se importaron %1$s comentarios de revisión desde Word ✨</string>
+    <string name="vx_1921">Error al importar los comentarios de revisión.</string>
+    <string name="vx_1922">Estudio de Autor</string>
+    <string name="vx_1923">Nuevo libro</string>
+    <string name="vx_1924">Libro sin título</string>
+    <string name="vx_1925">Crear un proyecto de libro o novela</string>
+    <string name="vx_1926">Meta de palabras</string>
+    <string name="vx_1927">Nombre de serie (opcional — comparte personajes y mundo)</string>
+    <string name="vx_1928">Nuevo manuscrito</string>
+    <string name="vx_1929">Proyecto de libro «%1$s» creado ✨</string>
+    <string name="vx_1930">Iniciar proyecto</string>
+    <string name="vx_1931">Meta y Fecha</string>
+    <string name="vx_1932">Tarjetas de capítulos</string>
+    <string name="vx_1933">Línea de tiempo</string>
+    <string name="vx_1934">Biblia del mundo</string>
+    <string name="vx_1935">Impresión y Revisión</string>
+    <string name="vx_1936">%1$s / %2$s palabras (%3$s%%)</string>
+    <string name="vx_1937">¡Bien hecho! Alcanzaste la meta total de palabras del libro ✨</string>
+    <string name="vx_1938">Faltan %1$s palabras — fija una fecha límite para calcular tu cuota diaria.</string>
+    <string name="vx_1939">Plazo vencido — faltan %1$s palabras.</string>
+    <string name="vx_1940">Cuota diaria: %1$s palabras/día (%2$s días de escritura restantes)</string>
+    <string name="vx_1941">Fecha límite (YYYY-MM-DD)</string>
+    <string name="vx_1942">Meta</string>
+    <string name="vx_1943">Días de descanso (excluidos de la cuota diaria):</string>
+    <string name="vx_1944">Lunes</string>
+    <string name="vx_1945">Nombre de serie (compartir biblia y cronología)</string>
+    <string name="vx_1946">El formato debe ser YYYY-MM-DD, ej. 2026-12-30.</string>
+    <string name="vx_1947">Plan del libro y fecha límite actualizados ✨</string>
+    <string name="vx_1948">Guardar meta y fecha</string>
+    <string name="vx_1949">Tarjetas de capítulos (%1$s)</string>
+    <string name="vx_1950">Añadir capítulo</string>
+    <string name="vx_1951">Todas tus notas activas ya están añadidas o no hay notas disponibles.</string>
+    <string name="vx_1952">Añade tus capítulos para organizarlos como fichas visuales y seguir el estado de cada escena.</string>
+    <string name="vx_1953">Punto de vista (POV)</string>
+    <string name="vx_1954">Sinopsis de la escena</string>
+    <string name="vx_1955">Guardar tarjeta</string>
+    <string name="vx_1956">Sinopsis</string>
+    <string name="vx_1957">Orden cronológico real</string>
+    <string name="vx_1958">Orden de capítulos</string>
+    <string name="vx_1959">Alerta de continuidad: %1$s conflicto(s) temporal(es)</string>
+    <string name="vx_1960">La cronología y las edades de los personajes son totalmente coherentes</string>
+    <string name="vx_1961">Título del evento</string>
+    <string name="vx_1962">Año del evento (ej. 1998)</string>
+    <string name="vx_1963">N.º de capítulo</string>
+    <string name="vx_1964">Detalles del evento (opcional)</string>
+    <string name="vx_1965">Personajes presentes (calcula sus edades automáticamente):</string>
+    <string name="vx_1966">Compartir evento en la serie</string>
+    <string name="vx_1967">Sin fecha</string>
+    <string name="vx_1968">Añadir a la cronología</string>
+    <string name="vx_1969">Año %1$s</string>
+    <string name="vx_1970">Flashback</string>
+    <string name="vx_1971">años</string>
+    <string name="vx_1972">¡Aún no nace!</string>
+    <string name="vx_1973">¡Después de morir!</string>
+    <string name="vx_1974">Nombre (Personaje / Lugar / Facción / Mito)</string>
+    <string name="vx_1975">Año de nacimiento (ej. 1995)</string>
+    <string name="vx_1976">Año de fallecimiento (opcional)</string>
+    <string name="vx_1977">Descripción breve / Rasgos</string>
+    <string name="vx_1978">Compartir en todos los libros de «%1$s»</string>
+    <string name="vx_1979">Añadir a la biblia del mundo</string>
+    <string name="vx_1980">Nacido en %1$s</string>
+    <string name="vx_1981">Tamaño de impresión:</string>
+    <string name="vx_1982">Adorno de separación:</string>
+    <string name="vx_1983">Márgenes simétricos para encuadernación</string>
+    <string name="vx_1984">Encabezados alternos (Libro / Capítulo)</string>
+    <string name="vx_1985">Portada + Derechos de autor + Índice automático</string>
+    <string name="vx_1986">Dedicatoria (opcional)</string>
+    <string name="vx_1987">Sobre el autor (opcional)</string>
+    <string name="vx_1988">Añade al menos un capítulo o crea una nota primero.</string>
+    <string name="vx_1989">PDF listo para imprimir exportado (%1$s · %2$s capítulos) ✨</string>
+    <string name="vx_1990">Compartir libro PDF</string>
+    <string name="vx_1991">No se pudo exportar el PDF.</string>
+    <string name="vx_1992">PDF impreso</string>
+    <string name="vx_1993">EPUB 3 maquetado exportado (%1$s capítulos) ✨</string>
+    <string name="vx_1994">EPUB 3 maquetado</string>
+    <string name="vx_1995">Revisión de editor / lector beta (sin conexión):</string>
+    <string name="vx_1996">Añade capítulos primero para exportar la copia de revisión.</string>
+    <string name="vx_1997">Copia de revisión (.docx) lista para compartir con tu editor ✨</string>
+    <string name="vx_1998">Compartir copia de revisión</string>
+    <string name="vx_1999">Error al exportar</string>
+    <string name="vx_2000">Exportar revisión</string>
+    <string name="vx_2001">Importar comentarios</string>
+    <string name="vx_2002">Comentarios de revisión importados (%1$s):</string>
+    <string name="vx_2003">Revisor</string>
+    <string name="vx_2004">Copia de revisión VÆLITH</string>
+    <string name="vx_2005">Borrador</string>
+    <string name="vx_2006">Pulido</string>
+    <string name="vx_2007">5×8 pulg. (Novela bolsillo)</string>
+    <string name="vx_2008">5.5×8.5 pulg. (Estándar)</string>
+    <string name="vx_2009">6×9 pulg. (Edición premium)</string>
+    <string name="vx_2010">A5 (Impresión estándar)</string>
+    <string name="vx_2011">A4 (Manuscrito de revisión)</string>
+    <string name="vx_2012">Facción / Reino</string>
+    <string name="vx_2013">Artefacto / Reliquia</string>
+    <string name="vx_2014">Ley / Mito</string>
+    <string name="vx_2015">No se pudo generar la clave de recuperación</string>
+    <string name="vx_2016">El tamaño del archivo supera el límite seguro (%1$d MB).</string>
+    <string name="vx_2017">No se pudo leer el archivo de fuente seleccionado.</string>
+    <string name="vx_2018">El archivo no contiene una fuente TTF u OTF válida (o supera el límite de 15 MB).</string>
+    <string name="vx_2019">Ruta de archivo de fuente no segura</string>
+    <string name="vx_2020">No se pudo cargar la fuente; el archivo puede estar dañado.</string>
+    <string name="vx_2021">Fecha: %1$s | Palabras: %2$d</string>
+    <string name="vx_2022">Lista de tareas:</string>
+    <string name="vx_2023">Etiquetas: %1$s</string>
+    <string name="vx_2024">Archivos adjuntos (%1$d):</string>
+    <string name="vx_2025">Selecciona 2 o más archivos PDF para combinar (máximo %1$d).</string>
+    <string name="vx_2026">No se pudo abrir uno de los archivos PDF seleccionados.</string>
+    <string name="vx_2027">Uno de los archivos seleccionados no es un PDF válido.</string>
+    <string name="vx_2028">No se pudo leer el archivo PDF seleccionado.</string>
+    <string name="vx_2029">El archivo seleccionado no es un PDF válido.</string>
+    <string name="vx_2030">Este PDF está protegido con contraseña y no se puede dividir.</string>
+    <string name="vx_2031">El archivo PDF está vacío.</string>
+    <string name="vx_2032">No se encontraron páginas en el rango especificado.</string>
+    <string name="vx_2033">No se pudo iniciar la grabación de voz</string>
+    <string name="vx_2034">No se pudo guardar la imagen en la nota</string>
+    <string name="vx_2035">No se pudo leer el archivo.</string>
+    <string name="vx_2036">Nota importada</string>
+    <string name="vx_2037">No se pudo desbloquear la clave de cifrado con el PIN actual</string>
+    <string name="vx_2038">Desbloquea primero con el PIN actual antes de cambiar la protección</string>
+    <string name="vx_2039">Desbloquea primero con el PIN actual antes de desactivar la protección</string>
+    <string name="vx_2040">Números (1. 2. 3.)</string>
+    <string name="vx_2041">Números indoarábigos</string>
+    <string name="vx_2042">Romano mayúsculas (I. II. III.)</string>
+    <string name="vx_2043">Romano minúsculas (i. ii. iii.)</string>
+    <string name="vx_2044">Letras árabes (Abjad)</string>
+    <string name="vx_2045">Letras latinas (a. b. c.)</string>
+    <string name="vx_2046">Viñetas clásicas (•)</string>
+    <string name="vx_2047">Rombo geométrico (◆)</string>
+    <string name="vx_2048">Emoji personalizado (✨)</string>
+    <string name="vx_2049">Fatha</string>
+    <string name="vx_2050">Damma</string>
+    <string name="vx_2051">Kasra</string>
+    <string name="vx_2052">Sukun</string>
+    <string name="vx_2053">Shadda</string>
+    <string name="vx_2054">Fathatan</string>
+    <string name="vx_2055">Dammatan</string>
+    <string name="vx_2056">Kasratan</string>
+    <string name="vx_2057">Cápsula del tiempo sellada</string>
+    <string name="vx_2058">Toca de nuevo para confirmar la eliminación del libro.</string>
+    <string name="vx_2059">Confirmar</string>
+    <string name="vx_2060">No se pudo guardar el estado del bloqueo secreto — inténtalo de nuevo</string>
+    <string name="vx_2061">La sesión de escritura está activa en VÆLITH.</string>
+    <string name="vx_2062">/libro</string>
+    <string name="vx_2063">Nota no encontrada o eliminada</string>
+    <string name="vx_2064">Confirma el PIN para restaurar las notas secretas</string>
+    <string name="vx_2065">%1$s coincidencias en %2$s notas</string>
+    <string name="vx_2066">Buscar y reemplazar en toda la bóveda</string>
+    <string name="vx_2067">Texto a buscar</string>
+    <string name="vx_2068">Texto de reemplazo</string>
+    <string name="vx_2069">Ignorar mayúsculas</string>
+    <string name="vx_2070">Reemplazar en toda la bóveda</string>
+    <string name="vx_2071">Se reemplazaron %1$s coincidencias en %2$s notas ✨</string>
+    <string name="vx_2072">🏷️ Etiquetas de bóveda</string>
+    <string name="vx_2073">🔊 Sonido</string>
+    <string name="vx_2074">Metas diarias</string>
+    <string name="vx_2075">Bóveda y álbum</string>
+    <string name="vx_2076">meta</string>
+    <string name="vx_2077">árbol</string>
+    <string name="vx_2078">insignia</string>
+    <string name="vx_2079">Mostrar menos</string>
+    <string name="vx_2080">Ver todos los hitos (%1$s)</string>
+    <string name="vx_2081">Pulso de tinta</string>
+    <string name="vx_2082">Escritor experimentado</string>
+    <string name="vx_2083">Relato corto completo</string>
+    <string name="vx_2084">Novela corta completa</string>
+    <string name="vx_2085">Narrador épico</string>
+    <string name="vx_2086">Decano de manuscritos</string>
+    <string name="vx_2087">Biblioteca viva</string>
+    <string name="vx_2088">Medio millón de palabras</string>
+    <string name="vx_2089">Millonario de palabras</string>
+    <string name="vx_2090">Paso firme</string>
+    <string name="vx_2091">Diez días seguidos</string>
+    <string name="vx_2092">Tres semanas de dominio</string>
+    <string name="vx_2093">Largo aliento</string>
+    <string name="vx_2094">Dos meses sin parar</string>
+    <string name="vx_2095">Temporada completa</string>
+    <string name="vx_2096">Medio año escribiendo</string>
+    <string name="vx_2097">Leyenda del año completo</string>
+    <string name="vx_2098">Primera meta cumplida</string>
+    <string name="vx_2099">Triple disciplina</string>
+    <string name="vx_2100">Campeón semanal</string>
+    <string name="vx_2101">Poder de la constancia</string>
+    <string name="vx_2102">Ritmo de campeones</string>
+    <string name="vx_2103">Treinta victorias</string>
+    <string name="vx_2104">Cincuenta días logrados</string>
+    <string name="vx_2105">Centurión de metas</string>
+    <string name="vx_2106">Comandante de logros</string>
+    <string name="vx_2107">Rango: Iniciado VÆLITH</string>
+    <string name="vx_2108">Rango: Investigador</string>
+    <string name="vx_2109">Rango: Escritor Pro</string>
+    <string name="vx_2110">Rango: Arquitecto del saber</string>
+    <string name="vx_2111">Rango: Experto del Atelier</string>
+    <string name="vx_2112">Rango: Sabio de la bóveda</string>
+    <string name="vx_2113">Rango: Maestro VÆLITH</string>
+    <string name="vx_2114">Rango: Leyenda Neón</string>
+    <string name="vx_2115">Primer árbol florecido</string>
+    <string name="vx_2116">Jardinero de ideas</string>
+    <string name="vx_2117">Guardián del gran bosque</string>
+    <string name="vx_2118">Coleccionista novato</string>
+    <string name="vx_2119">Coleccionista apasionado</string>
+    <string name="vx_2120">Curador de insignias</string>
+    <string name="vx_2121">Club de las 100 insignias</string>
+    <string name="vx_2122">Tesoro de insignias raras</string>
+    <string name="vx_2123">Sello del álbum completo</string>
+    <string name="vx_2124">Primer capítulo</string>
+    <string name="vx_2125">Margen inteligente</string>
+    <string name="vx_2126">Libreta de bolsillo</string>
+    <string name="vx_2127">Lápiz de grafito</string>
+    <string name="vx_2128">Borrador limpio</string>
+    <string name="vx_2129">Regla de precisión</string>
+    <string name="vx_2130">Hoja cuadriculada</string>
+    <string name="vx_2131">Cuaderno rayado</string>
+    <string name="vx_2132">Brisa vespertina</string>
+    <string name="vx_2133">Hojas de otoño</string>
+    <string name="vx_2134">Rocío matinal</string>
+    <string name="vx_2135">Guijarro de río</string>
+    <string name="vx_2136">Fuego de chimenea</string>
+    <string name="vx_2137">Lluvia en la ventana</string>
+    <string name="vx_2138">Silencio de biblioteca</string>
+    <string name="vx_2139">Lámpara de escritorio</string>
+    <string name="vx_2140">Señal de idea</string>
+    <string name="vx_2141">Tarjeta de estudio</string>
+    <string name="vx_2142">Resumen rápido</string>
+    <string name="vx_2143">Cita inspiradora</string>
+    <string name="vx_2144">Índice ordenado</string>
+    <string name="vx_2145">Estación de paso</string>
+    <string name="vx_2146">Boleto de viaje</string>
+    <string name="vx_2147">Camino tranquilo</string>
+    <string name="vx_2148">Pequeña luna</string>
+    <string name="vx_2149">Estrella fugaz</string>
+    <string name="vx_2150">Nube violeta</string>
+    <string name="vx_2151">Ensueño</string>
+    <string name="vx_2152">Resplandor del alba</string>
+    <string name="vx_2153">Tintero de cristal</string>
+    <string name="vx_2154">Encuadernación de cuero</string>
+    <string name="vx_2155">Imprenta manual</string>
+    <string name="vx_2156">Lupa</string>
+    <string name="vx_2157">Mapa del tesoro</string>
+    <string name="vx_2158">Faro costero</string>
+    <string name="vx_2159">Navío del alba</string>
+    <string name="vx_2160">Puente del saber</string>
+    <string name="vx_2161">Laboratorio de ideas</string>
+    <string name="vx_2162">Cápsula del tiempo</string>
+    <string name="vx_2163">Candado de plata</string>
+    <string name="vx_2164">Lago de quietud</string>
+    <string name="vx_2165">Valle de niebla</string>
+    <string name="vx_2166">Cedro de montaña</string>
+    <string name="vx_2167">Orquídea nocturna</string>
+    <string name="vx_2168">Cuerdas de laúd</string>
+    <string name="vx_2169">Reloj de bolsillo</string>
+    <string name="vx_2170">Té matcha</string>
+    <string name="vx_2171">Anillo de Saturno</string>
+    <string name="vx_2172">Órbita de Marte</string>
+    <string name="vx_2173">Constelación de ideas</string>
+    <string name="vx_2174">Espejo de la imaginación</string>
+    <string name="vx_2175">Pluma de pavo real</string>
+    <string name="vx_2176">Llave de historias</string>
+    <string name="vx_2177">Tabla de mármol</string>
+    <string name="vx_2178">Sello de lacre</string>
+    <string name="vx_2179">Estrella de neón</string>
+    <string name="vx_2180">Agujero blanco</string>
+    <string name="vx_2181">Eclipse total</string>
+    <string name="vx_2182">Castillo en las nubes</string>
+    <string name="vx_2183">Ala de cisne</string>
+    <string name="vx_2184">Portal de mundos</string>
+    <string name="vx_2185">Espada de tinta</string>
+    <string name="vx_2186">Escudo de privacidad</string>
+    <string name="vx_2187">León del Atelier</string>
+    <string name="vx_2188">Mente de cristal</string>
+    <string name="vx_2189">Archivo de la eternidad</string>
+    <string name="vx_2190">Enciclopedia viva</string>
+    <string name="vx_2191">Astrolabio dorado</string>
+    <string name="vx_2192">Reloj astronómico</string>
+    <string name="vx_2193">Joya de amatista</string>
+    <string name="vx_2194">Bosque de jade</string>
+    <string name="vx_2195">Volcán de inspiración</string>
+    <string name="vx_2196">Templo de serenidad</string>
+    <string name="vx_2197">Nave estelar</string>
+    <string name="vx_2198">Emperador de novelas</string>
+    <string name="vx_2199">Guardián de secretos</string>
+    <string name="vx_2200">Filósofo de la era</string>
+    <string name="vx_2201">Arquitecto de galaxias</string>
+    <string name="vx_2202">Fénix violeta</string>
+    <string name="vx_2203">Corona de tinta dorada</string>
+    <string name="vx_2204">Navegante del infinito</string>
+    <string name="vx_2205">Martillo de maestría</string>
+    <string name="vx_2206">Espíritu del gran bosque</string>
+    <string name="vx_2207">Señor de la quietud total</string>
+    <string name="vx_2208">Sol eterno de VÆLITH</string>
+    <string name="vx_2209">Cetro de los sabios</string>
+    <string name="vx_2210">Corazón de neón inmortal</string>
+    <string name="vx_2211">Leyenda del millón de palabras</string>
+    <string name="vx_2212">Señor del año completo</string>
+    <string name="vx_2213">Trono del segundo cerebro</string>
+    <string name="vx_2214">Biblioteca del infinito</string>
+    <string name="vx_2215">Supernova creativa</string>
+    <string name="vx_2216">Pluma suprema de eternidad</string>
+    <string name="vx_2217">Corona real completa</string>
+    <string name="vx_2218">Nota: Solo se importaron las primeras %1$s de %2$s páginas para mantener un buen rendimiento.</string>
+    <string name="vx_2219">Desbloquea la bóveda primero para restaurar las notas secretas</string>
+    <string name="vx_2220">Álbum de 200 pegatinas</string>
+    <string name="vx_2221">Editar tarjeta</string>
+    <string name="vx_2222">Pregunta</string>
+    <string name="vx_2223">Respuesta</string>
+    <string name="vx_2224">Cambia al modo de edición para marcar tareas con inclusiones en vivo</string>
+    <string name="vx_2225">No hay notas disponibles para compilar en esta carpeta</string>
+    <string name="vx_2226">No quedan días de escritura antes de la fecha límite — faltan %1$s palabras (ajusta los días de descanso o el plazo).</string>
+    <string name="vx_2227">Ritmo intensivo: %1$s palabras/día (%2$s días de escritura restantes)</string>
+    <string name="vx_2228">En la papelera</string>
+    <string name="vx_2229">Fallecido en %1$s</string>
+    <string name="vx_2230">%1$s omitidos</string>
+    <string name="vx_2231">Confirmar reemplazo en toda la bóveda</string>
+    <string name="vx_2232">¡El reemplazo está vacío! Se eliminarán %1$s coincidencias en %2$s notas (se guardará un respaldo de versión automático primero).</string>
+    <string name="vx_2233">Se reemplazarán %1$s coincidencias en %2$s notas (se guardará un respaldo de versión automático primero).</string>
+    <string name="vx_2234">Nota importada ✨ (Aviso: parte del texto original se recortó por la capacidad del QR)</string>
+    <string name="vx_2235">Archivo de respaldo no válido</string>
+    <string name="vx_2236">Formato de respaldo no válido</string>
+    <string name="vx_2237">Este archivo no contiene una estructura de respaldo válida de VÆLITH</string>
+    <string name="vx_2238">Licencias de código abierto y terceros</string>
+    <string name="vx_2239">Guardado automáticamente</string>
+    <string name="vx_2240">Eliminar carpeta</string>
+    <string name="vx_2241">Bloquear bóveda ahora</string>
+    <string name="vx_2242">Se requiere una contraseña de al menos 4 caracteres</string>
+    <string name="vx_2243">Contraseña para proteger el archivo (obligatoria)</string>
+    <string name="vx_2244">Inténtalo de nuevo</string>
+    <string name="vx_2245">Europa</string>
 </resources>

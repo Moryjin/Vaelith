@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -122,8 +123,8 @@ import kotlin.math.abs
 
 class MainActivity : FragmentActivity() {
     private lateinit var vm: MoriyumiViewModel
-    private var openNewNoteTrigger by mutableStateOf(0)
-    private var openNewChecklistTrigger by mutableStateOf(0)
+    private var openNewNoteTrigger by mutableIntStateOf(0)
+    private var openNewChecklistTrigger by mutableIntStateOf(0)
     private var deepLinkTabTrigger by mutableStateOf<Pair<Int, String>?>(null)
     private var directNoteOpenTrigger by mutableStateOf<Pair<Int, String>?>(null)
     private var pendingSharedTextTrigger by mutableStateOf<Pair<Int, Pair<String, String?>>?>(null)
@@ -160,17 +161,42 @@ class MainActivity : FragmentActivity() {
             )
             screenOffReceiverRegistered = true
         }
-        handleWidgetIntent(intent)
+        if (savedInstanceState == null && intent != null) {
+            pendingColdStartIntent = Intent(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val settings by vm.settings.collectAsState()
             val isLocked by vm.isLocked.collectAsState()
             val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
+            val isSecurityEnabledRaw by vm.isSecurityEnabledRaw.collectAsState()
+            val isSensitiveScreenActive by vm.isSensitiveScreenActive.collectAsState()
 
-            // Stage 3P (P3-01): Never block screenshots; hide Recents preview on API 33+ only when locked/protected.
-            LaunchedEffect(settings.securityEnabled, isLocked) {
+            // Cold-start cross-lock security: hold incoming intents until settings & lock state are loaded
+            LaunchedEffect(isSettingsLoaded, isLocked) {
+                if (!isSettingsLoaded) return@LaunchedEffect
+                if (isLocked) {
+                    // Fail closed: drop any queued cold-start or in-flight mutating triggers while locked
+                    pendingColdStartIntent = null
+                    openNewNoteTrigger = 0
+                    openNewChecklistTrigger = 0
+                    directNoteOpenTrigger = null
+                    pendingSharedTextTrigger = null
+                    pendingSharedImageTrigger = null
+                } else {
+                    pendingColdStartIntent?.let { deferred ->
+                        pendingColdStartIntent = null
+                        handleWidgetIntent(deferred)
+                    }
+                }
+            }
+
+            // Recents snapshot privacy (API 33+) without blocking user screenshots (Stage 3P contract):
+            // Hide Recents preview whenever App Lock is enabled, the vault is locked,
+            // or a sensitive view (24-char Recovery Key dialog / unlocked Secret Note) is active.
+            LaunchedEffect(isSecurityEnabledRaw, isLocked, isSensitiveScreenActive) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    setRecentsScreenshotEnabled(!(settings.securityEnabled || isLocked))
+                    setRecentsScreenshotEnabled(!(isSecurityEnabledRaw || isLocked || isSensitiveScreenActive))
                 }
             }
 
@@ -185,13 +211,19 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
-            val effectiveLanguage = remember(settings.appLanguage) {
-                com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.applyLocale(applicationContext, settings.appLanguage)
+            val effectiveLanguage = remember(isSettingsLoaded, settings.appLanguage) {
+                val activeTag = if (isSettingsLoaded) {
+                    settings.appLanguage
+                } else {
+                    com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.readSavedLanguageTag(applicationContext)
+                }
+                com.moryjin.moriyumi.core.ui.i18n.VaelithAndroidI18n.applyLocale(applicationContext, activeTag)
             }
 
             MoriyumiAppTheme(
                 mode = settings.themeMode,
-                reduceMotion = settings.reduceMotion,
+                reduceMotion = settings.reduceMotion || settings.resolvedMotionPreset != com.moryjin.moriyumi.core.model.VaelithMotionPreset.FULL,
+                hapticsPreset = settings.resolvedHapticsPreset,
                 languageTag = effectiveLanguage.tag,
             ) {
                 val rootStage = when {
@@ -263,12 +295,20 @@ class MainActivity : FragmentActivity() {
                         directNoteOpenTrigger = directNoteOpenTrigger,
                         pendingSharedTextTrigger = pendingSharedTextTrigger,
                         pendingSharedImageTrigger = pendingSharedImageTrigger,
+                        onConsumeQuickNewNote = { openNewNoteTrigger = 0 },
+                        onConsumeQuickNewChecklist = { openNewChecklistTrigger = 0 },
+                        onConsumeDeepLinkTab = { deepLinkTabTrigger = null },
+                        onConsumeDirectNoteOpen = { directNoteOpenTrigger = null },
+                        onConsumeSharedText = { pendingSharedTextTrigger = null },
+                        onConsumeSharedImage = { pendingSharedImageTrigger = null },
                     )
                 }
                 }
             }
         }
     }
+
+    private var pendingColdStartIntent: Intent? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -277,7 +317,18 @@ class MainActivity : FragmentActivity() {
 
     private fun handleWidgetIntent(incoming: Intent?) {
         if (incoming == null) return
-        when (incoming.action) {
+        val action = runCatching { incoming.action }.getOrNull() ?: return
+        // Cross-lock security: fail closed before settings load or while vault is locked
+        val vaultCurrentlyLocked = !::vm.isInitialized || !vm.isSettingsLoaded.value || vm.isLocked.value
+        val isMutatingOrDirectAction = action == Intent.ACTION_SEND ||
+            action == MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE ||
+            action == ACTION_NEW_CHECKLIST ||
+            action == ACTION_OPEN_NOTE
+        if (vaultCurrentlyLocked && isMutatingOrDirectAction) {
+            incoming.action = null
+            return
+        }
+        when (action) {
             MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE -> openNewNoteTrigger += 1
             ACTION_NEW_CHECKLIST -> openNewChecklistTrigger += 1
             ACTION_OPEN_FOREST -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to MoriyumiTab.FOREST.route
@@ -285,26 +336,40 @@ class MainActivity : FragmentActivity() {
             ACTION_OPEN_CALENDAR -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to "calendar"
             ACTION_OPEN_INK -> deepLinkTabTrigger = ((deepLinkTabTrigger?.first ?: 0) + 1) to "ink_notebooks"
             ACTION_OPEN_NOTE -> {
-                val targetId = IntentInputValidator.validateNoteId(incoming.getStringExtra(EXTRA_OPEN_NOTE_ID))
+                val rawNoteId = runCatching { incoming.getStringExtra(EXTRA_OPEN_NOTE_ID) }.getOrNull()
+                val targetId = IntentInputValidator.validateNoteId(rawNoteId)
                 if (targetId != null) {
                     directNoteOpenTrigger = ((directNoteOpenTrigger?.first ?: 0) + 1) to targetId
                 }
             }
             Intent.ACTION_SEND -> {
-                val mime = incoming.type.orEmpty()
+                val mime = runCatching { incoming.type }.getOrNull().orEmpty()
                 if (mime.startsWith("text/", ignoreCase = true)) {
+                    val rawText = runCatching {
+                        incoming.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                            ?: incoming.getStringExtra(Intent.EXTRA_TEXT)
+                    }.getOrNull()
+                    val rawSubject = runCatching {
+                        incoming.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+                            ?: incoming.getStringExtra(Intent.EXTRA_SUBJECT)
+                    }.getOrNull()
                     IntentInputValidator.validateSharedText(
                         mimeType = mime,
-                        rawText = incoming.getStringExtra(Intent.EXTRA_TEXT),
-                        rawSubject = incoming.getStringExtra(Intent.EXTRA_SUBJECT),
+                        rawText = rawText,
+                        rawSubject = rawSubject,
                     ).onSuccess { (safeText, safeSubject) ->
                         pendingSharedTextTrigger = ((pendingSharedTextTrigger?.first ?: 0) + 1) to (safeText to safeSubject)
                     }.onFailure { err ->
                         Toast.makeText(this, err.message ?: tr("تعذر قبول النص المشارك"), Toast.LENGTH_SHORT).show()
                     }
                 } else if (mime.startsWith("image/", ignoreCase = true)) {
-                    @Suppress("DEPRECATION")
-                    val imgUri = incoming.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+                    val imgUri = runCatching {
+                        androidx.core.content.IntentCompat.getParcelableExtra(
+                            incoming,
+                            Intent.EXTRA_STREAM,
+                            android.net.Uri::class.java,
+                        )
+                    }.getOrNull()
                     if (imgUri != null) {
                         val resolvedMime = runCatching { contentResolver.getType(imgUri) }.getOrNull()
                         IntentInputValidator.validateSharedImageUri(
@@ -322,6 +387,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        // Clear consumed action so configuration changes / activity recreation never replay mutating intents
+        incoming.action = null
     }
 
     companion object {
@@ -341,12 +408,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (isChangingConfigurations) return
         if (::vm.isInitialized) vm.onAppMovedToBackground()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::vm.isInitialized) vm.checkAutoLockOnResume()
+        if (::vm.isInitialized) {
+            vm.checkAutoLockOnResume()
+        }
     }
 
     override fun onDestroy() {
@@ -364,9 +434,20 @@ class MainActivity : FragmentActivity() {
 
     private fun promptBiometricUnlock() {
         lifecycleScope.launch {
-            val hasWrappedBio = vm.storage.secretKeyManager.hasBiometricWrappedDek()
-            val decryptCipher = vm.storage.secretKeyManager.prepareBiometricDecryptCipher()
-            if (hasWrappedBio && decryptCipher == null) {
+            val remLockMs = vm.remainingLockoutMsNow()
+            if (remLockMs > 0L) {
+                val remSec = ((remLockMs + 999L) / 1000L).coerceAtLeast(1L)
+                Toast.makeText(
+                    this@MainActivity,
+                    trf("تم تقييد المحاولات مؤقتاً — انتظر %1\$s ثانية", remSec),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            val decryptCipher = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                vm.storage.secretKeyManager.prepareBiometricDecryptCipher()
+            }
+            if (decryptCipher == null) {
                 Toast.makeText(this@MainActivity, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -376,7 +457,15 @@ class MainActivity : FragmentActivity() {
                 executor,
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        vm.unlockWithBiometricSuccess(result.cryptoObject?.cipher)
+                        vm.unlockWithBiometricSuccess(result.cryptoObject?.cipher) { ok ->
+                            if (!ok) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -391,11 +480,9 @@ class MainActivity : FragmentActivity() {
                 .setNegativeButtonText(tr("استخدام الرمز السري"))
                 .build()
             runCatching {
-                if (decryptCipher != null) {
-                    prompt.authenticate(info, BiometricPrompt.CryptoObject(decryptCipher))
-                } else {
-                    prompt.authenticate(info)
-                }
+                prompt.authenticate(info, BiometricPrompt.CryptoObject(decryptCipher))
+            }.onFailure {
+                Toast.makeText(this@MainActivity, tr("يرجى استخدام الرمز السري لإعادة مزامنة البصمة"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -411,6 +498,12 @@ private fun MoriyumiShell(
     directNoteOpenTrigger: Pair<Int, String>? = null,
     pendingSharedTextTrigger: Pair<Int, Pair<String, String?>>? = null,
     pendingSharedImageTrigger: Pair<Int, android.net.Uri>? = null,
+    onConsumeQuickNewNote: () -> Unit = {},
+    onConsumeQuickNewChecklist: () -> Unit = {},
+    onConsumeDeepLinkTab: () -> Unit = {},
+    onConsumeDirectNoteOpen: () -> Unit = {},
+    onConsumeSharedText: () -> Unit = {},
+    onConsumeSharedImage: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -426,10 +519,26 @@ private fun MoriyumiShell(
     val dailyGoalBanner by vm.dailyGoalBannerMessage.collectAsState()
     val settings by vm.settings.collectAsState()
     val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
+    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsState()
+    val activeAmbientLayers by vm.ambientSounds.activeMixLayers.collectAsState()
+    val sleepRemSec by vm.ambientSounds.sleepRemainingSec.collectAsState()
+    val focusSession by vm.focusSession.collectAsState()
+    val selectedFolderFilter by vm.selectedFolderFilter.collectAsState()
+    val capsuleVisibleNow = settings.interactiveNotchEnabled &&
+        !drawerState.isOpen &&
+        drawerState.targetValue != DrawerValue.Open &&
+        (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF || focusSession.isActive)
+    val capsuleTopReserve by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (capsuleVisibleNow) 52.dp else 0.dp,
+        animationSpec = tween(if (settings.reduceMotion) 80 else 220),
+        label = "capsuleTopReserve",
+    )
 
     var showQuickSwitcher by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var showFocusGoalSheet by remember { mutableStateOf(false) }
+    var showSoundscapeHubSheet by remember { mutableStateOf(false) }
+    var showNeonStudiosHubSheet by remember { mutableStateOf(false) }
     var showTitleFirstNewNoteDialog by remember { mutableStateOf(false) }
     var showBookCompilerDialog by remember { mutableStateOf(false) }
     var tabletSelectedNoteId by remember { mutableStateOf<String?>(null) }
@@ -437,6 +546,7 @@ private fun MoriyumiShell(
     val shellContext = LocalContext.current
 
     fun openNoteRoute(id: String) {
+        if (id.isBlank() || id == "decoy-note") return
         tabletSelectedNoteId = id
         navController.navigate("editor/$id") {
             launchSingleTop = true
@@ -447,6 +557,12 @@ private fun MoriyumiShell(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            shellContext.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
         scope.launch {
             Toast.makeText(shellContext, tr("جارٍ استيراد المستند..."), Toast.LENGTH_SHORT).show()
             vm.importDocumentFromUri(uri, vm.selectedFolderFilter.value)
@@ -461,6 +577,7 @@ private fun MoriyumiShell(
     }
 
     fun launchDocumentImporter() {
+        vm.markExternalPickerOrShareInFlight()
         documentImportLauncher.launch(
             arrayOf(
                 "text/markdown",
@@ -474,33 +591,39 @@ private fun MoriyumiShell(
 
     fun navigateTopTab(tab: MoriyumiTab) {
         navController.navigate(tab.route) {
-            popUpTo(MoriyumiTab.NOTES.route) { saveState = true }
+            popUpTo(MoriyumiTab.NOTES.route) { saveState = false }
             launchSingleTop = true
-            restoreState = true
+            restoreState = false
         }
     }
 
     LaunchedEffect(quickNewNoteTrigger) {
-        if (quickNewNoteTrigger > 0) {
-            val id = vm.createNewNote()
-            openNoteRoute(id)
-        }
+        if (quickNewNoteTrigger <= 0) return@LaunchedEffect
+        onConsumeQuickNewNote()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
+        val id = vm.createNewNote()
+        openNoteRoute(id)
     }
 
     LaunchedEffect(quickNewChecklistTrigger) {
-        if (quickNewChecklistTrigger > 0) {
-            val id = vm.createChecklistNote()
-            openNoteRoute(id)
-        }
+        if (quickNewChecklistTrigger <= 0) return@LaunchedEffect
+        onConsumeQuickNewChecklist()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
+        val id = vm.createChecklistNote()
+        openNoteRoute(id)
     }
 
     LaunchedEffect(directNoteOpenTrigger) {
         val targetId = directNoteOpenTrigger?.second ?: return@LaunchedEffect
+        onConsumeDirectNoteOpen()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         openNoteRoute(targetId)
     }
 
     LaunchedEffect(pendingSharedTextTrigger) {
         val payload = pendingSharedTextTrigger?.second ?: return@LaunchedEffect
+        onConsumeSharedText()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val id = vm.createNoteFromSharedText(payload.first, payload.second)
         Toast.makeText(shellContext, tr("تم التقاط النص المشترك داخل فاليث"), Toast.LENGTH_SHORT).show()
         openNoteRoute(id)
@@ -508,6 +631,8 @@ private fun MoriyumiShell(
 
     LaunchedEffect(pendingSharedImageTrigger) {
         val imgUri = pendingSharedImageTrigger?.second ?: return@LaunchedEffect
+        onConsumeSharedImage()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
         val id = vm.createOrAttachSharedImage(imgUri)
         if (id != null) {
             Toast.makeText(shellContext, tr("تم حفظ الصورة محلياً داخل ملاحظة جديدة"), Toast.LENGTH_SHORT).show()
@@ -517,6 +642,7 @@ private fun MoriyumiShell(
 
     LaunchedEffect(deepLinkTabTrigger) {
         val targetRoute = deepLinkTabTrigger?.second ?: return@LaunchedEffect
+        onConsumeDeepLinkTab()
         val tab = MoriyumiTab.entries.firstOrNull { it.route == targetRoute }
         if (tab != null) {
             navigateTopTab(tab)
@@ -551,6 +677,7 @@ private fun MoriyumiShell(
                 ObsidianVaultDrawerContent(
                     vm = vm,
                     onCloseDrawer = { scope.launch { drawerState.close() } },
+                    onSelectWorkspaceFilter = { navigateTopTab(MoriyumiTab.NOTES) },
                     onOpenNote = { id -> openNoteRoute(id) },
                     onOpenDailyNote = {
                         scope.launch {
@@ -610,7 +737,7 @@ private fun MoriyumiShell(
                 val isTablet = maxWidth >= 600.dp
                 val isExpandedTablet = maxWidth >= 840.dp
 
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize().padding(top = capsuleTopReserve)) {
                     if (isTablet) {
                         AtelierTabletNavigationRail(
                             currentRoute = currentRoute,
@@ -647,6 +774,8 @@ private fun MoriyumiShell(
                                             onOpenFolders = { navController.navigate("folders") },
                                             onOpenTrash = { navController.navigate("trash") },
                                             onOpenFocusTimer = { showFocusGoalSheet = true },
+                                            onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                            onOpenNeonStudios = { showNeonStudiosHubSheet = true },
                                             onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                             enableSharedTransitions = false,
                                         )
@@ -654,16 +783,19 @@ private fun MoriyumiShell(
                                     VerticalDivider(color = c.border)
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                         if (activeSplitId != null) {
-                                            NoteEditorScreen(
-                                                noteId = activeSplitId,
-                                                vm = vm,
-                                                sharedTransitionScope = sharedScope,
-                                                animatedVisibilityScope = this@composable,
-                                                onBack = { tabletSelectedNoteId = null },
-                                                onOpenNote = { targetId -> tabletSelectedNoteId = targetId },
-                                                onOpenFocusTimer = { showFocusGoalSheet = true },
-                                                enableSharedTransitions = false,
-                                            )
+                                            androidx.compose.runtime.key(activeSplitId) {
+                                                NoteEditorScreen(
+                                                    noteId = activeSplitId,
+                                                    vm = vm,
+                                                    sharedTransitionScope = sharedScope,
+                                                    animatedVisibilityScope = this@composable,
+                                                    onBack = { tabletSelectedNoteId = null },
+                                                    onOpenNote = { targetId -> tabletSelectedNoteId = targetId },
+                                                    onOpenFocusTimer = { showFocusGoalSheet = true },
+                                                    onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                                    enableSharedTransitions = false,
+                                                )
+                                            }
                                         } else {
                                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                 Text(tr("اختر ملاحظة من القائمة أو أنشئ ملاحظة جديدة"), style = MaterialTheme.typography.titleMedium, color = c.muted)
@@ -684,6 +816,8 @@ private fun MoriyumiShell(
                                     onOpenFolders = { navController.navigate("folders") },
                                     onOpenTrash = { navController.navigate("trash") },
                                     onOpenFocusTimer = { showFocusGoalSheet = true },
+                                    onOpenSoundscapes = { showSoundscapeHubSheet = true },
+                                    onOpenNeonStudios = { showNeonStudiosHubSheet = true },
                                     onOpenInkNotebooks = { navController.navigate("ink_notebooks") { launchSingleTop = true } },
                                 )
                             }
@@ -729,6 +863,7 @@ private fun MoriyumiShell(
                                 onOpenFolders = { navController.navigate("folders") },
                                 onOpenTrash = { navController.navigate("trash") },
                                 onOpenFocusTimer = { showFocusGoalSheet = true },
+                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
                             )
                         }
 
@@ -745,6 +880,7 @@ private fun MoriyumiShell(
                                 onBack = { navController.popBackStack() },
                                 onOpenNote = { targetId -> openNoteRoute(targetId) },
                                 onOpenFocusTimer = { showFocusGoalSheet = true },
+                                onOpenSoundscapes = { showSoundscapeHubSheet = true },
                             )
                         }
 
@@ -856,78 +992,181 @@ private fun MoriyumiShell(
         }
     }
 
-    if (showQuickSwitcher) {
-        QuickSwitcherDialog(
-            vm = vm,
-            onDismiss = { showQuickSwitcher = false },
-            onOpenNote = { id -> openNoteRoute(id) },
-            onCreateNoteWithTitle = { newTitle ->
-                scope.launch {
-                    val id = vm.openOrCreateNoteByTitle(newTitle)
-                    openNoteRoute(id)
+    // Isolate each conditional overlay and the Notch Capsule in its own explicit Compose key group
+    // so Kotlin 2.1 + R8 ControlFlowGroupOptimization can never collide sibling remembered-lambda
+    // slot groups (fixes live R8 ClassCastException when toggling BookCompilerDialog / sheets).
+    key("overlay_quick_switcher") {
+        if (showQuickSwitcher) {
+            QuickSwitcherDialog(
+                vm = vm,
+                onDismiss = { showQuickSwitcher = false },
+                onOpenNote = { id -> openNoteRoute(id) },
+                onCreateNoteWithTitle = { newTitle ->
+                    scope.launch {
+                        val id = vm.openOrCreateNoteByTitle(newTitle)
+                        openNoteRoute(id)
+                    }
+                },
+                onRunDailyNote = {
+                    scope.launch {
+                        val id = vm.openOrCreateDailyNote()
+                        openNoteRoute(id)
+                    }
+                },
+                onOpenGraph = { navigateTopTab(MoriyumiTab.GRAPH) },
+                onOpenTemplates = { showTemplatesDialog = true },
+                onOpenBookCompiler = { showBookCompilerDialog = true },
+                onImportDocument = { launchDocumentImporter() },
+            )
+        }
+    }
+
+    key("overlay_title_first_new_note") {
+        if (showTitleFirstNewNoteDialog) {
+            NewNoteTitleFirstDialog(
+                onConfirmCreate = { explicitTitle, tpl ->
+                    showTitleFirstNewNoteDialog = false
+                    scope.launch {
+                        val id = vm.createNoteWithTitleAndTemplate(
+                            explicitTitle = explicitTitle,
+                            template = tpl,
+                            folderId = vm.selectedFolderFilter.value,
+                        )
+                        openNoteRoute(id)
+                    }
+                },
+                onOpenAllTemplates = {
+                    showTitleFirstNewNoteDialog = false
+                    showTemplatesDialog = true
+                },
+                onDismiss = { showTitleFirstNewNoteDialog = false },
+            )
+        }
+    }
+
+    key("overlay_book_compiler") {
+        if (showBookCompilerDialog) {
+            BookCompilerDialog(
+                vm = vm,
+                initialFolderId = selectedFolderFilter,
+                onDismiss = { showBookCompilerDialog = false },
+            )
+        }
+    }
+
+    key("overlay_templates_picker") {
+        if (showTemplatesDialog) {
+            TemplatesPickerDialog(
+                onDismiss = { showTemplatesDialog = false },
+                onSelectTemplate = { tpl ->
+                    scope.launch {
+                        val id = vm.createNoteFromTemplate(tpl, folderId = vm.selectedFolderFilter.value)
+                        openNoteRoute(id)
+                    }
+                },
+            )
+        }
+    }
+
+    key("overlay_dynamic_capsule") {
+        val capsuleState = remember(activeAmbientPreset, activeAmbientLayers, sleepRemSec, focusSession) {
+            if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                val layerSuffix = if (activeAmbientLayers.size > 1) " +${activeAmbientLayers.size - 1}" else ""
+                val sleepText = sleepRemSec?.let { sec ->
+                    String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
+                }
+                val focusText = if (focusSession.isActive) {
+                    String.format(java.util.Locale.US, "%02d:%02d", focusSession.elapsedSeconds / 60, focusSession.elapsedSeconds % 60)
+                } else null
+                val timerSuffix = when {
+                    sleepText != null && focusText != null -> "$focusText · 🌙 $sleepText"
+                    sleepText != null -> sleepText
+                    focusText != null -> focusText
+                    else -> tr("شغّال")
+                }
+                com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                    title = "${tr(activeAmbientPreset.labelAr)}$layerSuffix",
+                    subtitle = timerSuffix,
+                    isSoundscapeActive = true,
+                    isTimerActive = focusSession.isActive,
+                    canStop = true,
+                )
+            } else if (focusSession.isActive) {
+                val m = focusSession.elapsedSeconds / 60
+                val s = focusSession.elapsedSeconds % 60
+                com.moryjin.moriyumi.ui.components.VaelithCapsuleState(
+                    title = tr("جلسة تركيز"),
+                    subtitle = String.format(java.util.Locale.US, "%02d:%02d", m, s),
+                    isSoundscapeActive = false,
+                    isTimerActive = true,
+                    canStop = true,
+                )
+            } else {
+                null
+            }
+        }
+        com.moryjin.moriyumi.ui.components.VaelithDynamicCapsule(
+            state = capsuleState,
+            enabled = settings.interactiveNotchEnabled && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open,
+            reduceMotion = settings.reduceMotion,
+            onStopAction = {
+                if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                    vm.ambientSounds.stop()
+                } else if (focusSession.isActive) {
+                    vm.stopFocusWritingSession()
                 }
             },
-            onRunDailyNote = {
-                scope.launch {
-                    val id = vm.openOrCreateDailyNote()
-                    openNoteRoute(id)
+            onStopTimerAction = {
+                vm.stopFocusWritingSession()
+            },
+            onOpenHub = {
+                if (activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF) {
+                    showSoundscapeHubSheet = true
+                } else {
+                    showFocusGoalSheet = true
                 }
             },
-            onOpenGraph = { navigateTopTab(MoriyumiTab.GRAPH) },
-            onOpenTemplates = { showTemplatesDialog = true },
-            onImportDocument = { launchDocumentImporter() },
-        )
-    }
-
-    if (showTitleFirstNewNoteDialog) {
-        NewNoteTitleFirstDialog(
-            onConfirmCreate = { explicitTitle, tpl ->
-                showTitleFirstNewNoteDialog = false
-                scope.launch {
-                    val id = vm.createNoteWithTitleAndTemplate(
-                        explicitTitle = explicitTitle,
-                        template = tpl,
-                        folderId = vm.selectedFolderFilter.value,
-                    )
-                    openNoteRoute(id)
-                }
-            },
-            onDismiss = { showTitleFirstNewNoteDialog = false },
-        )
-    }
-
-    if (showBookCompilerDialog) {
-        BookCompilerDialog(
-            vm = vm,
-            initialFolderId = vm.selectedFolderFilter.value,
-            onDismiss = { showBookCompilerDialog = false },
-        )
-    }
-
-    if (showTemplatesDialog) {
-        TemplatesPickerDialog(
-            onDismiss = { showTemplatesDialog = false },
-            onSelectTemplate = { tpl ->
-                scope.launch {
-                    val id = vm.createNoteFromTemplate(tpl)
-                    openNoteRoute(id)
-                }
+            onOpenFocusHub = {
+                showFocusGoalSheet = true
             },
         )
     }
 
-    if (showFocusGoalSheet) {
-        WritingFocusAndGoalSheet(
-            vm = vm,
-            onDismiss = { showFocusGoalSheet = false },
-        )
+    key("overlay_soundscape_hub") {
+        if (showSoundscapeHubSheet) {
+            com.moryjin.moriyumi.ui.screens.SoundscapeHubSheet(
+                vm = vm,
+                onDismiss = { showSoundscapeHubSheet = false },
+            )
+        }
     }
 
-    if (isSettingsLoaded && !settings.hasCompletedOnboardingTour) {
-        OnboardingTourAssistantOverlay(
-            vm = vm,
-            onFinishTour = {},
-        )
+    key("overlay_neon_studios_hub") {
+        if (showNeonStudiosHubSheet) {
+            com.moryjin.moriyumi.ui.screens.VaelithNeonStudiosHubSheet(
+                vm = vm,
+                onOpenNote = { id -> openNoteRoute(id) },
+                onDismiss = { showNeonStudiosHubSheet = false },
+            )
+        }
+    }
+
+    key("overlay_focus_goal_sheet") {
+        if (showFocusGoalSheet) {
+            WritingFocusAndGoalSheet(
+                vm = vm,
+                onDismiss = { showFocusGoalSheet = false },
+            )
+        }
+    }
+
+    key("overlay_onboarding_tour") {
+        if (isSettingsLoaded && !settings.hasCompletedOnboardingTour) {
+            OnboardingTourAssistantOverlay(
+                vm = vm,
+                onFinishTour = {},
+            )
+        }
     }
     }
 }

@@ -52,10 +52,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -68,10 +68,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
@@ -118,7 +120,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
@@ -223,8 +224,8 @@ import com.moryjin.moriyumi.core.ui.components.RollingOdometerText
 import com.moryjin.moriyumi.core.ui.components.StaggeredReveal
 import com.moryjin.moriyumi.core.ui.components.SwipeableNoteActionRow
 import com.moryjin.moriyumi.core.ui.components.VaelithFastScrubberMath
-import com.moryjin.moriyumi.core.ui.components.VaelithLazyGridFastScrubber
 import com.moryjin.moriyumi.core.ui.components.VaelithLazyListFastScrubber
+import com.moryjin.moriyumi.core.ui.components.VaelithLazyStaggeredGridFastScrubber
 import com.moryjin.moriyumi.core.ui.components.rememberVaelithSmoothFlingBehavior
 import com.moryjin.moriyumi.core.ui.components.tactilePressScale
 import com.moryjin.moriyumi.core.ui.theme.LocalReduceMotion
@@ -270,6 +271,8 @@ fun NotesStudioScreen(
     onOpenFolders: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenFocusTimer: () -> Unit = {},
+    onOpenSoundscapes: () -> Unit = {},
+    onOpenNeonStudios: () -> Unit = {},
     onOpenInkNotebooks: () -> Unit = {},
     enableSharedTransitions: Boolean = true,
 ) {
@@ -279,6 +282,7 @@ fun NotesStudioScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val notes by vm.activeSummaries.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val vaultTags by vm.tags.collectAsStateWithLifecycle()
     val drawerFolderFilter by vm.selectedFolderFilter.collectAsStateWithLifecycle()
     val drawerTagFilter by vm.selectedInlineTagFilter.collectAsStateWithLifecycle()
     val selectedColorFilter by vm.selectedColorFilter.collectAsStateWithLifecycle()
@@ -313,21 +317,38 @@ fun NotesStudioScreen(
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val folderCounts = remember(notes) { notes.groupingBy { it.folderId }.eachCount() }
 
-    val filtered = remember(notes, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
+    val filtered = remember(notes, folders, vaultTags, searchQuery, sqlSearchMatchedIds, filter, drawerFolderFilter, drawerTagFilter, selectedColorFilter) {
+        val matchingManualTagIds = if (drawerTagFilter != null) {
+            vaultTags.filter { it.name.equals(drawerTagFilter, ignoreCase = true) }.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
         val q = searchQuery.trim()
         val sqlHits = sqlSearchMatchedIds
-        notes.filter { note ->
+        val usesPowerOps = q.contains(':') || q.contains('#') || q.contains('"') || q.startsWith('-') || q.contains(" -")
+        val baseList = if (usesPowerOps) {
+            com.moryjin.moriyumi.core.data.PowerSearchQueryParser.filterSummaries(
+                summaries = notes.filterNot { it.isSecretLocked },
+                rawQuery = q,
+                folders = folders,
+                tags = vaultTags,
+            )
+        } else {
+            notes
+        }
+        baseList.filter { note ->
             val matchFolder = drawerFolderFilter == null || note.folderId == drawerFolderFilter
             val matchColor = selectedColorFilter == null || note.colorHex.equals(selectedColorFilter, ignoreCase = true)
             val matchTag = drawerTagFilter == null ||
-                note.cachedInlineTags.any { it.equals(drawerTagFilter, ignoreCase = true) }
+                note.cachedInlineTags.any { it.equals(drawerTagFilter, ignoreCase = true) } ||
+                (matchingManualTagIds.isNotEmpty() && note.tagIds.any { it in matchingManualTagIds })
             val matchTab = when (filter) {
                 VaultNotesFilter.ALL -> true
                 VaultNotesFilter.PINNED -> note.isPinned
                 VaultNotesFilter.FAVORITES -> note.isFavorite
                 VaultNotesFilter.LINKED -> note.cachedLinkCount > 0
             }
-            val matchQuery = q.isBlank() ||
+            val matchQuery = q.isBlank() || usesPowerOps ||
                 (!note.isSecretLocked && (
                     note.title.contains(q, ignoreCase = true) ||
                         note.excerpt.contains(q, ignoreCase = true) ||
@@ -338,6 +359,8 @@ fun NotesStudioScreen(
     }
     val kanbanGrouped = remember(filtered) { filtered.groupBy { it.kanbanStatus } }
 
+    val activeAmbientPreset by vm.ambientSounds.activePreset.collectAsStateWithLifecycle()
+    val hasActiveSoundscape = activeAmbientPreset != com.moryjin.moriyumi.media.AmbientSoundPreset.OFF
     val hasActiveFilter = filter != VaultNotesFilter.ALL || selectedColorFilter != null
 
     Box(modifier = Modifier.fillMaxSize().background(c.background)) {
@@ -348,25 +371,25 @@ fun NotesStudioScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = c.surface,
                     border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = onOpenDrawer,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Menu, contentDescription = tr("القائمة الجانبية"), tint = c.foreground, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Menu, contentDescription = tr("القائمة الجانبية"), tint = c.foreground, modifier = Modifier.size(19.dp))
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = drawerFolderFilter?.let { folderById[it]?.name } ?: tr(settings.vaultName),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = c.foreground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -378,31 +401,47 @@ fun NotesStudioScreen(
                         }
                     }
                 }
-                // Compact 1-tap View Mode cycle (LIST -> GRID -> KANBAN); hidden in calm Simple Mode
-                if (!settings.simpleModeEnabled) {
-                    val (nextMode, currentViewIcon, currentViewDesc) = when (settings.homeViewMode) {
-                        "GRID" -> Triple("KANBAN", Icons.Rounded.GridView, tr("تبديل العرض (الشبكة)"))
-                        "KANBAN" -> Triple("LIST", Icons.Rounded.ViewWeek, tr("تبديل العرض (كانبان)"))
-                        else -> Triple("GRID", Icons.Rounded.ViewList, tr("تبديل العرض (القائمة)"))
+                // Dedicated Standalone Soundscape Hub button (W1.6 — independent from note properties)
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (hasActiveSoundscape) c.primary.copy(alpha = 0.22f) else c.surface,
+                    border = BorderStroke(1.dp, if (hasActiveSoundscape) c.primary else c.border),
+                    modifier = Modifier.size(36.dp),
+                    onClick = onOpenSoundscapes,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = tr("أصوات التركيز"),
+                            tint = if (hasActiveSoundscape) c.primary else c.foreground,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
+                }
+                if (!settings.simpleModeEnabled) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = c.surface,
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.size(40.dp),
-                        onClick = { vm.setHomeViewMode(nextMode) },
+                        border = BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(36.dp),
+                        onClick = onOpenNeonStudios,
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(currentViewIcon, contentDescription = currentViewDesc, tint = c.foreground, modifier = Modifier.size(19.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = tr("أدوات فاليث"),
+                                tint = c.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
                 // Filter & Color Tray Toggle (keeps filter/swatch controls out of sight until needed)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (showFilterPanel || hasActiveFilter) c.primary.copy(alpha = 0.16f) else c.surface,
                     border = BorderStroke(1.dp, if (showFilterPanel || hasActiveFilter) c.primary.copy(alpha = 0.55f) else c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = { showFilterPanel = !showFilterPanel },
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -410,16 +449,16 @@ fun NotesStudioScreen(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = tr("تصفية وألوان"),
                             tint = if (showFilterPanel || hasActiveFilter) c.primary else c.foreground,
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 // Expandable Search Toggle
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (showSearchBar) c.primary.copy(alpha = 0.16f) else c.surface,
                     border = BorderStroke(1.dp, if (showSearchBar) c.primary.copy(alpha = 0.55f) else c.border),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     onClick = {
                         showSearchBar = !showSearchBar
                         if (!showSearchBar) searchQuery = ""
@@ -560,7 +599,7 @@ fun NotesStudioScreen(
                                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { filter = f },
                                 ) {
                                     Text(
-                                        text = f.label,
+                                        text = tr(f.label),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         color = if (active) c.primary else c.muted,
@@ -577,6 +616,7 @@ fun NotesStudioScreen(
                         ) {
                             LazyRow(
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(end = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -610,7 +650,7 @@ fun NotesStudioScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf(
-                                    Triple("LIST", Icons.Rounded.ViewList, tr("قائمة")),
+                                    Triple("LIST", Icons.AutoMirrored.Rounded.ViewList, tr("قائمة")),
                                     Triple("GRID", Icons.Rounded.GridView, tr("شبكة")),
                                     Triple("KANBAN", Icons.Rounded.ViewWeek, tr("كانبان")),
                                 ).forEach { (mode, icon, desc) ->
@@ -755,22 +795,31 @@ fun NotesStudioScreen(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = c.surfaceTint,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .clickable { vm.updateNoteKanbanStatus(note.id, nextStatus) },
-                                                    ) {
-                                                        Text(
-                                                            text = "← ${nextStatus.badgeEmoji}",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = c.primary,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                        )
+                                            if (!note.isSecretLocked) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    KanbanStatus.entries.filter { it != columnStatus }.forEach { nextStatus ->
+                                                        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                                                        val movingForward = nextStatus.ordinal > columnStatus.ordinal
+                                                        val moveArrow = if (isRtl) {
+                                                            if (movingForward) "←" else "→"
+                                                        } else {
+                                                            if (movingForward) "→" else "←"
+                                                        }
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = c.surfaceTint,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .clickable { vm.updateNoteKanbanStatus(note.id, nextStatus) },
+                                                        ) {
+                                                            Text(
+                                                                text = "$moveArrow ${nextStatus.badgeEmoji}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = c.primary,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -782,17 +831,17 @@ fun NotesStudioScreen(
                     }
                 }
             } else if (activeMode == "GRID") {
-                // 2-Column ColorNote Sticky Mori Glass Grid + Auto-Hide Fast Scrubber
-                val notesGridState = rememberLazyGridState()
+                // 2-Column Masonry Sticky Mori Glass Grid (zero empty vertical row voids!)
+                val notesGridState = rememberLazyStaggeredGridState()
                 val smoothFling = rememberVaelithSmoothFlingBehavior()
                 Box(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
                     state = notesGridState,
                     flingBehavior = smoothFling,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
+                    verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     gridItems(filtered, key = { "grid-${it.id}" }) { note ->
@@ -818,7 +867,10 @@ fun NotesStudioScreen(
                             ) {
                                 Text(
                                     text = if (note.isSecretLocked) tr("ملاحظة سرّية") else "${note.moodEmoji?.plus(" ") ?: ""}${deriveDisplayTitle(note.title, note.excerpt)}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                    ),
                                     color = c.foreground,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -836,8 +888,10 @@ fun NotesStudioScreen(
                                     note.noteKind == NoteKind.CHECKLIST -> trf("قائمة مهام (%1\$s/%2\$s)", note.cachedChecklistDone, note.cachedChecklistTotal)
                                     else -> cleanSummaryExcerpt(note.excerpt, 120).ifBlank { tr("اضغط للكتابة...") }
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                ),
+                                color = if (tintColor != null) c.foreground.copy(alpha = 0.84f) else c.muted,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -855,9 +909,9 @@ fun NotesStudioScreen(
                         }
                     }
                 }
-                VaelithLazyGridFastScrubber(
-                    gridState = notesGridState,
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 86.dp),
+                VaelithLazyStaggeredGridFastScrubber(
+                    staggeredState = notesGridState,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 112.dp),
                     bubbleLabelProvider = { f -> VaelithFastScrubberMath.formatItemCounter(f, filtered.size) },
                 )
                 }
@@ -871,7 +925,7 @@ fun NotesStudioScreen(
                     state = notesListState,
                     flingBehavior = smoothFling,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(
@@ -892,8 +946,22 @@ fun NotesStudioScreen(
                         }
                         val noteWordCount = note.cachedWordCount
                         val wikiLinksCount = if (note.isSecretLocked || sealed) 0 else note.cachedLinkCount
-                        val inlineTags = remember(note.id, note.updatedAtMs, note.isSecretLocked, sealed) {
-                            if (note.isSecretLocked || sealed) emptyList() else note.cachedInlineTags.take(3)
+                        val inlineTags = remember(note.id, note.updatedAtMs, note.isSecretLocked, sealed, vaultTags) {
+                            if (note.isSecretLocked || sealed) {
+                                emptyList()
+                            } else {
+                                val tagNameById = vaultTags.associate { it.id to it.name.trim().removePrefix("#") }
+                                val seen = LinkedHashSet<String>()
+                                val merged = ArrayList<String>()
+                                note.cachedInlineTags.forEach { raw ->
+                                    val clean = raw.trim().removePrefix("#")
+                                    if (clean.isNotEmpty() && seen.add(clean.lowercase(java.util.Locale.ROOT))) merged.add(clean)
+                                }
+                                note.tagIds.mapNotNull { tagNameById[it] }.forEach { clean ->
+                                    if (clean.isNotEmpty() && seen.add(clean.lowercase(java.util.Locale.ROOT))) merged.add(clean)
+                                }
+                                merged.take(3)
+                            }
                         }
 
                         // H2: Apply sharedBounds ONLY to the tapped note so fast flings pay zero shared-element tracking cost
@@ -949,20 +1017,24 @@ fun NotesStudioScreen(
                                             }
                                             Text(
                                                 text = if (note.isSecretLocked) tr("ملاحظة سرّية") else "${note.moodEmoji?.plus(" ") ?: ""}${deriveDisplayTitle(note.title, note.excerpt)}",
-                                                style = MaterialTheme.typography.titleMedium,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                                ),
                                                 color = c.foreground,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            IconButton(onClick = { notePendingMoveFolder = note }, modifier = Modifier.size(30.dp)) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Folder,
-                                                    contentDescription = tr("نقل إلى مجلد"),
-                                                    tint = if (folder != null) parseHexColor(folder.colorHex, c.secondary) else c.muted,
-                                                    modifier = Modifier.size(17.dp),
-                                                )
+                                            if (!note.isSecretLocked) {
+                                                IconButton(onClick = { notePendingMoveFolder = note }, modifier = Modifier.size(30.dp)) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Folder,
+                                                        contentDescription = tr("نقل إلى مجلد"),
+                                                        tint = if (folder != null) parseHexColor(folder.colorHex, c.secondary) else c.muted,
+                                                        modifier = Modifier.size(17.dp),
+                                                    )
+                                                }
                                             }
                                             IconButton(onClick = { vm.toggleFavoriteById(note.id) }, modifier = Modifier.size(30.dp)) {
                                                 Icon(
@@ -987,8 +1059,10 @@ fun NotesStudioScreen(
                                         Spacer(modifier = Modifier.height(5.dp))
                                         Text(
                                             text = excerptSample,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = c.muted,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                            ),
+                                            color = if (tintColor != null) c.foreground.copy(alpha = 0.84f) else c.muted,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1033,7 +1107,7 @@ fun NotesStudioScreen(
                                             }
                                             inlineTags.take(2).forEach { tag ->
                                                 AtelierChip(
-                                                    label = "#$tag",
+                                                    label = "\u2066#$tag\u2069",
                                                     containerColor = c.background.copy(alpha = 0.7f),
                                                     contentColor = c.muted,
                                                 )
@@ -1047,7 +1121,7 @@ fun NotesStudioScreen(
                 }
                 VaelithLazyListFastScrubber(
                     listState = notesListState,
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 86.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 112.dp),
                     bubbleLabelProvider = { f -> VaelithFastScrubberMath.formatItemCounter(f, filtered.size) },
                 )
                 }
@@ -1180,6 +1254,10 @@ fun NotesStudioScreen(
                         onOpenNote(id)
                     }
                 },
+                onOpenAllTemplates = {
+                    showTitleFirstDialog = false
+                    onOpenTemplates()
+                },
                 onDismiss = { showTitleFirstDialog = false },
             )
         }
@@ -1191,7 +1269,7 @@ fun NotesStudioScreen(
                 containerColor = c.surface,
                 title = { Text(tr("تأكيد حذف الملاحظة"), color = c.foreground) },
                 text = {
-                    val targetTitle = if (toDelete.isSecretLocked) tr("ملاحظة سرّية") else tr(deriveDisplayTitle(toDelete.title, toDelete.excerpt))
+                    val targetTitle = if (toDelete.isSecretLocked) tr("ملاحظة سرّية") else deriveDisplayTitle(toDelete.title, toDelete.excerpt)
                     Text(
                         text = trf("هل تريد نقل «%1\$s» إلى سلة المحذوفات؟ يمكنك استعادتها لاحقاً من السلة.", targetTitle),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1270,7 +1348,10 @@ fun NotesStudioScreen(
                 containerColor = c.surface,
                 title = { Text(tr("نقل الملاحظة إلى مجلد"), color = c.foreground) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (toMove.folderId == null) c.surfaceTint else c.background.copy(alpha = 0.5f),
