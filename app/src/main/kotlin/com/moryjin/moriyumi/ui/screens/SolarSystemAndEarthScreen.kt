@@ -343,11 +343,14 @@ fun SolarSystemAndEarthScreen(
                                 flyEarthTo(hitPin.second.latDeg, hitPin.second.lonDeg, targetZoom = 1.24f, noteId = hitPin.first.id)
                             }
                         } else if (activeMoon == null && activePlanet.moons.isNotEmpty()) {
-                            // Hit-test front-side orbiting moons only (ignore occluded back-side moons with dz < 0)
-                            val radius = min(size.width, size.height) * 0.26f * activePlanet.radiusScale.coerceIn(0.65f, 1.45f)
+                            // Hit-test front-side orbiting moons using the same viewport-clamped orbit radius as rendering
+                            val hostR = (min(size.width, size.height) * 0.29f * globeZoom * activePlanet.radiusScale.coerceIn(0.65f, 1.45f))
+                                .coerceIn(70f, min(size.width, size.height) * 0.41f)
+                            val maxFactor = activePlanet.moons.maxOfOrNull { it.orbitRadiusFactor }?.coerceAtLeast(1.2f) ?: 1.5f
+                            val moonOrbitBase = min(hostR, (size.width * 0.42f) / maxFactor)
                             val hitMoon = activePlanet.moons.firstOrNull { m ->
-                                val mp = SolarWorldKeplerEngine.moonPosition3D(m, simElapsedSec, radius)
-                                mp.dz >= 0f && hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 48f
+                                val mp = SolarWorldKeplerEngine.moonPosition3D(m, simElapsedSec, moonOrbitBase)
+                                mp.dz >= 0f && hypot(tap.x - (cx + mp.dx), tap.y - (cy + mp.dy)) < 54f
                             }
                             if (hitMoon != null) travelToPlanet(activePlanet, hitMoon)
                         }
@@ -401,11 +404,14 @@ fun SolarSystemAndEarthScreen(
                     val moonCol = parseHexColor(activeMoon.primaryColorHex, Color(0xFFE2E8F0))
                     drawMoonHero(Offset(cx, cy), hostRadius * 0.78f, moonCol, tr(activeMoon.nameAr))
                 } else {
+                    val maxMoonFactor = activePlanet.moons.maxOfOrNull { it.orbitRadiusFactor }?.coerceAtLeast(1.2f) ?: 1.5f
+                    val moonOrbitBase = min(hostRadius, (size.width * 0.42f) / maxMoonFactor)
+
                     // Back-side orbiting moons (z < 0)
                     activePlanet.moons.forEach { moon ->
-                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, hostRadius)
+                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, moonOrbitBase)
                         if (mp.dz < 0f) {
-                            drawOrbitingMoon(Offset(cx + mp.dx, cy + mp.dy), (hostRadius * moon.radiusFactor).coerceIn(10f, 26f), moon)
+                            drawOrbitingMoon(Offset(cx + mp.dx, cy + mp.dy), (hostRadius * moon.radiusFactor).coerceIn(10f, 24f), moon)
                         }
                     }
 
@@ -427,12 +433,13 @@ fun SolarSystemAndEarthScreen(
                         drawCinematicPlanetBody(activePlanet, Offset(cx, cy), hostRadius, simElapsedSec, showMoonsInMini = false)
                     }
 
-                    // Front-side orbiting moons (z >= 0)
+                    // Front-side orbiting moons (z >= 0) — clamped safely inside horizontal viewport margins
                     activePlanet.moons.forEach { moon ->
-                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, hostRadius)
+                        val mp = SolarWorldKeplerEngine.moonPosition3D(moon, simElapsedSec, moonOrbitBase)
                         if (mp.dz >= 0f) {
-                            val mc = Offset(cx + mp.dx, cy + mp.dy)
-                            val mr = (hostRadius * moon.radiusFactor).coerceIn(11f, 28f)
+                            val mr = (hostRadius * moon.radiusFactor).coerceIn(11f, 26f)
+                            val clampedX = (cx + mp.dx).coerceIn(mr + 54f, size.width - mr - 54f)
+                            val mc = Offset(clampedX, cy + mp.dy)
                             drawOrbitingMoon(mc, mr, moon)
                             drawArabicLabel("🌙 ${tr(moon.nameAr)}", mc.x, mc.y + mr + 22f, Color(0xFFCBD5E1), 24f)
                         }
@@ -613,7 +620,7 @@ fun SolarSystemAndEarthScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(trf("سرعة الدورة الفلكية: %1\$sx", "%.2f".format(timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
+                        Text(trf("سرعة الدورة الفلكية: %1\$sx", String.format(java.util.Locale.US, "%.2f", timeSpeed)), style = MaterialTheme.typography.labelMedium, color = VaelithPrimitives.Platinum200)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(com.moryjin.moriyumi.core.model.SolarSpeedPreset.entries) { preset ->
                                 val active = kotlin.math.abs(timeSpeed - preset.multiplier) < 0.02f

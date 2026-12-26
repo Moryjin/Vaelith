@@ -154,7 +154,7 @@ object DefaultSolarSystem {
             initialAngleRad = 0.95f,
             moons = listOf(
                 SolarMoonDef("io", "آيو", "شرارة إبداع وبدايات", "#FCD34D", 1.52f, 0.19f, 2.8f, 0.5f),
-                SolarMoonDef("europa", "قمر أوروبا", "أفكار صافية تحت الجليد", "#BAE6FD", 1.88f, 0.21f, 2.0f, 2.4f),
+                SolarMoonDef("europa", "أوروبا", "أفكار صافية تحت الجليد", "#BAE6FD", 1.88f, 0.21f, 2.0f, 2.4f),
                 SolarMoonDef("ganymede", "غانيميد", "أكبر قمر للأبحاث العميقة", "#CBD5E1", 2.25f, 0.24f, 1.4f, 4.4f),
             ),
         ),
