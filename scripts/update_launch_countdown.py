@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Updates docs/images/vaelith-launch-countdown.svg and README countdown badges
-toward the VÆLITH 1.2 "NEON" public launch (2026-12-28T06:30:00+02:00).
+toward the VÆLITH 1.2 "NEON" public launch (2026-12-28T06:25:00+02:00).
 Zero external dependencies (Python 3 stdlib only).
 """
 
@@ -13,7 +13,7 @@ import pathlib
 import re
 import xml.etree.ElementTree as ET
 
-LAUNCH_UTC = dt.datetime(2026, 12, 28, 4, 30, 0, tzinfo=dt.timezone.utc)  # 06:30 UTC+2
+LAUNCH_UTC = dt.datetime(2026, 12, 28, 4, 25, 0, tzinfo=dt.timezone.utc)  # 06:25 UTC+2
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SVG_PATH = ROOT / "docs" / "images" / "vaelith-launch-countdown.svg"
 README_AR = ROOT / "README.md"
