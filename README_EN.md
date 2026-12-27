@@ -5,14 +5,14 @@
 <br />
 
 <a href="https://moryjin.github.io/Vaelith/#countdown">
-  <img src="docs/images/vaelith-launch-countdown.svg" alt="3 Days Left to VÆLITH 1.2 NEON Launch — December 28, 2026" width="100%" />
+  <img src="docs/images/vaelith-launch-countdown.svg" alt="Final Hours to VÆLITH 1.2 NEON Launch — December 28, 2026" width="100%" />
 </a>
 
 <br />
 <br />
 
 <p>
-  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-2_Days_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
+  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-13h_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
   <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/Current_Release-v1.1.1-E8E2D8?style=for-the-badge&labelColor=171B31" alt="Latest Release" /></a>
   <a href="https://groups.google.com/g/vlith-vlith"><img src="https://img.shields.io/badge/Google_Play-Closed_Beta-5AD9A8?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=101019" alt="Google Play Closed Beta" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET_Permission-38BDF8?style=for-the-badge&labelColor=101019" alt="Zero Internet Permission" /></a>
@@ -43,14 +43,14 @@ I built **VÆLITH** because most note apps have turned into subscription platfor
 
 VÆLITH is free, open source (`MIT`), translated into **12 languages**, and requests **zero `INTERNET` permission** in its Android manifest.
 
-> **3 days until the public release of `VÆLITH 1.2 "NEON"` (December 28, 2026):**
+> **Final hours before the public release of `VÆLITH 1.2 "NEON"` (December 28, 2026):**
 > - **Stable download available today:** [`v1.1.1` on GitHub Releases](https://github.com/Moryjin/Vaelith/releases/latest) — upgrading to `1.2` keeps your existing database and notes intact.
 > - **Join the Google Play Closed Beta:** First join the [testers Google Group](https://groups.google.com/g/vlith-vlith), opt in on [Google Play Testing](https://play.google.com/apps/testing/com.moryjin.moriyumi), then install from the [Play Store](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi).
 > - **Live countdown & community:** [Watch the live countdown on the website](https://moryjin.github.io/Vaelith/#countdown) · [Telegram Testers Group](https://t.me/+N6sdjGl-5nEyMzE8)
 
 ---
 
-## What is landing in `VÆLITH 1.2 "NEON"` in 3 days
+## What is landing in `VÆLITH 1.2 "NEON"` in just a few hours
 
 We spent the last few weeks auditing every screen and testing on real hardware to make `1.2` the biggest jump since `1.0`:
 

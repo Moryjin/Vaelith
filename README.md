@@ -5,14 +5,14 @@
 <br />
 
 <a href="https://moryjin.github.io/Vaelith/#countdown">
-  <img src="docs/images/vaelith-launch-countdown.svg" alt="باقي 3 أيام على إطلاق VÆLITH 1.2 NEON — 28 ديسمبر 2026" width="100%" />
+  <img src="docs/images/vaelith-launch-countdown.svg" alt="الساعات الأخيرة قبل إطلاق VÆLITH 1.2 NEON — 28 ديسمبر 2026" width="100%" />
 </a>
 
 <br />
 <br />
 
 <p>
-  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-2_Days_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
+  <a href="https://moryjin.github.io/Vaelith/#countdown"><img src="https://img.shields.io/badge/Launch-13h_Left_%C2%B7_Dec_28-A78BFA?style=for-the-badge&labelColor=101019" alt="3 Days to Launch" /></a>
   <a href="https://github.com/Moryjin/Vaelith/releases/latest"><img src="https://img.shields.io/badge/Current_Release-v1.1.1-E8E2D8?style=for-the-badge&labelColor=171B31" alt="Latest Release" /></a>
   <a href="https://groups.google.com/g/vlith-vlith"><img src="https://img.shields.io/badge/Google_Play-Closed_Beta-5AD9A8?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=101019" alt="Google Play Closed Beta" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Network-Zero_INTERNET_Permission-38BDF8?style=for-the-badge&labelColor=101019" alt="Zero Internet Permission" /></a>
@@ -45,14 +45,14 @@
 
 التطبيق مجاني ومفتوح المصدر (`MIT`)، يعمل على **أندرويد** و**ويندوز 11** بـ **`12` لغة**، ولا يطلب أصلاً إذن الإنترنت (`INTERNET`) في ملف المانيفست.
 
-> **باقي `3` أيام على الإطلاق العلني لتحديث `VÆLITH 1.2 «NEON»` (`28` ديسمبر `2026`):**
+> **الساعات الأخيرة قبل الإطلاق العلني لتحديث `VÆLITH 1.2 «NEON»` (`28` ديسمبر `2026`):**
 > - **النسخة المستقرة المتاحة الآن:** [`v1.1.1` على `GitHub Releases`](https://github.com/Moryjin/Vaelith/releases/latest) — وعند صدور `1.2` ستترقّى مباشرة فوقها بدون فقدان أي ملاحظة.
 > - **الانضمام للاختبار المغلق على `Google Play`:** انضم أولاً إلى [مجموعة المختبِرين](https://groups.google.com/g/vlith-vlith)، ثم فعّل المشاركة من [صفحة الاختبار](https://play.google.com/apps/testing/com.moryjin.moriyumi)، وبعدها ثبّت التطبيق من [متجر `Google Play`](https://play.google.com/store/apps/details?id=com.moryjin.moriyumi).
 > - **مجتمع المتابعين والمختبِرين:** [مجموعة تيليجرام](https://t.me/+N6sdjGl-5nEyMzE8) · [العدّاد المباشر بالثواني على الموقع](https://moryjin.github.io/Vaelith/#countdown)
 
 ---
 
-## ماذا ينتظرك في `VÆLITH 1.2 «NEON»` بعد `3` أيام؟
+## ماذا ينتظرك في `VÆLITH 1.2 «NEON»` خلال ساعات؟
 
 قضينا الأسابيع الماضية نراجع التطبيق سطراً سطراً ونختبره على أجهزة حقيقية لنجمع أكبر تحديث منذ إطلاق `1.0`:
 
