@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Updates docs/images/vaelith-launch-countdown.svg and README countdown badges
-toward the VÆLITH 1.2 "NEON" public launch (2026-12-28T06:25:00+02:00).
+toward the VÆLITH 1.2 "NEON" public launch (2026-12-30T01:10:00+02:00).
 Zero external dependencies (Python 3 stdlib only).
 """
 
@@ -13,7 +13,7 @@ import pathlib
 import re
 import xml.etree.ElementTree as ET
 
-LAUNCH_UTC = dt.datetime(2026, 12, 28, 4, 25, 0, tzinfo=dt.timezone.utc)  # 06:25 UTC+2
+LAUNCH_UTC = dt.datetime(2026, 12, 29, 23, 10, 0, tzinfo=dt.timezone.utc)  # 2026-12-30 01:10 UTC+2
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SVG_PATH = ROOT / "docs" / "images" / "vaelith-launch-countdown.svg"
 README_AR = ROOT / "README.md"
@@ -30,11 +30,11 @@ def compute_state(now_utc: dt.datetime) -> dict[str, str]:
             "dot_color": "#5AD9A8",
             "eyebrow": "PUBLIC LAUNCH  ·  الإطلاق العلني المباشر",
             "headline": "تحديث VÆLITH 1.2 «NEON» متاح للتحميل الآن!",
-            "sub": "Android &amp; Windows 11  ·  28 ديسمبر 2026 (Dec 28, 2026)  ·  حمّل النسخة الجديدة من GitHub Releases ↗",
+            "sub": "Android &amp; Windows 11  ·  30 ديسمبر 2026 (Dec 30, 2026)  ·  حمّل النسخة الجديدة من GitHub Releases ↗",
             "cta": "تحميل VÆLITH 1.2 ↗",
             "badge": "Launch-v1.2_NEON_Live-5AD9A8",
-            "alt_ar": "تحديث VÆLITH 1.2 NEON متاح الآن — 28 ديسمبر 2026",
-            "alt_en": "VÆLITH 1.2 NEON is Live Now — December 28, 2026",
+            "alt_ar": "تحديث VÆLITH 1.2 NEON متاح الآن — 30 ديسمبر 2026",
+            "alt_en": "VÆLITH 1.2 NEON is Live Now — December 30, 2026",
         }
 
     hours_left = math.ceil(diff_sec / 3600)
@@ -56,11 +56,11 @@ def compute_state(now_utc: dt.datetime) -> dict[str, str]:
             "dot_color": "#5AD9A8",
             "eyebrow": "FINAL HOURS  ·  الساعات الأخيرة قبل الإطلاق",
             "headline": f"باقي {ar_hour} على إطلاق VÆLITH 1.2 «NEON»",
-            "sub": "Android &amp; Windows 11  ·  28 ديسمبر 2026 (Dec 28, 2026)  ·  اضغط لمشاهدة العدّاد المباشر بالثواني ↗",
+            "sub": "Android &amp; Windows 11  ·  30 ديسمبر 2026 (Dec 30, 2026)  ·  اضغط لمشاهدة العدّاد المباشر بالثواني ↗",
             "cta": "العدّاد المباشر بالثواني ↗",
-            "badge": f"Launch-{hours_left}h_Left_%C2%B7_Dec_28-A78BFA",
-            "alt_ar": f"باقي {ar_hour} على إطلاق VÆLITH 1.2 NEON — 28 ديسمبر 2026",
-            "alt_en": f"{hours_left} Hours Left to VÆLITH 1.2 NEON Launch — December 28, 2026",
+            "badge": f"Launch-{hours_left}h_Left_%C2%B7_Dec_30-A78BFA",
+            "alt_ar": f"باقي {ar_hour} على إطلاق VÆLITH 1.2 NEON — 30 ديسمبر 2026",
+            "alt_en": f"{hours_left} Hours Left to VÆLITH 1.2 NEON Launch — December 30, 2026",
         }
 
     days_left = diff_sec // 86_400
@@ -89,11 +89,11 @@ def compute_state(now_utc: dt.datetime) -> dict[str, str]:
         "dot_color": "#5AD9A8",
         "eyebrow": "PUBLIC LAUNCH COUNTDOWN  ·  العد التنازلي للإطلاق العلني",
         "headline": f"باقي {ar_day} على إطلاق VÆLITH 1.2 «NEON»",
-        "sub": "Android &amp; Windows 11  ·  28 ديسمبر 2026 (Dec 28, 2026)  ·  اضغط لمشاهدة العدّاد المباشر بالثواني ↗",
+        "sub": "Android &amp; Windows 11  ·  30 ديسمبر 2026 (Dec 30, 2026)  ·  اضغط لمشاهدة العدّاد المباشر بالثواني ↗",
         "cta": "العدّاد المباشر بالثواني ↗",
-        "badge": f"Launch-{en_badge}_%C2%B7_Dec_28-A78BFA",
-        "alt_ar": f"باقي {ar_day} على إطلاق VÆLITH 1.2 NEON — 28 ديسمبر 2026",
-        "alt_en": f"{days_left} Days Left to VÆLITH 1.2 NEON Launch — December 28, 2026",
+        "badge": f"Launch-{en_badge}_%C2%B7_Dec_30-A78BFA",
+        "alt_ar": f"باقي {ar_day} على إطلاق VÆLITH 1.2 NEON — 30 ديسمبر 2026",
+        "alt_en": f"{days_left} Days Left to VÆLITH 1.2 NEON Launch — December 30, 2026",
     }
 
 
