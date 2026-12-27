@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,6 +90,7 @@ import java.awt.Desktop
 import java.nio.file.Files
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PdfViewerStudio(
     controller: DesktopVaultController,
@@ -112,20 +115,28 @@ fun PdfViewerStudio(
 
     // Load or initialize matching InkNotebook overlay whenever the active PDF changes
     LaunchedEffect(activePdf?.confinedUri) {
+        livePoints = emptyList()
         val doc = activePdf ?: return@LaunchedEffect
-        val existingNb = withContext(Dispatchers.IO) {
-            runCatching { controller.repo.getInkNotebookBySourcePdfUri(doc.confinedUri) }.getOrNull()
+        val lookupResult = withContext(Dispatchers.IO) {
+            runCatching { controller.repo.getInkNotebookBySourcePdfUri(doc.confinedUri) }
         }
+        val existingNb = lookupResult.getOrNull()
         val nb = existingNb ?: InkNotebook(
             id = UUID.randomUUID().toString(),
             title = doc.displayName,
             sourcePdfUri = doc.confinedUri,
         )
-        if (existingNb == null) {
+        // Only persist a new notebook when DB lookup succeeded with null (never duplicate on transient DB error)
+        if (lookupResult.isSuccess && existingNb == null) {
             runCatching { controller.repo.upsertInkNotebook(nb) }
         }
         overlayNotebook = nb
         pageIndex = nb.lastPageIndex.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
+    }
+
+    // Clear in-progress stroke whenever page changes
+    LaunchedEffect(pageIndex) {
+        livePoints = emptyList()
     }
 
     // Render current PDF page cleanly with visible loading/error states (never silently swallowed)
@@ -181,18 +192,17 @@ fun PdfViewerStudio(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = c.primary)
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("قارئ ومعلّق PDF", style = MaterialTheme.typography.titleLarge, color = c.foreground)
                         Text(
                             activePdf?.displayName ?: "افتح أو اسحب أي ملف PDF إلى النافذة للقراءة والتعليق بالحبر",
@@ -201,7 +211,11 @@ fun PdfViewerStudio(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     VaelithPrimaryButton(
                         text = "فتح PDF",
                         icon = Icons.Rounded.FolderOpen,
@@ -357,6 +371,9 @@ fun PdfViewerStudio(
                                     onClick = {
                                         uiScope.launch(Dispatchers.IO) {
                                             runCatching { Desktop.getDesktop().open(currentPdfPath.toFile()) }
+                                                .onFailure { openErr ->
+                                                    controller.postStatusMessage("تعذّر فتح الملف بالتطبيق الافتراضي: ${openErr.message ?: "خطأ غير متوقع"}")
+                                                }
                                         }
                                     },
                                 )
@@ -472,6 +489,9 @@ fun PdfViewerStudio(
                                                                 livePoints = emptyList()
                                                                 uiScope.launch { controller.repo.upsertInkNotebook(updated) }
                                                             }
+                                                        },
+                                                        onDragCancel = {
+                                                            livePoints = emptyList()
                                                         },
                                                     )
                                                 }

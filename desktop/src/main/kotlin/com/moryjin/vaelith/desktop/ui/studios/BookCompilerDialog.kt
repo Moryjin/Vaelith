@@ -2,6 +2,8 @@ package com.moryjin.vaelith.desktop.ui.studios
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +102,7 @@ fun BookCompilerDialog(
         VaelithGlassCard(
             modifier = Modifier
                 .width(560.dp)
+                .heightIn(max = 640.dp)
                 .padding(horizontal = 20.dp),
             shape = RoundedCornerShape(18.dp),
             containerColor = c.surfaceElevated,
@@ -151,6 +154,7 @@ fun BookCompilerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {

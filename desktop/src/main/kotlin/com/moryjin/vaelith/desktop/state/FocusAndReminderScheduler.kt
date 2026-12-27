@@ -77,10 +77,10 @@ class FocusAndReminderScheduler(
         if (synchronized(stateLock) { closed }) return@withLock emptyList()
 
         val now = nowMs()
-        val activeNotes = repo.getAllActiveNotesOnce(unlockSecrets = false)
+        val dueNotes = repo.getDueReminderNotesOnce(now)
         val firedEvents = mutableListOf<DueReminderEvent>()
 
-        for (note in activeNotes) {
+        for (note in dueNotes) {
             if (note.isTrashed) continue
             val scheduledAt = note.reminderAtMs ?: continue
             if (scheduledAt > now) continue

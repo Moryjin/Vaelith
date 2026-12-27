@@ -175,6 +175,7 @@ fun NoteInspectorPane(
     onToggleTag: (String) -> Unit = {},
     onSetReminder: (Long?, ReminderRepeat) -> Unit = { _, _ -> },
     onClickNestedTag: (String) -> Unit = {},
+    onStatusMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = VaelithDesktopTheme.colors
@@ -257,7 +258,8 @@ fun NoteInspectorPane(
                                 null
                             } else {
                                 {
-                                    val spoken = "${note.title}\n${note.content}".trim()
+                                    val cleanBody = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(note.content)
+                                    val spoken = "${note.title}\n$cleanBody".trim()
                                     if (spoken.isNotEmpty()) onReadAloud(spoken)
                                 }
                             },
@@ -524,11 +526,14 @@ fun NoteInspectorPane(
                                             onOpenPdfAttachment(att)
                                         } else {
                                             uiScope.launch(Dispatchers.IO) {
-                                                runCatching {
+                                                val result = runCatching {
                                                     val file = resolveAttachmentPath(att.uri)?.toFile()
-                                                    if (file != null && file.isFile && Desktop.isDesktopSupported()) {
-                                                        Desktop.getDesktop().open(file)
-                                                    }
+                                                    require(file != null && file.isFile) { "المرفق غير متوفر محلياً — يرجى إعادة ربطه" }
+                                                    require(Desktop.isDesktopSupported()) { "تعذّر فتح المرفق خارجياً على هذا النظام" }
+                                                    Desktop.getDesktop().open(file)
+                                                }
+                                                result.onFailure { err ->
+                                                    onStatusMessage("تعذّر فتح المرفق: ${err.message ?: "خطأ غير متوقع"}")
                                                 }
                                             }
                                         }
@@ -835,7 +840,12 @@ fun NoteInspectorPane(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(formatDateTimeAr(rem), style = MaterialTheme.typography.labelSmall, color = c.primary)
+                                    val repeatSuffix = if (note.reminderRepeat != ReminderRepeat.NONE) {
+                                        " · ${note.reminderRepeat.labelAr}"
+                                    } else {
+                                        ""
+                                    }
+                                    Text("${formatDateTimeAr(rem)}$repeatSuffix", style = MaterialTheme.typography.labelSmall, color = c.primary)
                                     IconButton(
                                         onClick = { onSetReminder(null, ReminderRepeat.NONE) },
                                         modifier = Modifier.size(22.dp),
@@ -919,9 +929,10 @@ fun NoteInspectorPane(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val defaultBase = deriveDisplayTitle(note.title, note.content)
-                                .replace(Regex("[<>:\"/\\\\|?*]"), "_")
-                                .take(40)
+                            val defaultBase = com.moryjin.vaelith.desktop.storage.sanitizeWindowsPathSegment(
+                                raw = deriveDisplayTitle(note.title, note.content),
+                                fallback = "note_${note.id.take(8)}",
+                            ).take(40)
                             VaelithIconPill(
                                 icon = Icons.Rounded.Download,
                                 label = "Markdown",

@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -170,16 +173,20 @@ fun DiagramStudio(
             }
         } else {
             // Controls Bar
+            @OptIn(ExperimentalLayoutApi::class)
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedTextField(
                         value = newNodeLabel,
                         onValueChange = { newNodeLabel = it },
                         placeholder = { Text("عنوان العقدة الجديدة...") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(0.32f),
                     )
-                    DiagramNodeShape.entries.take(4).forEach { shape ->
+                    DiagramNodeShape.entries.forEach { shape ->
                         val active = shape == newNodeShape
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -254,6 +261,12 @@ fun DiagramStudio(
                 }
                 val effectiveNodeById = remember(effectiveNodes) { effectiveNodes.associateBy { it.id } }
 
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val nodeW = with(density) { 152.dp.toPx() }
+                val nodeH = with(density) { 52.dp.toPx() }
+                val hitHalfW = nodeW / 2f + 4f
+                val hitHalfH = nodeH / 2f + 4f
+
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -262,7 +275,7 @@ fun DiagramStudio(
                                 val docNow = latestDoc
                                 val hit = docNow.nodes.firstOrNull { n ->
                                     val pos = latestDragPos[n.id] ?: (n.x to n.y)
-                                    abs(pos.first * size.width - tap.x) <= 78f && abs(pos.second * size.height - tap.y) <= 28f
+                                    abs(pos.first * size.width - tap.x) <= hitHalfW && abs(pos.second * size.height - tap.y) <= hitHalfH
                                 }
                                 if (hit != null) {
                                     val src = connectSourceId
@@ -283,7 +296,7 @@ fun DiagramStudio(
                                     val docNow = latestDoc
                                     draggingNodeId = docNow.nodes.firstOrNull { n ->
                                         val pos = latestDragPos[n.id] ?: (n.x to n.y)
-                                        abs(pos.first * size.width - start.x) <= 78f && abs(pos.second * size.height - start.y) <= 28f
+                                        abs(pos.first * size.width - start.x) <= hitHalfW && abs(pos.second * size.height - start.y) <= hitHalfH
                                     }?.id
                                     if (draggingNodeId != null) selectedNodeId = draggingNodeId
                                 },
@@ -306,7 +319,14 @@ fun DiagramStudio(
                                             if (n.id == id) n.copy(x = finalPos.first, y = finalPos.second) else n
                                         }
                                         localDragPos = localDragPos - id
-                                        uiScope.launch { controller.repo.upsertDiagram(docNow.copy(nodes = updatedNodes)) }
+                                        uiScope.launch {
+                                            controller.repo.upsertDiagram(
+                                                docNow.copy(
+                                                    nodes = updatedNodes,
+                                                    updatedAtMs = System.currentTimeMillis(),
+                                                ),
+                                            )
+                                        }
                                     }
                                 },
                                 onDragCancel = {
@@ -345,23 +365,69 @@ fun DiagramStudio(
                     effectiveNodes.forEach { node ->
                         val cx = node.x * size.width
                         val cy = node.y * size.height
-                        val w = 152f
-                        val h = 52f
+                        val w = nodeW
+                        val h = nodeH
                         val isSel = node.id == selectedNodeId
                         val fill = runCatching { Color(("FF" + node.colorHex.removePrefix("#")).toLong(16)) }.getOrDefault(c.primary)
-                        drawRoundRect(
-                            color = fill.copy(alpha = 0.22f),
-                            topLeft = Offset(cx - w / 2f, cy - h / 2f),
-                            size = Size(w, h),
-                            cornerRadius = CornerRadius(if (node.shape == DiagramNodeShape.START_END) 26f else 12f),
-                        )
-                        drawRoundRect(
-                            color = if (isSel) Color.White else fill,
-                            topLeft = Offset(cx - w / 2f, cy - h / 2f),
-                            size = Size(w, h),
-                            cornerRadius = CornerRadius(if (node.shape == DiagramNodeShape.START_END) 26f else 12f),
-                            style = Stroke(width = if (isSel) 2.6f else 1.6f),
-                        )
+                        val strokeColor = if (isSel) c.foreground else fill
+                        val strokeW = if (isSel) 2.6f else 1.6f
+                        when (node.shape) {
+                            DiagramNodeShape.DECISION -> {
+                                val diamond = Path().apply {
+                                    moveTo(cx, cy - h * 0.65f)
+                                    lineTo(cx + w * 0.56f, cy)
+                                    lineTo(cx, cy + h * 0.65f)
+                                    lineTo(cx - w * 0.56f, cy)
+                                    close()
+                                }
+                                drawPath(diamond, color = fill.copy(alpha = 0.22f))
+                                drawPath(diamond, color = strokeColor, style = Stroke(width = strokeW))
+                            }
+                            DiagramNodeShape.NOTE_CARD -> {
+                                val fold = 14f
+                                val card = Path().apply {
+                                    moveTo(cx - w / 2f, cy - h / 2f)
+                                    lineTo(cx + w / 2f - fold, cy - h / 2f)
+                                    lineTo(cx + w / 2f, cy - h / 2f + fold)
+                                    lineTo(cx + w / 2f, cy + h / 2f)
+                                    lineTo(cx - w / 2f, cy + h / 2f)
+                                    close()
+                                }
+                                drawPath(card, color = fill.copy(alpha = 0.24f))
+                                drawPath(card, color = strokeColor, style = Stroke(width = strokeW))
+                            }
+                            DiagramNodeShape.VAULT_LINK -> {
+                                drawRoundRect(
+                                    color = fill.copy(alpha = 0.28f),
+                                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(14f),
+                                )
+                                drawRoundRect(
+                                    color = strokeColor,
+                                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(14f),
+                                    style = Stroke(width = strokeW + 0.4f),
+                                )
+                            }
+                            else -> {
+                                val radius = if (node.shape == DiagramNodeShape.START_END) h / 2f else 12f
+                                drawRoundRect(
+                                    color = fill.copy(alpha = 0.22f),
+                                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(radius),
+                                )
+                                drawRoundRect(
+                                    color = strokeColor,
+                                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(radius),
+                                    style = Stroke(width = strokeW),
+                                )
+                            }
+                        }
                         val lbl = textMeasurer.measure(node.label.take(18), TextStyle(color = c.foreground, fontSize = 12.sp))
                         drawText(lbl, topLeft = Offset(cx - lbl.size.width / 2f, cy - lbl.size.height / 2f))
                     }

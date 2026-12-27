@@ -244,6 +244,7 @@ fun TrashStudio(
     val c = VaelithDesktopTheme.colors
     val trashed by controller.repo.trashedNotes.collectAsState()
     val uiScope = rememberCoroutineScope()
+    var showConfirmEmptyTrash by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
@@ -265,10 +266,7 @@ fun TrashStudio(
                         color = c.error.copy(alpha = 0.16f),
                         border = BorderStroke(1.dp, c.error.copy(alpha = 0.45f)),
                         modifier = Modifier.clickable {
-                            uiScope.launch {
-                                controller.repo.emptyTrash()
-                                controller.postStatusMessage("تم إفراغ سلة المحذوفات نهائياً")
-                            }
+                            showConfirmEmptyTrash = true
                         },
                     ) {
                         Row(
@@ -308,7 +306,7 @@ fun TrashStudio(
                                     Text(
                                         text = when {
                                             note.isSecretLocked -> "ملاحظة سرّية"
-                                            isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                            isCapsuleSealed -> "كبسولة زمنية مغلقة"
                                             else -> deriveDisplayTitle(note.title, note.content)
                                         },
                                         style = MaterialTheme.typography.titleSmall,
@@ -349,6 +347,55 @@ fun TrashStudio(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showConfirmEmptyTrash) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showConfirmEmptyTrash = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            VaelithGlassCard(
+                modifier = Modifier.padding(20.dp).fillMaxWidth(0.45f),
+                containerColor = c.surfaceElevated,
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                Text("تأكيد إفراغ سلة المحذوفات", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "سيتم حذف ${trashed.size} ملاحظة نهائياً من قاعدة البيانات المشفّرة ولا يمكن التراجع عن هذا الإجراء.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = c.surface,
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showConfirmEmptyTrash = false },
+                    ) {
+                        Text("إلغاء", style = MaterialTheme.typography.labelLarge, color = c.foreground, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = c.error.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, c.error),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                            showConfirmEmptyTrash = false
+                            uiScope.launch {
+                                controller.repo.emptyTrash()
+                                controller.postStatusMessage("تم إفراغ سلة المحذوفات نهائياً")
+                            }
+                        },
+                    ) {
+                        Text("إفراغ نهائي", style = MaterialTheme.typography.labelLarge, color = c.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
                     }
                 }
             }

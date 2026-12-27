@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -911,7 +914,7 @@ fun SolarSystemAndEarthStudio(
                                 val p = EarthGlobeProjection.projectGeo3D(country.latDeg, country.lonDeg, globeCenterLat, globeCenterLon, radius, cx, cy)
                                 if (!p.visible) return@forEach
                                 val inContinent = country.continentId == selectedContinentId
-                                val noteCount = allNotes.count { it.countryCode.equals(country.code, ignoreCase = true) }
+                                val noteCount = SolarAndEarthLogic.filterNotesByCountry(allNotes, country.code).size
                                 val isSel = country.code == selectedCountryCode
                                 val r = when {
                                     isSel -> 8.5f
@@ -938,7 +941,9 @@ fun SolarSystemAndEarthStudio(
                                 )
                                 if (p.z > 0.25f && (isSel || noteCount > 0 || (inContinent && country.priority == 1))) {
                                     val lbl = textMeasurer.measure(country.nameAr, TextStyle(color = Color.White, fontSize = 10.sp))
-                                    drawText(lbl, topLeft = Offset((p.x - lbl.size.width / 2f).coerceIn(4f, size.width - lbl.size.width - 4f), (p.y + r + 2f).coerceAtMost(size.height - 16f)))
+                                    val maxX = (size.width - lbl.size.width - 4f).coerceAtLeast(4f)
+                                    val maxY = (size.height - 16f).coerceAtLeast(4f)
+                                    drawText(lbl, topLeft = Offset((p.x - lbl.size.width / 2f).coerceIn(4f, maxX), (p.y + r + 2f).coerceIn(4f, maxY)))
                                 }
                             }
 
@@ -1017,7 +1022,7 @@ fun SolarSystemAndEarthStudio(
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                         items(planets, key = { it.id }) { p ->
                             val isSel = p.id == selectedPlanetId
-                            val count = allNotes.count { it.planetId == p.id }
+                            val count = SolarAndEarthLogic.filterNotesByPlanet(allNotes, p.id).size
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSel) c.primary.copy(alpha = 0.18f) else c.surfaceElevated,
@@ -1077,7 +1082,7 @@ fun SolarSystemAndEarthStudio(
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                         items(displayedCountries, key = { it.code }) { country ->
                             val isSel = country.code == selectedCountryCode
-                            val count = allNotes.count { it.countryCode.equals(country.code, ignoreCase = true) }
+                            val count = SolarAndEarthLogic.filterNotesByCountry(allNotes, country.code).size
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSel) c.primary.copy(alpha = 0.18f) else c.surfaceElevated,
@@ -1165,7 +1170,11 @@ private fun CustomPlanetCreatorDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         VaelithGlassCard(
-            modifier = Modifier.widthIn(min = 420.dp, max = 560.dp).padding(20.dp),
+            modifier = Modifier
+                .widthIn(min = 420.dp, max = 560.dp)
+                .heightIn(max = 640.dp)
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
             containerColor = c.surfaceElevated,
             contentPadding = PaddingValues(20.dp),
         ) {

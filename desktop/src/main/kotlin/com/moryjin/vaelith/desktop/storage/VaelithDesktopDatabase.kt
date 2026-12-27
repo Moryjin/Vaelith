@@ -204,12 +204,12 @@ class VaelithDesktopDatabase(
         val conn = DriverManager.getConnection(jdbcUrl, props)
 
         try {
-            // Immediately verify key validity against existing database header/pages.
+            // Configure busy_timeout BEFORE any page/schema read so concurrent lock contention waits cleanly.
             conn.createStatement().use { stmt ->
+                stmt.execute("PRAGMA busy_timeout = 5000")
                 stmt.executeQuery("SELECT count(*) FROM sqlite_master").use { rs ->
                     rs.next()
                 }
-                stmt.execute("PRAGMA busy_timeout = 5000")
                 stmt.execute("PRAGMA journal_mode = WAL")
                 stmt.execute("PRAGMA synchronous = NORMAL")
                 stmt.execute("PRAGMA temp_store = MEMORY")
@@ -496,6 +496,16 @@ class VaelithDesktopDatabase(
         connection.prepareStatement(
             "SELECT $NOTE_COLUMNS FROM notes WHERE isTrashed = 0 ORDER BY isPinned DESC, updatedAtMs DESC",
         ).use { ps ->
+            ps.executeQuery().use { rs -> readNoteList(rs) }
+        }
+    }
+
+    fun queryDueReminderNotes(nowMs: Long): List<NoteRecord> = synchronized(lock) {
+        ensureOpen()
+        connection.prepareStatement(
+            "SELECT $NOTE_COLUMNS FROM notes WHERE isTrashed = 0 AND reminderAtMs IS NOT NULL AND reminderAtMs <= ? ORDER BY reminderAtMs ASC",
+        ).use { ps ->
+            ps.setLong(1, nowMs)
             ps.executeQuery().use { rs -> readNoteList(rs) }
         }
     }

@@ -332,11 +332,15 @@ fun IdeaForestStudio(
                                             draggingId = null
                                             val finalPos = latestOffsets[id] ?: return@detectDragGestures
                                             uiScope.launch {
-                                                val note = controller.repo.getNoteById(id) ?: return@launch
-                                                controller.repo.upsertNote(note.copy(treeNodePosX = finalPos.first, treeNodePosY = finalPos.second))
+                                                runCatching {
+                                                    val note = controller.repo.getNoteById(id) ?: return@runCatching
+                                                    controller.repo.upsertNote(note.copy(treeNodePosX = finalPos.first, treeNodePosY = finalPos.second))
+                                                }
+                                                dragOffsets = dragOffsets - id
                                             }
                                         },
                                         onDragCancel = {
+                                            draggingId?.let { id -> dragOffsets = dragOffsets - id }
                                             draggingId = null
                                         },
                                     )
@@ -487,9 +491,9 @@ fun IdeaForestStudio(
                     if (activeTree.canClaimReward) {
                         Spacer(modifier = Modifier.height(10.dp))
                         val isGold = activeTree.rewardTier == IdeaTreeRewardTier.GOLD_1000
-                        val xpBonus = if (isGold) 350 else 150
+                        val xpBonus = activeTree.rewardTier.xpBonus
                         VaelithPrimaryButton(
-                            text = if (isGold) "استلام مكافأة الإزهار الذهبي (+350 XP)" else "استلام مكافأة الإزهار الفضي (+150 XP)",
+                            text = if (isGold) "استلام مكافأة الإزهار الذهبي (+$xpBonus XP)" else "استلام مكافأة الإزهار الفضي (+$xpBonus XP)",
                             icon = Icons.Rounded.EmojiEvents,
                             onClick = {
                                 uiScope.launch {
@@ -563,9 +567,13 @@ fun IdeaForestStudio(
                                         controller.postStatusMessage("لا يمكن تعديل صورة عقدة سرّية أو مختومة")
                                         return@launch
                                     }
-                                    val saved = controller.repo.saveAttachmentFromFile(img, AttachmentType.IMAGE)
-                                    controller.repo.upsertNote(note.copy(treeNodeImageUri = saved.uri))
-                                    controller.postStatusMessage("تم تعيين صورة العقدة بنجاح")
+                                    runCatching {
+                                        val saved = controller.repo.saveAttachmentFromFile(img, AttachmentType.IMAGE)
+                                        controller.repo.upsertNote(note.copy(treeNodeImageUri = saved.uri))
+                                        controller.postStatusMessage("تم تعيين صورة العقدة بنجاح")
+                                    }.onFailure { err ->
+                                        controller.postStatusMessage("تعذّر حفظ صورة العقدة: ${err.message ?: "خطأ غير متوقع"}")
+                                    }
                                 }
                             },
                         ) {

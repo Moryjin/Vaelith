@@ -186,7 +186,10 @@ fun NeonStudiosDialog(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (sel) c.primary.copy(alpha = 0.22f) else c.surface,
                                 border = BorderStroke(1.dp, if (sel) c.primary else c.border),
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { activeTab = idx },
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                    activeTab = idx
+                                    feedback = null
+                                },
                             ) {
                                 Text(
                                     text = title,

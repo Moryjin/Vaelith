@@ -160,8 +160,20 @@ class WindowsTrayAndToast(
                 menu.add(styledItem("إغلاق نهائي", textColor = dangerFg) { onExitApp() })
 
                 val pref = menu.preferredSize
-                val x = (screenX - pref.width).coerceAtLeast(8)
-                val y = (screenY - pref.height - 8).coerceAtLeast(8)
+                val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                val targetConfig = ge.screenDevices
+                    .mapNotNull { runCatching { it.defaultConfiguration }.getOrNull() }
+                    .firstOrNull { it.bounds.contains(screenX, screenY) }
+                    ?: ge.defaultScreenDevice.defaultConfiguration
+                val bounds = targetConfig.bounds
+                val insets = runCatching { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(targetConfig) }.getOrNull()
+                val minX = bounds.x + (insets?.left ?: 0) + 6
+                val maxX = (bounds.x + bounds.width - (insets?.right ?: 0) - pref.width - 6).coerceAtLeast(minX)
+                val minY = bounds.y + (insets?.top ?: 0) + 6
+                val maxY = (bounds.y + bounds.height - (insets?.bottom ?: 0) - pref.height - 6).coerceAtLeast(minY)
+                val x = (screenX - pref.width).coerceIn(minX, maxX)
+                val aboveY = screenY - pref.height - 8
+                val y = if (aboveY >= minY) aboveY.coerceIn(minY, maxY) else (screenY + 8).coerceIn(minY, maxY)
                 owner.setLocation(x, y)
                 owner.isVisible = true
                 menu.show(owner, 0, 0)

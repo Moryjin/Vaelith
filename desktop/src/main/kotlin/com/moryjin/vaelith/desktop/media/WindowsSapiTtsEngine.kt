@@ -48,34 +48,38 @@ class WindowsSapiTtsEngine : AutoCloseable {
 
         val myGen = generation.incrementAndGet()
         _isSpeaking.value = true
-        executor.execute {
-            if (closed.get() || generation.get() != myGen) {
-                if (generation.get() == myGen) _isSpeaking.value = false
-                return@execute
-            }
-            try {
-                val spVoice = ensureVoiceOnWorkerThread() ?: run {
+        runCatching {
+            executor.execute {
+                if (closed.get() || generation.get() != myGen) {
                     if (generation.get() == myGen) _isSpeaking.value = false
                     return@execute
                 }
-                // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) = 3
-                spVoice.speakAsync(cleaned, SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK)
-                // Poll in short 150ms slices so stop() / close() / next speak() NEVER deadlocks on the single STA thread!
-                var waitedMs = 0
-                while (waitedMs < MAX_WAIT_MS && !closed.get() && generation.get() == myGen) {
-                    if (spVoice.waitUntilDone(150)) break
-                    waitedMs += 150
-                }
-                if (closed.get() || generation.get() != myGen) {
-                    runCatching { spVoice.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK) }
-                }
-            } catch (_: Throwable) {
-                // Degrade gracefully when no Windows voice is installed
-            } finally {
-                if (generation.get() == myGen) {
-                    _isSpeaking.value = false
+                try {
+                    val spVoice = ensureVoiceOnWorkerThread() ?: run {
+                        if (generation.get() == myGen) _isSpeaking.value = false
+                        return@execute
+                    }
+                    // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) | SVSFIsNotXML (8) = 11
+                    spVoice.speakAsync(cleaned, SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK or SVS_FIS_NOT_XML)
+                    // Poll in short 150ms slices so stop() / close() / next speak() NEVER deadlocks on the single STA thread!
+                    var waitedMs = 0
+                    while (waitedMs < MAX_WAIT_MS && !closed.get() && generation.get() == myGen) {
+                        if (spVoice.waitUntilDone(150)) break
+                        waitedMs += 150
+                    }
+                    if (closed.get() || generation.get() != myGen) {
+                        runCatching { spVoice.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK or SVS_FIS_NOT_XML) }
+                    }
+                } catch (_: Throwable) {
+                    // Degrade gracefully when no Windows voice is installed
+                } finally {
+                    if (generation.get() == myGen) {
+                        _isSpeaking.value = false
+                    }
                 }
             }
+        }.onFailure {
+            if (generation.get() == myGen) _isSpeaking.value = false
         }
     }
 
@@ -83,9 +87,11 @@ class WindowsSapiTtsEngine : AutoCloseable {
         generation.incrementAndGet()
         _isSpeaking.value = false
         if (closed.get() || !Platform.isWindows()) return
-        executor.execute {
-            runCatching {
-                voice?.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK)
+        runCatching {
+            executor.execute {
+                runCatching {
+                    voice?.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK or SVS_FIS_NOT_XML)
+                }
             }
         }
     }
@@ -97,8 +103,9 @@ class WindowsSapiTtsEngine : AutoCloseable {
         runCatching {
             executor.execute {
                 runCatching {
-                    voice?.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK)
+                    voice?.speakAsync("", SVS_FLAGS_ASYNC or SVS_FPURGE_BEFORE_SPEAK or SVS_FIS_NOT_XML)
                 }
+                runCatching { voice?.iDispatch?.Release() }
                 voice = null
                 if (comInitialized) {
                     runCatching { Ole32.INSTANCE.CoUninitialize() }
@@ -123,6 +130,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
     companion object {
         private const val SVS_FLAGS_ASYNC = 1
         private const val SVS_FPURGE_BEFORE_SPEAK = 2
+        private const val SVS_FIS_NOT_XML = 8
         private const val MAX_SPEECH_CHARS = 4000
         private const val MAX_WAIT_MS = 300_000
     }

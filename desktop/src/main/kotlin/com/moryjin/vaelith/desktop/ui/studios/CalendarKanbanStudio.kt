@@ -633,7 +633,7 @@ private fun RemindersPane(
                                 Text(
                                     text = when {
                                         note.isSecretLocked -> "ملاحظة سرّية"
-                                        isCapsuleSealed -> note.title.ifBlank { "كبسولة زمنية مختومة" }
+                                        isCapsuleSealed -> "كبسولة زمنية مغلقة"
                                         else -> deriveDisplayTitle(note.title, note.excerpt)
                                     },
                                     style = MaterialTheme.typography.titleSmall,
@@ -647,7 +647,7 @@ private fun RemindersPane(
                                     color = c.surface,
                                     border = BorderStroke(1.dp, c.border),
                                     modifier = Modifier.clickable {
-                                        onSetReminder(note.id, System.currentTimeMillis() + 86_400_000L, ReminderRepeat.DAILY)
+                                        onSetReminder(note.id, atMs, ReminderRepeat.DAILY)
                                     },
                                 ) {
                                     Text("تكرار يومي", style = MaterialTheme.typography.labelSmall, color = c.secondary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -686,7 +686,7 @@ private fun RemindersPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = if (isCapsuleSealed) note.title.ifBlank { "كبسولة زمنية مختومة" } else deriveDisplayTitle(note.title, note.excerpt),
+                                text = if (isCapsuleSealed) "كبسولة زمنية مغلقة" else deriveDisplayTitle(note.title, note.excerpt),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = c.foreground,
                                 maxLines = 1,

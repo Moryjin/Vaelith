@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +89,7 @@ private fun parseInkColor(hex: String, fallback: Color): Color = runCatching {
     Color(("FF" + hex.removePrefix("#")).toLong(16))
 }.getOrDefault(fallback)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InkNotebookStudio(
     controller: DesktopVaultController,
@@ -97,7 +100,13 @@ fun InkNotebookStudio(
 
     var selectedNotebookId by remember { mutableStateOf<String?>(null) }
     val activeNb = notebooks.firstOrNull { it.id == selectedNotebookId } ?: notebooks.firstOrNull()
-    var activePageIndex by remember(activeNb?.id) { mutableStateOf(activeNb?.lastPageIndex ?: 0) }
+    val maxPageIdx = ((activeNb?.pages?.size ?: 1) - 1).coerceAtLeast(0)
+    var activePageIndex by remember(activeNb?.id) {
+        mutableStateOf((activeNb?.lastPageIndex ?: 0).coerceIn(0, maxPageIdx))
+    }
+    androidx.compose.runtime.LaunchedEffect(maxPageIdx) {
+        if (activePageIndex > maxPageIdx) activePageIndex = maxPageIdx
+    }
     var activeTool by remember { mutableStateOf(InkToolType.FOUNTAIN_PEN) }
     var activeColorHex by remember { mutableStateOf(DefaultPenCase.PRESETS.first().colorHex) }
     var strokeScale by remember { mutableStateOf(1.0f) }
@@ -213,10 +222,17 @@ fun InkNotebookStudio(
                 }
             }
         } else {
-            // Toolbar: Tools + Colors + Paper Templates + Page Controls
+            // Toolbar: Tools + Colors + Paper Templates + Page Controls (wrapping cleanly on laptop viewports)
             VaelithGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         InkToolType.entries.forEach { tool ->
                             val sel = tool == activeTool
                             Surface(
@@ -247,7 +263,10 @@ fun InkNotebookStudio(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         PaperTemplate.entries.forEach { tpl ->
                             val sel = activeNb.paperTemplate == tpl
                             Surface(
@@ -411,6 +430,7 @@ fun InkNotebookStudio(
                                     erasingDraftNotebook = null
                                     if (activeTool == InkToolType.ERASER) {
                                         if (draftErased != null && draftErased != nbNow) {
+                                            redoStack = emptyList()
                                             uiScope.launch { controller.repo.upsertInkNotebook(draftErased) }
                                         }
                                     } else if (activeTool == InkToolType.STUDY_TAPE) {
@@ -450,6 +470,12 @@ fun InkNotebookStudio(
                                     } else {
                                         activeStrokePoints = emptyList()
                                     }
+                                },
+                                onDragCancel = {
+                                    erasingDraftNotebook = null
+                                    activeStrokePoints = emptyList()
+                                    tapeStart = null
+                                    tapeCurrent = null
                                 },
                             )
                         },

@@ -6,6 +6,7 @@ import com.moryjin.moriyumi.core.model.InkNotebook
 import com.moryjin.moriyumi.core.model.InkPage
 import com.moryjin.moriyumi.core.model.InkToolType
 import com.moryjin.moriyumi.core.model.PaperTemplate
+import com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.multipdf.PDFMergerUtility
 import org.apache.pdfbox.multipdf.Splitter
@@ -116,7 +117,7 @@ object DesktopPdfEngine {
 
         try {
             if (sourcePdf != null && Files.isRegularFile(sourcePdf)) {
-                Loader.loadPDF(sourcePdf.toFile()).use { doc ->
+                withLoadedPdf(sourcePdf) { doc ->
                     for (idx in 0 until doc.numberOfPages) {
                         val inkPage = pagesByIndex[idx] ?: continue
                         val pdPage = doc.getPage(idx)
@@ -269,9 +270,22 @@ object DesktopPdfEngine {
     }
 
     private fun parseAwtColor(hex: String, fallback: Color): Color = runCatching {
-        val clean = hex.removePrefix("#")
-        val rgb = clean.toInt(16)
-        Color((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
+        val clean = hex.removePrefix("#").trim()
+        val parsed = clean.toLong(16)
+        when (clean.length) {
+            8 -> Color(
+                ((parsed shr 16) and 0xFF).toInt(),
+                ((parsed shr 8) and 0xFF).toInt(),
+                (parsed and 0xFF).toInt(),
+                ((parsed shr 24) and 0xFF).toInt(),
+            )
+            6 -> Color(
+                ((parsed shr 16) and 0xFF).toInt(),
+                ((parsed shr 8) and 0xFF).toInt(),
+                (parsed and 0xFF).toInt(),
+            )
+            else -> fallback
+        }
     }.getOrDefault(fallback)
 
     /**
@@ -427,7 +441,11 @@ object DesktopPdfEngine {
                     rtl: Boolean,
                 ) {
                     if (text.isBlank()) return
-                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' }) arabicFallbackFont else font
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' }) {
+                        arabicFallbackFont.deriveFont(font.style, font.size2D)
+                    } else {
+                        font
+                    }
                     val attr = java.text.AttributedString(text).apply {
                         addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
                         addAttribute(
@@ -497,7 +515,11 @@ object DesktopPdfEngine {
                     nextPageProvider: () -> Float,
                 ): Float {
                     if (text.isBlank()) return startY + bodySizePx * 0.6f
-                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' } && font != ornamentFont) arabicFallbackFont else font
+                    val effectiveFont = if (!isRtl && text.any { it in '\u0600'..'\u06FF' } && font != ornamentFont) {
+                        arabicFallbackFont.deriveFont(font.style, font.size2D)
+                    } else {
+                        font
+                    }
                     val attr = java.text.AttributedString(text).apply {
                         addAttribute(java.awt.font.TextAttribute.FONT, effectiveFont)
                         addAttribute(
@@ -603,7 +625,8 @@ object DesktopPdfEngine {
                         y = drawParagraphPaginated(chTitle, chapterFont, darkInk, y + 18f * dpiScale, centered = true, nextPageProvider = nextChapterPage)
                         y = drawParagraphPaginated(divider, ornamentFont, accentInk, y + 6f * dpiScale, centered = true, nextPageProvider = nextChapterPage) + 16f * dpiScale
 
-                        for (raw in ch.content.replace("\r\n", "\n").split("\n")) {
+                        val cleanChapterBody = VaelithParagraphAlignCodec.stripMetadata(ch.content)
+                        for (raw in cleanChapterBody.replace("\r\n", "\n").split("\n")) {
                             val trimmed = raw.trim()
                             if (trimmed.isEmpty()) {
                                 y += 5f * dpiScale

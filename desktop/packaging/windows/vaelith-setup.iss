@@ -96,7 +96,8 @@ Root: HKA; Subkey: "Software\Classes\{#MyVaelithPkgProgId}\shell\open\command"; 
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Vaelith"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
+; Always launch un-elevated (runasoriginaluser) so Windows 11 RedirectionGuard (NTFS junctions) and UIPI Drag-and-Drop work properly
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 procedure CleanupLegacyMoriyumiV6();

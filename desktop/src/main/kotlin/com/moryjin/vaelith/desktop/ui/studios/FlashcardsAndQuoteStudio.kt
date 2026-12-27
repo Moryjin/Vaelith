@@ -5,7 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -100,24 +104,36 @@ object QuoteCardPngExporter {
             g.color = AwtColor(0xF2, 0xF0, 0xF8)
             val fm = g.fontMetrics
             val maxLineWidth = width - 200
-            val words = quoteText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
             val lines = mutableListOf<String>()
-            var current = StringBuilder()
-            for (word in words) {
-                val probe = if (current.isEmpty()) word else "$current $word"
-                if (fm.stringWidth(probe) > maxLineWidth && current.isNotEmpty()) {
-                    lines += current.toString()
-                    current = StringBuilder(word)
-                } else {
-                    current = StringBuilder(probe)
+            val rawParagraphs = quoteText.replace("\r\n", "\n").trim().split("\n")
+            for (para in rawParagraphs) {
+                val words = para.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                if (words.isEmpty()) {
+                    lines += ""
+                    continue
                 }
+                var current = StringBuilder()
+                for (word in words) {
+                    val probe = if (current.isEmpty()) word else "$current $word"
+                    if (fm.stringWidth(probe) > maxLineWidth && current.isNotEmpty()) {
+                        lines += current.toString()
+                        current = StringBuilder(word)
+                    } else {
+                        current = StringBuilder(probe)
+                    }
+                }
+                if (current.isNotEmpty()) lines += current.toString()
             }
-            if (current.isNotEmpty()) lines += current.toString()
 
+            val visibleLines = lines.take(12)
             val lineH = fm.height + 16
-            var y = (height - lines.size * lineH) / 2 + fm.ascent
+            var y = (height - visibleLines.size * lineH) / 2 + fm.ascent
             val frc = g.fontRenderContext
-            for (line in lines.take(12)) {
+            for (line in visibleLines) {
+                if (line.isBlank()) {
+                    y += lineH / 2
+                    continue
+                }
                 val attr = java.text.AttributedString(line).apply {
                     addAttribute(java.awt.font.TextAttribute.FONT, quoteFont)
                     if (line.any { Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC || Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT }) {
@@ -144,10 +160,12 @@ object QuoteCardPngExporter {
         } finally {
             g.dispose()
         }
-        ImageIO.write(img, "PNG", outputFile.toFile())
+        val written = ImageIO.write(img, "PNG", outputFile.toFile())
+        check(written) { "تعذّر حفظ صورة PNG على القرص" }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FlashcardsAndQuoteStudio(
     controller: DesktopVaultController,
@@ -188,7 +206,10 @@ fun FlashcardsAndQuoteStudio(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Left: SM-2 Flashcards Review & Creator
-        VaelithGlassCard(modifier = Modifier.weight(1.25f).fillMaxHeight(), contentPadding = PaddingValues(20.dp)) {
+        VaelithGlassCard(
+            modifier = Modifier.weight(1.25f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            contentPadding = PaddingValues(20.dp),
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.School, contentDescription = null, tint = c.primary)
@@ -208,7 +229,8 @@ fun FlashcardsAndQuoteStudio(
                             var added = 0
                             notes.forEach { note ->
                                 val existingForNote = cards.filter { it.noteId == note.id }
-                                val extracted = FlashcardSm2Engine.extractFromNote(note.id, note.content, existingForNote)
+                                val cleanBody = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(note.content)
+                                val extracted = FlashcardSm2Engine.extractFromNote(note.id, cleanBody, existingForNote)
                                 extracted.forEach { card ->
                                     if (existingForNote.none { it.id == card.id }) {
                                         controller.repo.upsertFlashcard(card)
@@ -290,6 +312,7 @@ fun FlashcardsAndQuoteStudio(
             VaelithPrimaryButton(
                 text = "حفظ البطاقة",
                 icon = Icons.Rounded.Add,
+                enabled = frontInput.isNotBlank() && backInput.isNotBlank(),
                 onClick = {
                     if (frontInput.isNotBlank() && backInput.isNotBlank()) {
                         val f = frontInput.trim(); val b = backInput.trim()
@@ -316,7 +339,10 @@ fun FlashcardsAndQuoteStudio(
         }
 
         // Right: Luxury Quote Card PNG Studio
-        VaelithGlassCard(modifier = Modifier.weight(0.95f).fillMaxHeight(), contentPadding = PaddingValues(20.dp)) {
+        VaelithGlassCard(
+            modifier = Modifier.weight(0.95f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            contentPadding = PaddingValues(20.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = c.primary)
                 Text("استوديو بطاقات الاقتباس PNG", style = MaterialTheme.typography.titleLarge, color = c.foreground)
@@ -338,7 +364,10 @@ fun FlashcardsAndQuoteStudio(
                 modifier = Modifier.fillMaxWidth().onFocusChanged { authorFocused = it.isFocused },
             )
             Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 VaelithPrimaryButton(
                     text = "تصدير عمودي (1080×1350)",
                     icon = Icons.Rounded.Image,

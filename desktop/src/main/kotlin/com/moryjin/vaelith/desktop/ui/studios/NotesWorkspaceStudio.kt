@@ -391,6 +391,7 @@ fun NotesWorkspaceStudio(
                                     }
                                 },
                                 onCloseInspector = { controller.setInspectorVisible(false) },
+                                onStatusMessage = controller::postStatusMessage,
                                 resolveAttachmentPath = controller::resolveAttachmentPath,
                                 onOpenPdfAttachment = { att ->
                                     uiScope.launch {
@@ -487,8 +488,15 @@ fun NotesWorkspaceStudio(
                         dayNameAr = dayNameAr,
                     )
                     controller.updateActiveNote { note ->
-                        val nextContent = if (note.content.isBlank()) expandedBody else "${note.content.trimEnd()}\n\n$expandedBody"
-                        note.copy(content = nextContent)
+                        val decoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.decode(note.content)
+                        val nextClean = if (decoded.text.isBlank()) expandedBody else "${decoded.text.trimEnd()}\n\n$expandedBody"
+                        val remapped = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+                            oldText = decoded.text,
+                            newText = nextClean,
+                            oldAlignments = decoded.alignments,
+                        )
+                        val encoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(nextClean, remapped)
+                        note.copy(content = encoded)
                     }
                     controller.saveActiveNoteNow()
                     controller.postStatusMessage("تم إدراج قالب «${template.nameAr}» داخل الملاحظة الحالية")
@@ -1004,12 +1012,12 @@ private fun NoteFeedCard(
         else -> c.border
     }
 
-    val safeTitle = if (summary.isSecretLocked) {
-        "ملاحظة سرّية"
-    } else {
-        deriveDisplayTitle(summary.title, summary.excerpt)
-    }
     val isCapsuleLocked = summary.timeCapsuleUnlockAtMs?.let { it > System.currentTimeMillis() } == true
+    val safeTitle = when {
+        summary.isSecretLocked -> "ملاحظة سرّية"
+        isCapsuleLocked -> "كبسولة زمنية مغلقة"
+        else -> deriveDisplayTitle(summary.title, summary.excerpt)
+    }
 
     ContextMenuArea(
         items = {
@@ -1246,13 +1254,20 @@ private fun CenterNoteEditorArea(
     val effectiveDesktopAlign = desktopParagraphAligns[desktopCursorLine] ?: defaultDesktopAlign
     var showTableBuilder by remember { mutableStateOf(false) }
     var showProofread by remember { mutableStateOf(false) }
-    var isDictating by remember(note.id) { mutableStateOf(false) }
+    var isDictating by remember { mutableStateOf(false) }
     var showAutoToc by remember { mutableStateOf(false) }
     var showCollapsible by remember { mutableStateOf(false) }
     var bionicReading by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
+    val findBarFocusRequester = remember { FocusRequester() }
     var findQuery by remember(note.id) { mutableStateOf("") }
     var findMatchCursor by remember(note.id, findQuery) { mutableStateOf(0) }
+
+    LaunchedEffect(showFindBar) {
+        if (showFindBar) {
+            runCatching { findBarFocusRequester.requestFocus() }
+        }
+    }
 
     val findMatches = remember(contentFieldValue.text, findQuery) {
         val q = findQuery.trim()
@@ -1273,6 +1288,19 @@ private fun CenterNoteEditorArea(
         }
     }
 
+    fun applyAlignedCleanTextEdit(nextText: String, nextCursor: Int) {
+        val oldText = contentFieldValue.text
+        val remapped = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.remapAfterTextEdit(
+            oldText = oldText,
+            newText = nextText,
+            oldAlignments = desktopParagraphAligns,
+        )
+        desktopParagraphAligns = remapped
+        val encoded = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.encode(nextText, remapped)
+        contentFieldValue = TextFieldValue(nextText, TextRange(nextCursor.coerceIn(0, nextText.length)))
+        controller.updateActiveNote { it.copy(content = encoded) }
+    }
+
     fun insertMarkdownSnippet(prefix: String, suffix: String = "", placeholder: String = "") {
         val current = contentFieldValue
         val text = current.text
@@ -1281,8 +1309,7 @@ private fun CenterNoteEditorArea(
         val selected = text.substring(start, end).ifEmpty { placeholder }
         val nextText = text.substring(0, start) + prefix + selected + suffix + text.substring(end)
         val nextCursor = start + prefix.length + selected.length
-        contentFieldValue = TextFieldValue(nextText, TextRange(nextCursor))
-        controller.updateActiveNote { it.copy(content = nextText) }
+        applyAlignedCleanTextEdit(nextText, nextCursor)
     }
 
     val activeWikiQuery = remember(contentFieldValue) {
@@ -1557,7 +1584,7 @@ private fun CenterNoteEditorArea(
                         singleLine = true,
                         cursorBrush = SolidColor(c.primary),
                         textStyle = TextStyle(fontFamily = VaelithBodyFont, fontSize = 13.sp, color = c.foreground),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(findBarFocusRequester),
                     )
                 }
                 Text(
@@ -1820,8 +1847,7 @@ private fun CenterNoteEditorArea(
                                             val inserted = "[[$title]]"
                                             val nextText = text.substring(0, start) + inserted + text.substring(end)
                                             val nextCursor = start + inserted.length
-                                            contentFieldValue = TextFieldValue(nextText, TextRange(nextCursor))
-                                            controller.updateActiveNote { it.copy(content = nextText) }
+                                            applyAlignedCleanTextEdit(nextText, nextCursor)
                                         }
                                         .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1863,15 +1889,13 @@ private fun CenterNoteEditorArea(
             onApplyOne = { issue ->
                 val fixed = VaelithProofreadingEngine.applyFix(currentText, issue)
                 if (fixed != currentText) {
-                    contentFieldValue = TextFieldValue(fixed, TextRange((issue.start + issue.suggestion.length).coerceIn(0, fixed.length)))
-                    controller.updateActiveNote { it.copy(content = fixed) }
+                    applyAlignedCleanTextEdit(fixed, (issue.start + issue.suggestion.length).coerceIn(0, fixed.length))
                 }
             },
             onApplyAll = {
                 val fixed = VaelithProofreadingEngine.applyAllFixes(currentText, issues)
                 if (fixed != currentText) {
-                    contentFieldValue = TextFieldValue(fixed, TextRange(fixed.length))
-                    controller.updateActiveNote { it.copy(content = fixed) }
+                    applyAlignedCleanTextEdit(fixed, fixed.length)
                     controller.postStatusMessage("تم تصحيح جميع الأخطاء اللغوية بنجاح")
                 }
                 showProofread = false
@@ -1881,7 +1905,7 @@ private fun CenterNoteEditorArea(
     }
     if (showAutoToc) {
         AutoTocDialog(
-            content = note.content,
+            content = contentFieldValue.text,
             onDismiss = { showAutoToc = false },
             onJumpToHeading = { heading ->
                 val targetPos = heading.charOffset.coerceIn(0, contentFieldValue.text.length)
@@ -1892,7 +1916,7 @@ private fun CenterNoteEditorArea(
     }
     if (showCollapsible) {
         CollapsibleSectionsDialog(
-            content = note.content,
+            content = contentFieldValue.text,
             bionicEnabled = bionicReading,
             onDismiss = { showCollapsible = false },
         )
@@ -2685,8 +2709,9 @@ private fun TemplatesPickerDialog(
     ) {
         VaelithGlassCard(
             modifier = Modifier
-                .width(880.dp)
-                .height(600.dp)
+                .widthIn(min = 520.dp, max = 880.dp)
+                .fillMaxWidth(0.92f)
+                .heightIn(min = 380.dp, max = 600.dp)
                 .padding(horizontal = 20.dp),
             shape = RoundedCornerShape(20.dp),
             containerColor = c.surfaceElevated,

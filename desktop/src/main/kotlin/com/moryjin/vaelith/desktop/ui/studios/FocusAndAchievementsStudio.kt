@@ -2,6 +2,8 @@ package com.moryjin.vaelith.desktop.ui.studios
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -87,7 +89,10 @@ fun FocusStudio(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Left: Pomodoro Focus Clock & Ambient Sound Mixer
-        VaelithGlassCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(24.dp)) {
+        VaelithGlassCard(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            contentPadding = PaddingValues(24.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Timer, contentDescription = null, tint = c.primary)
                 Text("مؤقت التركيز العميق", style = MaterialTheme.typography.titleLarge, color = c.foreground)
@@ -214,7 +219,10 @@ fun FocusStudio(
         }
 
         // Right: Daily Word Goal & Motivation
-        VaelithGlassCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(24.dp)) {
+        VaelithGlassCard(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            contentPadding = PaddingValues(24.dp),
+        ) {
             Text("الهدف اليومي للكلمات", style = MaterialTheme.typography.titleLarge, color = c.foreground)
             Spacer(modifier = Modifier.height(12.dp))
             val ratio = (gamification.dailyWordsToday.toFloat() / gamification.dailyWordGoal.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
@@ -265,9 +273,9 @@ fun AchievementsStudio(
     var showStickersGallery by remember { mutableStateOf(false) }
     var rarityFilter by remember { mutableStateOf<StickerRarity?>(null) }
 
-    val level = (gamification.totalXp / 500) + 1
-    val xpInLevel = gamification.totalXp % 500
-    val xpProgress = (xpInLevel / 500f).coerceIn(0f, 1f)
+    val level = gamification.level
+    val xpInLevel = gamification.xpIntoCurrentLevel
+    val xpProgress = gamification.levelProgress.coerceIn(0f, 1f)
 
     LaunchedEffect(gamification.unseenAchievementsCount) {
         if (gamification.unseenAchievementsCount > 0) {
@@ -285,7 +293,7 @@ fun AchievementsStudio(
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = c.primary)
                     Column {
                         Text("صالة الإنجازات والملصقات — المستوى $level", style = MaterialTheme.typography.titleLarge, color = c.foreground)
-                        Text("إجمالي الكلمات: ${gamification.totalWords} · السلسلة الحالية: ${gamification.currentStreak} يوم · الخبرة: ${gamification.totalXp} XP ($xpInLevel / 500)", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        Text("إجمالي الكلمات: ${gamification.totalWords} · السلسلة الحالية: ${gamification.currentStreak} يوم · الخبرة: ${gamification.totalXp} XP ($xpInLevel / 200)", style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

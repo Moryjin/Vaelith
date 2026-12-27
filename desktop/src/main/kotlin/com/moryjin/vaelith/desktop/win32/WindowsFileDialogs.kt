@@ -5,8 +5,10 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.WString
+import com.sun.jna.platform.win32.Ole32
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
+import com.moryjin.vaelith.desktop.storage.sanitizeWindowsPathSegment
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -234,64 +236,85 @@ object WindowsFileDialogs {
         initialDirectory: Path?,
         isSave: Boolean,
     ): Path? {
-        val hwndOwner = owner?.takeIf { it.isDisplayable }?.let {
-            runCatching { Native.getComponentPointer(it) }.getOrNull()
-        }
-        val fileBuffer = Memory(MAX_UNICODE_PATH_CHARS.toLong() * 2L).apply { clear() }
-        if (defaultFileName.isNotBlank()) {
-            val safeDefault = defaultFileName.take(240)
-            fileBuffer.setWideString(0L, safeDefault)
-        }
-        val filterString = buildWin32FilterString(normalizedExts)
-        val filterChars = filterString.toCharArray()
-        val filterMem = Memory((filterChars.size.toLong() + 2L) * 2L).apply {
-            clear()
-            write(0L, filterChars, 0, filterChars.size)
-        }
+        // Initialize COM STA on this thread so modern Windows 11 Comdlg32 / IFileDialog shell extensions never fail
+        val comHr = runCatching { Ole32.INSTANCE.CoInitializeEx(null, Ole32.COINIT_APARTMENTTHREADED) }.getOrNull()
+        val shouldUninitCom = comHr != null && (comHr.toInt() == 0 || comHr.toInt() == 1)
+        try {
+            val hwndOwner = owner?.takeIf { it.isDisplayable }?.let {
+                runCatching { Native.getComponentPointer(it) }.getOrNull()
+            }
+            val fileBuffer = Memory(MAX_UNICODE_PATH_CHARS.toLong() * 2L).apply { clear() }
+            if (defaultFileName.isNotBlank()) {
+                val safeDefault = sanitizeDefaultSaveFileName(defaultFileName, normalizedExts)
+                fileBuffer.setWideString(0L, safeDefault)
+            }
+            val (filterString, allFilesFilterIndex) = buildWin32FilterSpec(normalizedExts)
+            val filterChars = filterString.toCharArray()
+            val filterMem = Memory((filterChars.size.toLong() + 2L) * 2L).apply {
+                clear()
+                write(0L, filterChars, 0, filterChars.size)
+            }
 
-        val ofn = OPENFILENAMEW().apply {
-            lStructSize = size()
-            this.hwndOwner = hwndOwner
-            lpstrFilter = filterMem
-            nFilterIndex = 1
-            lpstrFile = fileBuffer
-            nMaxFile = MAX_UNICODE_PATH_CHARS
-            lpstrInitialDir = initialDirectory?.takeIf { Files.isDirectory(it) }?.toAbsolutePath()?.toString()?.let { WString(it) }
-            lpstrTitle = WString(title)
-            Flags = if (isSave) {
-                OFN_EXPLORER or OFN_OVERWRITEPROMPT or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
+            val ofn = OPENFILENAMEW().apply {
+                lStructSize = size()
+                this.hwndOwner = hwndOwner
+                lpstrFilter = filterMem
+                nFilterIndex = 1
+                lpstrFile = fileBuffer
+                nMaxFile = MAX_UNICODE_PATH_CHARS
+                lpstrInitialDir = initialDirectory?.takeIf { Files.isDirectory(it) }?.toAbsolutePath()?.toString()?.let { WString(it) }
+                lpstrTitle = WString(title)
+                Flags = if (isSave) {
+                    OFN_EXPLORER or OFN_OVERWRITEPROMPT or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
+                } else {
+                    OFN_EXPLORER or OFN_FILEMUSTEXIST or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
+                }
+                lpstrDefExt = if (isSave) normalizedExts.firstOrNull()?.let { WString(it) } else null
+            }
+
+            val accepted = if (isSave) {
+                Comdlg32.INSTANCE.GetSaveFileNameW(ofn)
             } else {
-                OFN_EXPLORER or OFN_FILEMUSTEXIST or OFN_PATHMUSTEXIST or OFN_NOCHANGEDIR
+                Comdlg32.INSTANCE.GetOpenFileNameW(ofn)
             }
-            lpstrDefExt = if (isSave) normalizedExts.firstOrNull()?.let { WString(it) } else null
-        }
-
-        val accepted = if (isSave) {
-            Comdlg32.INSTANCE.GetSaveFileNameW(ofn)
-        } else {
-            Comdlg32.INSTANCE.GetOpenFileNameW(ofn)
-        }
-        if (!accepted) {
-            val errCode = Comdlg32.INSTANCE.CommDlgExtendedError()
-            if (errCode != 0) {
-                error("Win32 common file dialog failed with error code 0x${errCode.toString(16)}")
+            if (!accepted) {
+                val errCode = Comdlg32.INSTANCE.CommDlgExtendedError()
+                if (errCode != 0) {
+                    error("Win32 common file dialog failed with error code 0x${errCode.toString(16)}")
+                }
+                return null
             }
-            return null
-        }
-        val chosen = fileBuffer.getWideString(0L).trim()
-        if (chosen.isEmpty()) return null
-        val path = Paths.get(chosen)
-        return if (isSave && normalizedExts.isNotEmpty()) {
-            val name = path.fileName?.toString().orEmpty()
-            val fixed = ensureExtension(name, normalizedExts)
-            if (fixed != name) path.resolveSibling(fixed) else path
-        } else {
-            path
+            val chosen = fileBuffer.getWideString(0L).trim()
+            if (chosen.isEmpty()) return null
+            val path = Paths.get(chosen)
+            // Respect user selecting "جميع الملفات (*.*)" when saving with an intentional custom extension
+            val pickedAllFilesFilter = ofn.nFilterIndex >= allFilesFilterIndex
+            return if (isSave && normalizedExts.isNotEmpty() && !pickedAllFilesFilter) {
+                val name = path.fileName?.toString().orEmpty()
+                val fixed = ensureExtension(name, normalizedExts)
+                if (fixed != name) path.resolveSibling(fixed) else path
+            } else {
+                path
+            }
+        } finally {
+            if (shouldUninitCom) {
+                runCatching { Ole32.INSTANCE.CoUninitialize() }
+            }
+            // Restore focus cleanly to owner window after cross-thread modal dialog closes
+            if (owner != null && owner.isShowing) {
+                SwingUtilities.invokeLater {
+                    runCatching { owner.toFront() }
+                }
+            }
         }
     }
 
-    internal fun buildWin32FilterString(normalizedExts: List<String>): String {
+    internal fun buildWin32FilterString(normalizedExts: List<String>): String =
+        buildWin32FilterSpec(normalizedExts).first
+
+    private fun buildWin32FilterSpec(normalizedExts: List<String>): Pair<String, Int> {
         val sb = StringBuilder()
+        var filterCount = 0
         if (normalizedExts.isNotEmpty()) {
             val allPattern = normalizedExts.joinToString(";") { "*.$it" }
             val label = when {
@@ -304,11 +327,13 @@ object WindowsFileDialogs {
                 else -> "كل الملفات المدعومة ($allPattern)"
             }
             sb.append(label).append('\u0000').append(allPattern).append('\u0000')
+            filterCount++
 
             // Helpful per-format dropdown entries when importing multiple file kinds
             if (normalizedExts.size > 1) {
                 if ("pdf" in normalizedExts) {
                     sb.append("ملفات PDF (*.pdf)").append('\u0000').append("*.pdf").append('\u0000')
+                    filterCount++
                 }
                 if ("docx" in normalizedExts || "doc" in normalizedExts) {
                     val wordPat = listOfNotNull(
@@ -316,6 +341,7 @@ object WindowsFileDialogs {
                         "*.doc".takeIf { "doc" in normalizedExts },
                     ).joinToString(";")
                     sb.append("مستندات Word ($wordPat)").append('\u0000').append(wordPat).append('\u0000')
+                    filterCount++
                 }
                 if ("md" in normalizedExts || "markdown" in normalizedExts || "txt" in normalizedExts) {
                     val mdPat = listOfNotNull(
@@ -324,12 +350,19 @@ object WindowsFileDialogs {
                         "*.txt".takeIf { "txt" in normalizedExts },
                     ).joinToString(";")
                     sb.append("ملفات Markdown ونص ($mdPat)").append('\u0000').append(mdPat).append('\u0000')
+                    filterCount++
                 }
             }
         }
         sb.append("جميع الملفات (*.*)").append('\u0000').append("*.*").append('\u0000')
+        filterCount++
         sb.append('\u0000')
-        return sb.toString()
+        return sb.toString() to filterCount
+    }
+
+    private fun sanitizeDefaultSaveFileName(raw: String, normalizedExts: List<String>): String {
+        val cleaned = sanitizeWindowsPathSegment(raw.take(200), fallback = "vaelith-export")
+        return ensureExtension(cleaned, normalizedExts)
     }
 
     private fun ensureExtension(rawName: String, normalizedExts: List<String>): String =

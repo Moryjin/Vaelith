@@ -20,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
@@ -69,22 +70,32 @@ fun resolveConfinedAttachmentPath(vaultDir: Path, uri: String): Path? {
     }
 
     val attachmentsDir = vaultDir.toAbsolutePath().normalize().resolve("attachments").normalize()
+    val realAttachmentsDir = runCatching {
+        if (Files.isDirectory(attachmentsDir, LinkOption.NOFOLLOW_LINKS)) attachmentsDir.toRealPath() else null
+    }.getOrNull() ?: return null
+
+    fun isConfinedRegularFile(candidate: Path): Boolean {
+        val norm = candidate.toAbsolutePath().normalize()
+        if (!norm.startsWith(attachmentsDir) || norm == attachmentsDir) return false
+        return runCatching {
+            if (Files.isSymbolicLink(norm)) return@runCatching false
+            if (!Files.isRegularFile(norm, LinkOption.NOFOLLOW_LINKS)) return@runCatching false
+            val real = norm.toRealPath()
+            real.startsWith(realAttachmentsDir) && real != realAttachmentsDir
+        }.getOrDefault(false)
+    }
 
     if (lower.startsWith("file://")) {
         val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
         if (!parsed.host.isNullOrBlank() || !parsed.authority.isNullOrBlank()) return null
         val filePath = runCatching { Path.of(parsed).toAbsolutePath().normalize() }.getOrNull() ?: return null
-        if (filePath.startsWith(attachmentsDir) && filePath != attachmentsDir &&
-            runCatching { Files.isRegularFile(filePath) }.getOrDefault(false)
-        ) {
+        if (isConfinedRegularFile(filePath)) {
             return filePath
         }
         // Portable fallback for legacy desktop file:// URIs moved to another PC or USB drive letter
         val fileName = filePath.fileName?.toString()?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: return null
         val fallback = attachmentsDir.resolve(fileName).normalize()
-        return if (fallback.startsWith(attachmentsDir) && fallback != attachmentsDir &&
-            runCatching { Files.isRegularFile(fallback) }.getOrDefault(false)
-        ) {
+        return if (isConfinedRegularFile(fallback)) {
             fallback
         } else {
             null
@@ -94,9 +105,7 @@ fun resolveConfinedAttachmentPath(vaultDir: Path, uri: String): Path? {
     val candidate = runCatching { Path.of(trimmed) }.getOrNull() ?: return null
     if (candidate.isAbsolute) {
         val normalized = candidate.toAbsolutePath().normalize()
-        return if (normalized.startsWith(attachmentsDir) && normalized != attachmentsDir &&
-            runCatching { Files.isRegularFile(normalized) }.getOrDefault(false)
-        ) {
+        return if (isConfinedRegularFile(normalized)) {
             normalized
         } else {
             null
@@ -110,9 +119,7 @@ fun resolveConfinedAttachmentPath(vaultDir: Path, uri: String): Path? {
     }
     if (relativeToAttachments.isBlank()) return null
     val inAttachments = runCatching { attachmentsDir.resolve(relativeToAttachments).normalize() }.getOrNull() ?: return null
-    return if (inAttachments.startsWith(attachmentsDir) && inAttachments != attachmentsDir &&
-        runCatching { Files.isRegularFile(inAttachments) }.getOrDefault(false)
-    ) {
+    return if (isConfinedRegularFile(inAttachments)) {
         inAttachments
     } else {
         null
@@ -131,15 +138,15 @@ class VaelithBackupService(
     private val keyManager: VaultKeyManager,
 ) {
     suspend fun exportMoriV3(targetFile: Path, passphrase: String) = withContext(Dispatchers.IO) {
-        require(passphrase.isNotBlank()) { "Passphrase must not be blank for MYV3 encrypted backup" }
-        val bundle = repo.exportBackupBundle()
-        val rawJson = EXPORT_BACKUP_JSON.encodeToString(bundle)
-        val encryptedEnvelope = MoriyumiSecurityEngine.encryptAesGcmHex(rawJson, passphrase)
+        require(passphrase.isNotBlank()) { "Passphrase must not be blank for encrypted backup" }
+        val bundle = repo.exportBackupBundle(unlockSecrets = true)
+        val rawJson = COMPACT_BACKUP_JSON.encodeToString(bundle)
+        val encryptedEnvelope = MoriyumiSecurityEngine.encryptBackupV4(rawJson, passphrase)
         atomicWriteBytes(targetFile, encryptedEnvelope.toByteArray(Charsets.UTF_8))
     }
 
     suspend fun exportPlainJson(targetFile: Path) = withContext(Dispatchers.IO) {
-        val bundle = repo.exportBackupBundle()
+        val bundle = repo.exportBackupBundle(unlockSecrets = false)
         val nowMs = System.currentTimeMillis()
         // SEC-06: never write secret-locked notes, sealed Time Capsules, their flashcards, snapshots, or author studio metadata into plaintext JSON backups
         val excludedNoteIds = bundle.notes.filter {
@@ -195,7 +202,7 @@ class VaelithBackupService(
             .trim()
         require(rawText.isNotEmpty()) { "Backup file is empty" }
 
-        val plainJson = if (rawText.startsWith("MYV3:") || rawText.startsWith("MYV2:")) {
+        val plainJson = if (rawText.startsWith("MYV4:") || rawText.startsWith("MYV3:") || rawText.startsWith("MYV2:")) {
             require(!passphrase.isNullOrBlank()) { "هذه النسخة مشفّرة وتتطلب كلمة المرور" }
             MoriyumiSecurityEngine.decryptAesGcmHex(rawText, passphrase).getOrThrow()
         } else {
@@ -489,7 +496,7 @@ class LegacyV6VaultMigrator(
                 message = "Legacy vault file could not be decoded as JSON, MYV2/MYV3, or DPAPI payload",
             )
 
-        val plainJson = if (decodedText.startsWith("MYV3:") || decodedText.startsWith("MYV2:")) {
+        val plainJson = if (decodedText.startsWith("MYV4:") || decodedText.startsWith("MYV3:") || decodedText.startsWith("MYV2:")) {
             if (legacyPassphrase.isNullOrBlank()) {
                 return@withContext MigrationReport(
                     status = MigrationStatus.PASSPHRASE_REQUIRED,
@@ -541,13 +548,13 @@ class LegacyV6VaultMigrator(
 
     private fun resolveLegacyPayloadText(rawBytes: ByteArray): String? {
         val utf8 = rawBytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trim()
-        if (utf8.startsWith("{") || utf8.startsWith("MYV3:") || utf8.startsWith("MYV2:")) {
+        if (utf8.startsWith("{") || utf8.startsWith("MYV4:") || utf8.startsWith("MYV3:") || utf8.startsWith("MYV2:")) {
             return utf8
         }
         val unprotected = runCatching { dpapi.unprotect(rawBytes) }.getOrNull() ?: return null
         return try {
             val inner = unprotected.toString(Charsets.UTF_8).trimStart('\uFEFF').trim()
-            if (inner.startsWith("{") || inner.startsWith("MYV3:") || inner.startsWith("MYV2:")) {
+            if (inner.startsWith("{") || inner.startsWith("MYV4:") || inner.startsWith("MYV3:") || inner.startsWith("MYV2:")) {
                 inner
             } else {
                 null
@@ -623,10 +630,36 @@ class DesktopMarkdownMirrorService(
             raw = deriveDisplayTitle(note.title, note.content),
             fallback = "note_${note.id.take(8)}",
         )
-        val targetFile = folderDir.resolve("$baseName.md")
+        var targetFile = folderDir.resolve("$baseName.md")
+        // Avoid overwriting a different note that happens to share the same display title in this folder
+        if (Files.isRegularFile(targetFile)) {
+            val existingHead = runCatching { Files.readString(targetFile, Charsets.UTF_8).take(512) }.getOrNull()
+            val expectedIdLine = "id: \"${escapeYamlString(note.id)}\""
+            if (existingHead != null && existingHead.startsWith("---") && !existingHead.contains(expectedIdLine)) {
+                val disambiguator = sanitizeWindowsPathSegment(note.id.take(6), "copy")
+                targetFile = folderDir.resolve("${baseName}_$disambiguator.md")
+            }
+        }
         val markdown = renderMarkdownWithFrontmatter(note, folderNameById, tagNameById)
         atomicWriteBytes(targetFile, markdown.toByteArray(Charsets.UTF_8))
         targetFile
+    }
+
+    /** Removes any mirrored `.md` file belonging to [noteId] (e.g., when a note is secret-locked or trashed). */
+    suspend fun removeMirroredNote(noteId: String, targetDir: Path) = withContext(Dispatchers.IO) {
+        if (!Files.isDirectory(targetDir)) return@withContext
+        val expectedIdLine = "id: \"${escapeYamlString(noteId)}\""
+        runCatching {
+            Files.walk(targetDir, 3).use { stream ->
+                stream.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) && it.fileName.toString().endsWith(".md", ignoreCase = true) }
+                    .forEach { file ->
+                        val head = runCatching { Files.readString(file, Charsets.UTF_8).take(512) }.getOrNull() ?: return@forEach
+                        if (head.startsWith("---") && head.contains(expectedIdLine)) {
+                            runCatching { Files.deleteIfExists(file) }
+                        }
+                    }
+            }
+        }
     }
 
     private fun resolveNoteDirectory(
@@ -697,6 +730,11 @@ class DesktopMarkdownMirrorService(
 
 private val EXPORT_BACKUP_JSON = Json {
     prettyPrint = true
+    encodeDefaults = true
+}
+
+private val COMPACT_BACKUP_JSON = Json {
+    prettyPrint = false
     encodeDefaults = true
 }
 

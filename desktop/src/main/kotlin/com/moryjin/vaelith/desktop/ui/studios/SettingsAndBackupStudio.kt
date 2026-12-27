@@ -131,6 +131,18 @@ fun SettingsAndBackupStudio(
     }
 
     val mirrorDirText = settings.markdownMirrorDir.ifBlank { "لم يتم اختيار مجلد مرآتي بعد" }
+    var startupToggleChecked by remember { mutableStateOf(settings.startWithWindows) }
+    var pendingRestorePath by remember { mutableStateOf<Path?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val actualEnabled = withContext(Dispatchers.IO) {
+            runCatching { WindowsStartupRegistry.isEnabled() }.getOrDefault(settings.startWithWindows)
+        }
+        startupToggleChecked = actualEnabled
+        if (actualEnabled != settings.startWithWindows) {
+            runCatching { controller.repo.updateSettings { it.copy(startWithWindows = actualEnabled) } }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp),
@@ -395,7 +407,7 @@ fun SettingsAndBackupStudio(
                     SettingToggleRow(
                         title = "التشغيل التلقائي مع ويندوز",
                         subtitle = "يبدأ فاليث مصغّراً في شريط النظام عند تسجيل الدخول إلى ويندوز",
-                        checked = settings.startWithWindows,
+                        checked = startupToggleChecked,
                         onCheckedChange = { enabled ->
                             uiScope.launch {
                                 val applied = withContext(Dispatchers.IO) {
@@ -403,12 +415,22 @@ fun SettingsAndBackupStudio(
                                     if (exePath != null) WindowsStartupRegistry.setEnabled(enabled, exePath) else false
                                 }
                                 if (applied) {
+                                    startupToggleChecked = enabled
                                     controller.repo.updateSettings { it.copy(startWithWindows = enabled) }
                                     controller.postStatusMessage(
                                         if (enabled) "تم تفعيل التشغيل مع ويندوز" else "تم إيقاف التشغيل مع ويندوز",
                                     )
                                 } else {
-                                    controller.postStatusMessage("تعذّر تعديل إعداد التشغيل التلقائي — تأكد من تشغيل النسخة المثبّتة")
+                                    val allUsersLocked = !enabled && withContext(Dispatchers.IO) {
+                                        runCatching { WindowsStartupRegistry.isAllUsersEnabled() }.getOrDefault(false)
+                                    }
+                                    controller.postStatusMessage(
+                                        if (allUsersLocked) {
+                                            "التشغيل التلقائي مفعّل لكل المستخدمين (HKLM) ويتطلب صلاحيات المسؤول لتعطيله"
+                                        } else {
+                                            "تعذّر تعديل إعداد التشغيل التلقائي — تأكد من تشغيل النسخة المثبّتة"
+                                        },
+                                    )
                                 }
                             }
                         },
@@ -431,10 +453,11 @@ fun SettingsAndBackupStudio(
                                         WindowsFileDialogs.pickDirectory(title = "اختر مجلد المزامنة المرآتية لـ Markdown")
                                     } ?: return@launch
                                     runCatching {
+                                        controller.flushPendingSave()
+                                        val synced = controller.mirrorService.syncAllToFolder(picked)
                                         controller.repo.updateSettings {
                                             it.copy(markdownMirrorDir = picked.toString(), markdownMirrorAutoSync = true)
                                         }
-                                        val synced = controller.mirrorService.syncAllToFolder(picked)
                                         controller.postStatusMessage("تمت مزامنة $synced ملاحظة إلى المجلد المرآتي")
                                     }.onFailure { err ->
                                         controller.postStatusMessage("تعذّرت المزامنة: ${err.message ?: "خطأ غير متوقع"}")
@@ -699,10 +722,7 @@ fun SettingsAndBackupStudio(
                                                 allowedExtensions = listOf("mori", "json"),
                                             )
                                         } ?: return@launch
-                                        runCatching {
-                                            val report = controller.importBackup(src, backupPassphrase.ifBlank { null })
-                                            controller.postStatusMessage("تمت استعادة ${report.notesCount} ملاحظة بنجاح")
-                                        }.onFailure { controller.postStatusMessage("فشلت الاستعادة: ${it.message}") }
+                                        pendingRestorePath = src
                                     }
                                 },
                         ) {
@@ -862,6 +882,56 @@ fun SettingsAndBackupStudio(
                     Text("لا توجد إعدادات مطابقة", style = MaterialTheme.typography.titleMedium, color = c.foreground)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("جرّب كلمة أخرى مثل: المظهر، القفل، النسخ الاحتياطي، أو المزامنة.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+            }
+        }
+    }
+
+    pendingRestorePath?.let { restoreSrc ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { pendingRestorePath = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            VaelithGlassCard(
+                modifier = Modifier.widthIn(min = 380.dp, max = 500.dp).padding(20.dp),
+                containerColor = c.surfaceElevated,
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                Text("تأكيد استعادة النسخة الاحتياطية", style = MaterialTheme.typography.titleMedium, color = c.foreground)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "سيتم دمج محتويات «${restoreSrc.fileName}» بأمان داخل خزنتك الحالية (مع حفظ لقطة قبل تحديث أي ملاحظة أقدم وحماية تعديلاتك الأحدث).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = c.surface,
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { pendingRestorePath = null },
+                    ) {
+                        Text("إلغاء", style = MaterialTheme.typography.labelLarge, color = c.foreground, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                    VaelithPrimaryButton(
+                        text = "استعادة الآن",
+                        icon = Icons.Rounded.Restore,
+                        onClick = {
+                            val srcToImport = restoreSrc
+                            pendingRestorePath = null
+                            uiScope.launch {
+                                runCatching {
+                                    controller.flushPendingSave()
+                                    val report = controller.importBackup(srcToImport, backupPassphrase.ifBlank { null })
+                                    controller.postStatusMessage("تمت استعادة ${report.notesCount} ملاحظة بنجاح")
+                                }.onFailure { controller.postStatusMessage("فشلت الاستعادة: ${it.message}") }
+                            }
+                        },
+                    )
                 }
             }
         }

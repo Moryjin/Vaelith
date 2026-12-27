@@ -286,9 +286,9 @@ class VaelithBackupAndMigrationTest {
             }
         }
 
-        // Verify MYV3 ciphertext header and zero plaintext leakage
+        // Verify MYV4 ciphertext header (GZIP + Base64 + AES-256-GCM) and zero plaintext leakage
         val moriRaw = Files.readString(moriFile, Charsets.UTF_8)
-        assertTrue("Expected MYV3:600000: header, got: ${moriRaw.take(40)}", moriRaw.startsWith("MYV3:600000:"))
+        assertTrue("Expected MYV4:600000: header, got: ${moriRaw.take(40)}", moriRaw.startsWith("MYV4:600000:"))
         assertFalse("Ciphertext must not leak Arabic title", moriRaw.contains("رسالة من أندرويد"))
         assertFalse("Ciphertext must not leak secret canary", moriRaw.contains("SECRET_CANARY_VAELITH_9911"))
 

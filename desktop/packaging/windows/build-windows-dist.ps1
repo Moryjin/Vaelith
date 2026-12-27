@@ -29,17 +29,33 @@ try {
         throw "Expected Vaelith.exe not found in $appImageDir"
     }
 
+    function Resolve-SignTool {
+        $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
+        $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+        if (Test-Path $kitsRoot) {
+            $found = Get-ChildItem -Path $kitsRoot -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+            if ($found) { return $found.FullName }
+        }
+        return $null
+    }
+
     # Optional Authenticode signing of Vaelith.exe when WIN_SIGNING_CERT_B64 is provided
     $signCertPath = $null
+    $signtoolPath = $null
     if ($env:WIN_SIGNING_CERT_B64 -and $env:WIN_SIGNING_CERT_PASSWORD) {
         Write-Host "=== Signing Vaelith.exe with Authenticode ==="
+        $signtoolPath = Resolve-SignTool
+        if (-not $signtoolPath) {
+            throw "WIN_SIGNING_CERT_B64 is configured, but signtool.exe was not found on PATH or under Windows Kits 10."
+        }
         $signCertPath = Join-Path $env:TEMP "vaelith-win-sign.pfx"
         [System.IO.File]::WriteAllBytes($signCertPath, [System.Convert]::FromBase64String($env:WIN_SIGNING_CERT_B64))
-        $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-        if ($signtool) {
-            & $signtool.Source sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $signCertPath /p $env:WIN_SIGNING_CERT_PASSWORD (Join-Path $appImageDir "Vaelith.exe")
-            if ($LASTEXITCODE -ne 0) { throw "signtool failed on Vaelith.exe" }
-        }
+        & $signtoolPath sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $signCertPath /p $env:WIN_SIGNING_CERT_PASSWORD (Join-Path $appImageDir "Vaelith.exe")
+        if ($LASTEXITCODE -ne 0) { throw "signtool failed on Vaelith.exe" }
     }
 
     New-Item -ItemType Directory -Path $releaseAssetsDir -Force | Out-Null
@@ -78,12 +94,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
         $setupExe = Join-Path $releaseAssetsDir "Vaelith-$Version-Neon-Setup.exe"
-        if ($signCertPath -and (Test-Path $setupExe)) {
-            $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-            if ($signtool) {
-                & $signtool.Source sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $signCertPath /p $env:WIN_SIGNING_CERT_PASSWORD $setupExe
-                if ($LASTEXITCODE -ne 0) { throw "signtool failed on Setup EXE" }
-            }
+        if ($signCertPath -and $signtoolPath -and (Test-Path $setupExe)) {
+            & $signtoolPath sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $signCertPath /p $env:WIN_SIGNING_CERT_PASSWORD $setupExe
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed on Setup EXE" }
         }
     } else {
         Write-Warning "Inno Setup 6 (iscc.exe) not installed locally; Portable ZIP built cleanly. CI windows-latest builds Setup EXE automatically."

@@ -22,18 +22,29 @@ object WindowsSpeechToTextEngine {
             return@withContext SpeechDictationResult(null, "الإملاء الصوتي المحلي متاح على نظام ويندوز فقط")
         }
         val psScript = """
-            [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
             try {
+                try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
                 Add-Type -AssemblyName System.Speech -ErrorAction Stop
-                ${'$'}rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
-                ${'$'}rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
-                ${'$'}rec.SetInputToDefaultAudioDevice()
-                ${'$'}rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(5)
-                ${'$'}rec.EndSilenceTimeout = [TimeSpan]::FromSeconds(1.2)
-                ${'$'}res = ${'$'}rec.Recognize([TimeSpan]::FromSeconds($timeoutSec))
-                ${'$'}rec.Dispose()
-                if (${'$'}res -and ${'$'}res.Text) {
-                    Write-Output (${'$'}res.Text.Trim())
+                ${'$'}installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+                if (-not ${'$'}installed -or ${'$'}installed.Count -eq 0) {
+                    Write-Error 'NO_SPEECH_RECOGNIZER'
+                    exit 3
+                }
+                ${'$'}uiCulture = [System.Globalization.CultureInfo]::CurrentUICulture
+                ${'$'}chosen = ${'$'}installed | Where-Object { ${'$'}_.Culture.TwoLetterISOLanguageName -eq ${'$'}uiCulture.TwoLetterISOLanguageName } | Select-Object -First 1
+                if (-not ${'$'}chosen) { ${'$'}chosen = ${'$'}installed | Select-Object -First 1 }
+                ${'$'}rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine(${'$'}chosen)
+                try {
+                    ${'$'}rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+                    ${'$'}rec.SetInputToDefaultAudioDevice()
+                    ${'$'}rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(5)
+                    ${'$'}rec.EndSilenceTimeout = [TimeSpan]::FromSeconds(1.2)
+                    ${'$'}res = ${'$'}rec.Recognize([TimeSpan]::FromSeconds($timeoutSec))
+                    if (${'$'}res -and ${'$'}res.Text) {
+                        Write-Output (${'$'}res.Text.Trim())
+                    }
+                } finally {
+                    ${'$'}rec.Dispose()
                 }
             } catch {
                 Write-Error (${'$'}_.Exception.Message)

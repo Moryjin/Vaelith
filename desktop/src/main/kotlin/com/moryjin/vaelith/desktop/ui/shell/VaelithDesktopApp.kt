@@ -160,6 +160,7 @@ fun VaelithDesktopApp(
     onDisablePin: suspend (currentPin: String) -> String = { "غير مفعّل في هذا الوضع" },
     onExportPortableBundle: suspend (targetDir: Path, portablePin: String) -> String = { _, _ -> "غير مفعّل" },
     onUserActivity: () -> Unit = {},
+    registerWindowKeyHandler: (((androidx.compose.ui.input.key.KeyEvent) -> Boolean)?) -> Unit = {},
     studioContentOverride: (@Composable (DesktopStudio) -> Unit)? = null,
 ) {
     val settings by controller.repo.settings.collectAsState()
@@ -259,9 +260,22 @@ fun VaelithDesktopApp(
             return emptyList()
         }
 
+        fun isSupportedFileEvent(event: DragAndDropEvent): Boolean {
+            val hasAwtFiles = runCatching {
+                event.awtTransferable.transferDataFlavors.any {
+                    it.equals(DataFlavor.javaFileListFlavor) ||
+                        (it.primaryType == "text" && it.subType == "uri-list")
+                }
+            }.getOrDefault(false)
+            if (hasAwtFiles) return true
+            return runCatching { event.dragData() is DragData.FilesList }.getOrDefault(false)
+        }
+
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) {
-                isFileDragHovering = true
+                if (isSupportedFileEvent(event)) {
+                    isFileDragHovering = true
+                }
             }
 
             override fun onExited(event: DragAndDropEvent) {
@@ -274,6 +288,7 @@ fun VaelithDesktopApp(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 isFileDragHovering = false
+                if (!isSupportedFileEvent(event)) return false
                 return dispatchDroppedPathsOnce(extractPathsFromEvent(event))
             }
         }
@@ -400,6 +415,152 @@ fun VaelithDesktopApp(
     val zenMode = activeEditor?.zenMode == true &&
         (activeTab is WorkspaceTab.NoteTab || (activeTab as? WorkspaceTab.StudioTab)?.studio == DesktopStudio.NOTES)
 
+    // Register global shortcuts at Window(onPreviewKeyEvent) level so shortcuts ALWAYS work even when no TextField has focus!
+    val handleGlobalShortcut: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { event ->
+        onUserActivity()
+        if (event.type != KeyEventType.KeyDown) {
+            false
+        } else {
+            val ctrl = event.isCtrlPressed || event.isMetaPressed
+            val shift = event.isShiftPressed
+            when {
+                event.key == Key.F11 -> {
+                    controller.toggleZenMode()
+                    true
+                }
+                event.key == Key.Escape && zenMode -> {
+                    controller.toggleZenMode()
+                    true
+                }
+                ctrl && event.key == Key.K -> {
+                    commandPaletteVisible = !commandPaletteVisible
+                    true
+                }
+                ctrl && shift && event.key == Key.U -> {
+                    neonStudiosInitialTab = 0
+                    neonStudiosVisible = !neonStudiosVisible
+                    true
+                }
+                ctrl && shift && event.key == Key.H -> {
+                    neonStudiosInitialTab = 4
+                    neonStudiosVisible = true
+                    true
+                }
+                ctrl && shift && event.key == Key.F -> {
+                    controller.tabs.openStudio(DesktopStudio.FOCUS)
+                    true
+                }
+                ctrl && shift && event.key == Key.T -> {
+                    uiScope.launch { controller.cycleTheme() }
+                    true
+                }
+                ctrl && shift && event.key == Key.A -> {
+                    controller.tabs.openStudio(DesktopStudio.ACHIEVEMENTS)
+                    true
+                }
+                ctrl && shift && event.key == Key.O -> {
+                    controller.tabs.openStudio(DesktopStudio.ORGANIZE)
+                    true
+                }
+                ctrl && !shift && event.key == Key.Comma -> {
+                    controller.tabs.openStudio(DesktopStudio.SETTINGS)
+                    true
+                }
+                ctrl && shift && event.key == Key.N -> {
+                    uiScope.launch {
+                        controller.createNewNote(
+                            kind = NoteKind.CHECKLIST,
+                            folderId = controller.filterState.value.folderId,
+                        )
+                    }
+                    true
+                }
+                ctrl && event.key == Key.N -> {
+                    uiScope.launch {
+                        controller.createNewNote(
+                            kind = NoteKind.TEXT,
+                            folderId = controller.filterState.value.folderId,
+                        )
+                    }
+                    true
+                }
+                ctrl && shift && event.key == Key.S -> {
+                    uiScope.launch { controller.saveActiveNoteNow(createSnapshot = true) }
+                    true
+                }
+                ctrl && event.key == Key.S -> {
+                    uiScope.launch { controller.saveActiveNoteNow(createSnapshot = false) }
+                    true
+                }
+                ctrl && event.key == Key.E -> {
+                    controller.toggleSplitPreview()
+                    true
+                }
+                ctrl && event.key == Key.W -> {
+                    controller.tabs.closeTab(tabsState.activeTabId)
+                    true
+                }
+                ctrl && shift && event.key == Key.Tab -> {
+                    controller.tabs.prevTab()
+                    true
+                }
+                ctrl && event.key == Key.Tab -> {
+                    controller.tabs.nextTab()
+                    true
+                }
+                ctrl && shift && event.key == Key.L -> {
+                    uiScope.launch {
+                        controller.flushPendingSave()
+                        onLockNow()
+                    }
+                    true
+                }
+                ctrl && event.key == Key.One -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[0]); true
+                }
+                ctrl && event.key == Key.Two -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[1]); true
+                }
+                ctrl && event.key == Key.Three -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[2]); true
+                }
+                ctrl && event.key == Key.Four -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[3]); true
+                }
+                ctrl && event.key == Key.Five -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[4]); true
+                }
+                ctrl && event.key == Key.Six -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[5]); true
+                }
+                ctrl && event.key == Key.Seven -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[6]); true
+                }
+                ctrl && event.key == Key.Eight -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[7]); true
+                }
+                ctrl && event.key == Key.Nine -> {
+                    controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[8]); true
+                }
+                ctrl && (event.key == Key.Equals || event.key == Key.Plus || event.key == Key.NumPadAdd) -> {
+                    uiScope.launch { controller.stepUiScale(0.05f) }; true
+                }
+                ctrl && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> {
+                    uiScope.launch { controller.stepUiScale(-0.05f) }; true
+                }
+                ctrl && (event.key == Key.Zero || event.key == Key.NumPad0) -> {
+                    uiScope.launch { controller.resetUiScale() }; true
+                }
+                else -> false
+            }
+        }
+    }
+
+    DisposableEffect(handleGlobalShortcut) {
+        registerWindowKeyHandler(handleGlobalShortcut)
+        onDispose { registerWindowKeyHandler(null) }
+    }
+
     VaelithDesktopTheme(
         mode = settings.themeMode,
         reduceMotion = settings.reduceMotion,
@@ -409,7 +570,14 @@ fun VaelithDesktopApp(
             modifier = Modifier
                 .fillMaxSize()
                 .dragAndDropTarget(
-                    shouldStartDragAndDrop = { true },
+                    shouldStartDragAndDrop = { ev ->
+                        runCatching {
+                            ev.awtTransferable.transferDataFlavors.any {
+                                it.equals(DataFlavor.javaFileListFlavor) ||
+                                    (it.primaryType == "text" && it.subType == "uri-list")
+                            }
+                        }.getOrDefault(false) || runCatching { ev.dragData() is DragData.FilesList }.getOrDefault(false)
+                    },
                     target = composeDropTarget,
                 )
                 .pointerInput(Unit) {
@@ -418,139 +586,6 @@ fun VaelithDesktopApp(
                             awaitPointerEvent(PointerEventPass.Initial)
                             onUserActivity()
                         }
-                    }
-                }
-                .onPreviewKeyEvent { event ->
-                    onUserActivity()
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val ctrl = event.isCtrlPressed || event.isMetaPressed
-                    val shift = event.isShiftPressed
-
-                    when {
-                        event.key == Key.F11 -> {
-                            controller.toggleZenMode()
-                            true
-                        }
-                        event.key == Key.Escape && zenMode -> {
-                            controller.toggleZenMode()
-                            true
-                        }
-                        ctrl && event.key == Key.K -> {
-                            commandPaletteVisible = !commandPaletteVisible
-                            true
-                        }
-                        ctrl && shift && event.key == Key.U -> {
-                            neonStudiosInitialTab = 0
-                            neonStudiosVisible = !neonStudiosVisible
-                            true
-                        }
-                        ctrl && shift && event.key == Key.F -> {
-                            neonStudiosInitialTab = 4
-                            neonStudiosVisible = true
-                            true
-                        }
-                        ctrl && shift && event.key == Key.T -> {
-                            uiScope.launch { controller.cycleTheme() }
-                            true
-                        }
-                        ctrl && shift && event.key == Key.A -> {
-                            controller.tabs.openStudio(DesktopStudio.ACHIEVEMENTS)
-                            true
-                        }
-                        ctrl && shift && event.key == Key.O -> {
-                            controller.tabs.openStudio(DesktopStudio.ORGANIZE)
-                            true
-                        }
-                        ctrl && !shift && event.key == Key.Comma -> {
-                            controller.tabs.openStudio(DesktopStudio.SETTINGS)
-                            true
-                        }
-                        ctrl && shift && event.key == Key.N -> {
-                            uiScope.launch {
-                                controller.createNewNote(
-                                    kind = NoteKind.CHECKLIST,
-                                    folderId = controller.filterState.value.folderId,
-                                )
-                            }
-                            true
-                        }
-                        ctrl && event.key == Key.N -> {
-                            uiScope.launch {
-                                controller.createNewNote(
-                                    kind = NoteKind.TEXT,
-                                    folderId = controller.filterState.value.folderId,
-                                )
-                            }
-                            true
-                        }
-                        ctrl && shift && event.key == Key.S -> {
-                            uiScope.launch { controller.saveActiveNoteNow(createSnapshot = true) }
-                            true
-                        }
-                        ctrl && event.key == Key.S -> {
-                            uiScope.launch { controller.saveActiveNoteNow(createSnapshot = false) }
-                            true
-                        }
-                        ctrl && event.key == Key.E -> {
-                            controller.toggleSplitPreview()
-                            true
-                        }
-                        ctrl && event.key == Key.W -> {
-                            controller.tabs.closeTab(tabsState.activeTabId)
-                            true
-                        }
-                        ctrl && shift && event.key == Key.Tab -> {
-                            controller.tabs.prevTab()
-                            true
-                        }
-                        ctrl && event.key == Key.Tab -> {
-                            controller.tabs.nextTab()
-                            true
-                        }
-                        ctrl && shift && event.key == Key.L -> {
-                            uiScope.launch {
-                                controller.flushPendingSave()
-                                onLockNow()
-                            }
-                            true
-                        }
-                        ctrl && event.key == Key.One -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[0]); true
-                        }
-                        ctrl && event.key == Key.Two -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[1]); true
-                        }
-                        ctrl && event.key == Key.Three -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[2]); true
-                        }
-                        ctrl && event.key == Key.Four -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[3]); true
-                        }
-                        ctrl && event.key == Key.Five -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[4]); true
-                        }
-                        ctrl && event.key == Key.Six -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[5]); true
-                        }
-                        ctrl && event.key == Key.Seven -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[6]); true
-                        }
-                        ctrl && event.key == Key.Eight -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[7]); true
-                        }
-                        ctrl && event.key == Key.Nine -> {
-                            controller.tabs.openStudio(CTRL_DIGIT_STUDIOS[8]); true
-                        }
-                        ctrl && (event.key == Key.Equals || event.key == Key.Plus || event.key == Key.NumPadAdd) -> {
-                            uiScope.launch { controller.stepUiScale(0.05f) }; true
-                        }
-                        ctrl && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> {
-                            uiScope.launch { controller.stepUiScale(-0.05f) }; true
-                        }
-                        ctrl && (event.key == Key.Zero || event.key == Key.NumPad0) -> {
-                            uiScope.launch { controller.resetUiScale() }; true
-                        }
-                        else -> false
                     }
                 },
         ) {
@@ -710,7 +745,10 @@ fun VaelithDesktopApp(
                         )
                     }
                 },
-                onOpenNeonStudios = { neonStudiosVisible = true },
+                onOpenNeonStudios = {
+                    neonStudiosInitialTab = 0
+                    neonStudiosVisible = true
+                },
                 onToggleTheme = { uiScope.launch { controller.cycleTheme() } },
                 onLockNow = {
                     uiScope.launch {

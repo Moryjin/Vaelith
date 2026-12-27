@@ -157,9 +157,11 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
                 return
             }
             if (mciOpen) {
-                val cmd = if (_state.value.isPlaying) "play $mciAlias from $targetMs" else "seek $mciAlias to $targetMs"
+                val maxDur = _state.value.durationMs
+                val clampedMs = if (maxDur > 0L) targetMs.coerceIn(0L, maxDur) else targetMs
+                val cmd = if (_state.value.isPlaying) "play $mciAlias from $clampedMs" else "seek $mciAlias to $clampedMs"
                 if (sendMci(cmd) == 0) {
-                    _state.value = _state.value.copy(positionMs = targetMs)
+                    _state.value = _state.value.copy(positionMs = clampedMs)
                 }
             }
         }
@@ -190,8 +192,15 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
                 clip = created
                 created.open(ais)
                 created.addLineListener { ev ->
-                    if (ev.type == LineEvent.Type.STOP && created.microsecondPosition >= created.microsecondLength) {
-                        _state.value = _state.value.copy(isPlaying = false, positionMs = created.microsecondLength / 1000L)
+                    if (ev.type == LineEvent.Type.STOP) {
+                        synchronized(lock) {
+                            if (activeClip === created && created.microsecondPosition >= created.microsecondLength) {
+                                _state.value = _state.value.copy(
+                                    isPlaying = false,
+                                    positionMs = created.microsecondLength / 1000L,
+                                )
+                            }
+                        }
                     }
                 }
                 created.start()

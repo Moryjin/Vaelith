@@ -959,7 +959,7 @@ internal fun DesktopAuthorStudioSection(
                                 text = "تصدير PDF للطباعة",
                                 onClick = {
                                     val liveBook = activeBook.copy(typesetting = activeBook.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
-                                    scope.launch {
+                                    controller.scope.launch {
                                         val out = withContext(Dispatchers.IO) {
                                             WindowsFileDialogs.pickSaveFile(title = "حفظ كتاب PDF للطباعة", defaultFileName = "Vaelith_Print_Book.pdf", allowedExtensions = listOf("pdf"))
                                         } ?: return@launch
@@ -972,7 +972,7 @@ internal fun DesktopAuthorStudioSection(
                             )
                             OutlinedButton(onClick = {
                                 val liveBook = activeBook.copy(typesetting = activeBook.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
-                                scope.launch {
+                                controller.scope.launch {
                                     val out = withContext(Dispatchers.IO) {
                                         WindowsFileDialogs.pickSaveFile(title = "حفظ كتاب EPUB 3 المنسّق", defaultFileName = "Vaelith_Book.epub", allowedExtensions = listOf("epub"))
                                     } ?: return@launch
@@ -987,11 +987,12 @@ internal fun DesktopAuthorStudioSection(
                                 Text("EPUB 3 منسّق")
                             }
                             OutlinedButton(onClick = {
-                                scope.launch {
+                                val liveBook = activeBook.copy(typesetting = activeBook.typesetting.copy(dedicationText = dedicationDraft, aboutAuthorText = aboutDraft))
+                                controller.scope.launch {
                                     val out = withContext(Dispatchers.IO) {
                                         WindowsFileDialogs.pickSaveFile(title = "تصدير نسخة مراجعة Word", defaultFileName = "Vaelith_Review.docx", allowedExtensions = listOf("docx"))
                                     } ?: return@launch
-                                    controller.exportAuthorReviewDocx(activeBook, out).fold(
+                                    controller.exportAuthorReviewDocx(liveBook, out).fold(
                                         onSuccess = { onFeedback("تم تصدير نسخة المراجعة (.docx) ✨") },
                                         onFailure = { onFeedback(it.message ?: "فشل تصدير المراجعة.") },
                                     )
@@ -1002,7 +1003,7 @@ internal fun DesktopAuthorStudioSection(
                                 Text("تصدير للمراجعة (.docx)")
                             }
                             OutlinedButton(onClick = {
-                                scope.launch {
+                                controller.scope.launch {
                                     val picked = withContext(Dispatchers.IO) {
                                         WindowsFileDialogs.pickOpenFile(title = "استيراد تعليقات المحرّر من Word", allowedExtensions = listOf("docx"))
                                     } ?: return@launch

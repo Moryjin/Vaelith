@@ -296,6 +296,10 @@ fun KnowledgeGraphStudio(
                                 node.noteId to TacticalGlobeProjection.fibonacciSpherePoint(idx, g.nodes.size)
                             }.toMap()
                         }
+                        val latestYaw by androidx.compose.runtime.rememberUpdatedState(globeYaw)
+                        val latestPitch by androidx.compose.runtime.rememberUpdatedState(globePitch)
+                        val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
+                        val latestSpherePoints by androidx.compose.runtime.rememberUpdatedState(spherePoints)
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -306,14 +310,14 @@ fun KnowledgeGraphStudio(
                                         globePitch = (globePitch + drag.y * 0.0055f).coerceIn(-1.25f, 1.25f)
                                     }
                                 }
-                                .pointerInput(g.nodes, globeYaw, globePitch, zoom) {
+                                .pointerInput(g.nodes) {
                                     detectTapGestures { tap ->
                                         val cx = size.width / 2f
                                         val cy = size.height / 2f
-                                        val r = (minOf(size.width, size.height) * 0.36f * zoom).coerceIn(90f, 460f)
+                                        val r = (minOf(size.width, size.height) * 0.36f * latestZoom).coerceIn(90f, 460f)
                                         val hit = g.nodes.mapNotNull { n ->
-                                            val sp = spherePoints[n.noteId] ?: return@mapNotNull null
-                                            val pr = TacticalGlobeProjection.project3D(sp.first, sp.second, sp.third, globeYaw, globePitch, r, cx, cy)
+                                            val sp = latestSpherePoints[n.noteId] ?: return@mapNotNull null
+                                            val pr = TacticalGlobeProjection.project3D(sp.first, sp.second, sp.third, latestYaw, latestPitch, r, cx, cy)
                                             val d = hypot((pr.screenX - tap.x).toDouble(), (pr.screenY - tap.y).toDouble())
                                             if (d <= 22.0) Triple(n.noteId, d, pr.depthZ) else null
                                         }.maxByOrNull { it.third }

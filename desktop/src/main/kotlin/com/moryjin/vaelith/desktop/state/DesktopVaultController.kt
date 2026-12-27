@@ -431,13 +431,15 @@ class DesktopVaultController(
             }
             postStatusMessage("تم إلغاء القفل السرّي للملاحظة")
         } else {
-            val encrypted = note.copy(
+            val latestNote = _activeEditor.value?.takeIf { it.note.id == note.id }?.note ?: note
+            val encrypted = latestNote.copy(
                 isSecretLocked = true,
                 isLockedContentUnavailable = false,
                 updatedAtMs = nowProvider(),
             )
             repo.upsertNote(encrypted)
             repo.scrubHiddenNoteFromAuthorStudio(encrypted.id)
+            maybeRemoveMirroredNote(encrypted.id)
             val lockedStub = repo.getNoteById(encrypted.id, unlockSecret = false)
                 ?: encrypted.copy(
                     title = "",
@@ -524,8 +526,9 @@ class DesktopVaultController(
         cancelAutoSave()
         val session = _activeEditor.value ?: return@withLock
         if (session.note.isLockedContentUnavailable) return@withLock
+        val latestNote = _activeEditor.value?.takeIf { it.note.id == session.note.id }?.note ?: session.note
         val now = nowProvider()
-        val updated = session.note.copy(
+        val updated = latestNote.copy(
             timeCapsuleUnlockAtMs = unlockAtMs,
             updatedAtMs = now,
         )
@@ -533,6 +536,7 @@ class DesktopVaultController(
         val isLocked = unlockAtMs != null && unlockAtMs > nowProvider()
         if (isLocked) {
             repo.scrubHiddenNoteFromAuthorStudio(updated.id)
+            maybeRemoveMirroredNote(updated.id)
         }
         var needsResave = false
         _activeEditor.update { current ->
@@ -697,8 +701,16 @@ class DesktopVaultController(
     ): ActivePdfDocument {
         val saved = repo.saveAttachmentFromFile(sourcePath, AttachmentType.PDF)
         val confined = resolveAttachmentPath(saved.uri) ?: sourcePath
-        val pageCount = withContext(Dispatchers.IO) {
-            com.moryjin.vaelith.desktop.media.DesktopPdfEngine.getPageCount(confined)
+        val pageCount = try {
+            withContext(Dispatchers.IO) {
+                com.moryjin.vaelith.desktop.media.DesktopPdfEngine.getPageCount(confined)
+            }
+        } catch (t: Throwable) {
+            // Avoid leaving unreferenced corrupt/password-protected PDF copies in attachments/
+            if (confined != sourcePath) {
+                runCatching { Files.deleteIfExists(confined) }
+            }
+            throw t
         }
         if (attachToActiveNote) {
             val active = _activeEditor.value
@@ -907,18 +919,23 @@ class DesktopVaultController(
         require(!session.isTimeCapsuleLocked && !isTimeCapsuleCurrentlyLocked(note)) {
             "لا يمكن تصدير ملاحظة داخل كبسولة زمنية قبل موعد فتحها"
         }
-        val title = deriveDisplayTitle(note.title, note.content)
+        val cleanContent = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(note.content).trim()
+        val title = deriveDisplayTitle(note.title, cleanContent)
+        val contentHasChecklistLines = cleanContent.lineSequence().any { ln ->
+            val t = ln.trimStart()
+            t.startsWith("- [ ] ") || t.startsWith("- [x] ", ignoreCase = true)
+        }
         val body = buildString {
             append("# ").append(title).append("\n\n")
-            if (note.checklistItems.isNotEmpty()) {
+            if (note.checklistItems.isNotEmpty() && !contentHasChecklistLines) {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
                 }
-                if (note.content.isNotBlank()) {
-                    append('\n').append(note.content.trim()).append('\n')
+                if (cleanContent.isNotBlank()) {
+                    append('\n').append(cleanContent).append('\n')
                 }
             } else {
-                append(note.content.trim()).append('\n')
+                append(cleanContent).append('\n')
             }
         }
         withContext(Dispatchers.IO) {
@@ -935,18 +952,23 @@ class DesktopVaultController(
         require(!session.isTimeCapsuleLocked && !isTimeCapsuleCurrentlyLocked(note)) {
             "لا يمكن تصدير ملاحظة داخل كبسولة زمنية قبل موعد فتحها"
         }
-        val title = deriveDisplayTitle(note.title, note.content)
-        val contentForExport = if (note.checklistItems.isNotEmpty()) {
+        val cleanContent = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(note.content)
+        val title = deriveDisplayTitle(note.title, cleanContent)
+        val contentHasChecklistLines = cleanContent.lineSequence().any { ln ->
+            val t = ln.trimStart()
+            t.startsWith("- [ ] ") || t.startsWith("- [x] ", ignoreCase = true)
+        }
+        val contentForExport = if (note.checklistItems.isNotEmpty() && !contentHasChecklistLines) {
             buildString {
                 note.checklistItems.forEach { item ->
                     append(if (item.isDone) "- [x] " else "- [ ] ").append(item.text).append('\n')
                 }
-                if (note.content.isNotBlank()) {
-                    append('\n').append(note.content)
+                if (cleanContent.isNotBlank()) {
+                    append('\n').append(cleanContent)
                 }
             }
         } else {
-            note.content
+            cleanContent
         }
         withContext(Dispatchers.IO) {
             target.parent?.let { Files.createDirectories(it) }
@@ -1026,7 +1048,9 @@ class DesktopVaultController(
         return folder
     }
 
-    suspend fun deleteFolder(folderId: String) {
+    suspend fun deleteFolder(folderId: String) = saveMutex.withLock {
+        cancelAutoSave()
+        saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
         repo.deleteFolder(folderId)
         _filterState.update { if (it.folderId == folderId) it.copy(folderId = null) else it }
         _activeEditor.update { current ->
@@ -1039,7 +1063,9 @@ class DesktopVaultController(
         postStatusMessage("تم حذف المجلد")
     }
 
-    suspend fun deleteTag(tagId: String) {
+    suspend fun deleteTag(tagId: String) = saveMutex.withLock {
+        cancelAutoSave()
+        saveActiveNoteLocked(createSnapshot = false, onlyIfDirty = true)
         repo.deleteTag(tagId)
         _filterState.update { if (it.tagId == tagId) it.copy(tagId = null) else it }
         _activeEditor.update { current ->
@@ -1156,6 +1182,7 @@ class DesktopVaultController(
             }
         }
         repo.moveToTrash(noteId)
+        maybeRemoveMirroredNote(noteId)
         tabs.closeTab("note:$noteId")
         postStatusMessage("تم نقل الملاحظة إلى سلة المهملات")
     }
@@ -1194,7 +1221,8 @@ class DesktopVaultController(
         }
         if (existingSummary != null) {
             openNote(existingSummary.id)
-            return _activeEditor.value!!.note
+            _activeEditor.value?.note?.let { return it }
+            repo.getNoteById(existingSummary.id, unlockSecret = false)?.let { return it }
         }
         val tpl = MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.firstOrNull { it.id == "tpl_daily" }
             ?: MoriyumiKnowledgeEngine.BUILT_IN_TEMPLATES.first()
@@ -1582,6 +1610,7 @@ class DesktopVaultController(
      */
     suspend fun exportEpub3Book(bookTitle: String, authorName: String, outputPath: Path): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            flushPendingSave()
             val nowMs = nowProvider()
             val notes = repo.getAllActiveNotesOnce(unlockSecrets = false)
                 .filter { !it.isTrashed && !it.isSecretLocked && (it.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) <= nowMs }
@@ -1612,6 +1641,7 @@ class DesktopVaultController(
         outputPath: Path,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            flushPendingSave()
             val notes = resolveBookChapterNotes(book)
             require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
             val bytes = com.moryjin.moriyumi.core.data.VaelithEpub3Compiler.compileToBytes(book, notes)
@@ -1627,6 +1657,7 @@ class DesktopVaultController(
         outputPath: Path,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            flushPendingSave()
             val notes = resolveBookChapterNotes(book)
             require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير الكتاب." }
             com.moryjin.vaelith.desktop.media.DesktopPdfEngine.exportTypesetBookPdf(book, notes, outputPath)
@@ -1640,6 +1671,7 @@ class DesktopVaultController(
         outputPath: Path,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            flushPendingSave()
             val notes = resolveBookChapterNotes(book)
             require(notes.isNotEmpty()) { "أضف فصلاً واحداً على الأقل لتصدير نسخة المراجعة." }
             outputPath.parent?.let { Files.createDirectories(it) }
@@ -1707,6 +1739,7 @@ class DesktopVaultController(
      */
     suspend fun exportActiveNoteAsVaelith(outputPath: Path, passphrase: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            flushPendingSave()
             val note = activeEditor.value?.note ?: error("افتح ملاحظة أولاً لتصديرها بصيغة .vaelith.")
             require(!note.isLockedContentUnavailable) { "افتح الملاحظة السرية أولاً قبل تصديرها بصيغة .vaelith." }
             val unlockAt = note.timeCapsuleUnlockAtMs
@@ -1736,8 +1769,13 @@ class DesktopVaultController(
     suspend fun importVaelithPackage(sourcePath: Path, passphrase: String? = null): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             require(Files.isRegularFile(sourcePath)) { "الملف المحدد غير موجود." }
-            require(Files.size(sourcePath) <= 20L * 1024L * 1024L) { "حجم حزمة .vaelith يتجاوز الحد الآمن (20 MB)." }
+            val fileSize = Files.size(sourcePath)
+            require(fileSize in 1L..60L * 1024L * 1024L) { "حجم حزمة .vaelith يتجاوز الحد الآمن (60 MB)." }
             val raw = Files.readAllBytes(sourcePath)
+            val isEncrypted = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.isEncryptedPackage(raw)
+            if (!isEncrypted) {
+                require(fileSize <= 20L * 1024L * 1024L) { "حجم حزمة .vaelith غير المشفّرة يتجاوز الحد الآمن (20 MB)." }
+            }
             val decoded = com.moryjin.moriyumi.core.data.VaelithNotePackageEngine
                 .decodePackage(raw, passphrase?.takeIf { it.isNotBlank() })
                 .getOrThrow()
@@ -1840,6 +1878,14 @@ class DesktopVaultController(
         if (!settings.markdownMirrorAutoSync || settings.markdownMirrorDir.isBlank()) return
         runCatching {
             mirrorService.syncNoteToFolder(note, Path.of(settings.markdownMirrorDir))
+        }
+    }
+
+    private suspend fun maybeRemoveMirroredNote(noteId: String) {
+        val settings = repo.settings.value
+        if (!settings.markdownMirrorAutoSync || settings.markdownMirrorDir.isBlank()) return
+        runCatching {
+            mirrorService.removeMirroredNote(noteId, Path.of(settings.markdownMirrorDir))
         }
     }
 

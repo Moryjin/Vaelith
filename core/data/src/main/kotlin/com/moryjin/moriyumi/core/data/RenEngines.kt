@@ -590,7 +590,7 @@ object BookCompilerEngine {
             sb.appendLine()
             sb.appendLine(trf("## الفصل %1\$s: %2\$s", idx + 1, chTitle))
             sb.appendLine()
-            val trimmedBody = note.content.trim()
+            val trimmedBody = com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec.stripMetadata(note.content).trim()
             if (trimmedBody.isNotEmpty()) {
                 sb.appendLine(trimmedBody)
             }

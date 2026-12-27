@@ -181,6 +181,11 @@ class DesktopVaultRepository(
         db.queryAllNotes().map { recordToNote(it, unlockSecrets) }
     }
 
+    suspend fun getDueReminderNotesOnce(nowMs: Long = System.currentTimeMillis()): List<NoteItem> = withContext(Dispatchers.IO) {
+        ensureOpen()
+        db.queryDueReminderNotes(nowMs).map { recordToNote(it, unlockSecret = false) }
+    }
+
     suspend fun searchActiveNoteIds(query: String): List<String> = withContext(Dispatchers.IO) {
         ensureOpen()
         db.searchActiveNoteIds(query)
@@ -307,6 +312,13 @@ class DesktopVaultRepository(
         runCatching { json.decodeFromString<List<NoteAttachment>>(rec.attachmentsJson) }
             .getOrDefault(emptyList())
             .forEach { att -> if (att.uri.isNotBlank()) out.add(att.uri) }
+        if (rec.isSecretLocked && rec.encryptionVersion >= 1 && !rec.encryptedPayload.isNullOrBlank()) {
+            runCatching { decryptSec03Payload(rec.id, rec.encryptedPayload) }.getOrNull()?.let { payload ->
+                runCatching { json.decodeFromString<List<NoteAttachment>>(payload.attachmentsJson) }
+                    .getOrDefault(emptyList())
+                    .forEach { att -> if (att.uri.isNotBlank()) out.add(att.uri) }
+            }
+        }
     }
 
     private fun pruneDiagramLinksSync(deletedIds: Set<String>) {
@@ -638,36 +650,77 @@ class DesktopVaultRepository(
     suspend fun replaceAllFromBackup(bundle: MoriyumiBackupBundle) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureOpen()
-            val secretNoteIds = bundle.notes.filter { it.isSecretLocked }.map { it.id }.toSet()
-            val noteRecords = bundle.notes.map { note ->
-                if (note.isSecretLocked) {
-                    val normalized = if (note.isLockedContentUnavailable) {
-                        note.copy(
-                            title = "",
-                            content = "",
-                            checklistItems = emptyList(),
-                            attachments = emptyList(),
-                        )
-                    } else {
-                        note
-                    }
-                    encryptNoteToRecord(normalized)
-                } else {
-                    note.toPlainRecord()
-                }
-            }
             val folderRecords = bundle.folders.map { FolderRecord(it.id, it.name, it.colorHex, it.createdAtMs) }
             val tagRecords = bundle.tags.map { TagRecord(it.id, it.name, it.colorHex) }
             val diagramRecords = bundle.diagrams.map { it.toRecord() }
             val inkRecords = bundle.inkNotebooks.map { it.toRecord() }
-            // SEC-03: never import flashcards or plaintext snapshots belonging to secret-locked notes
-            val flashcardRecords = bundle.flashcards.filterNot { it.noteId in secretNoteIds }.map { it.toRecord() }
-            val snapshotRecords = bundle.snapshots
-                .filterNot { it.noteId in secretNoteIds }
-                .map { NoteSnapshotRecord(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
             val planetRecords = bundle.customPlanets.map { it.toRecord() }
 
             db.withTransaction {
+                val existingNotesById = db.queryAllNotes().associateBy { it.id }
+                val protectedSecretIds = existingNotesById.values
+                    .filter { it.isSecretLocked }
+                    .map { it.id }
+                    .toMutableSet()
+                val nowMs = System.currentTimeMillis()
+                val noteRecordsToUpsert = mutableListOf<NoteRecord>()
+                val preOverwriteSnapshots = mutableListOf<NoteSnapshotRecord>()
+
+                for (incoming in bundle.notes) {
+                    if (incoming.isSecretLocked) protectedSecretIds += incoming.id
+                    val existing = existingNotesById[incoming.id]
+
+                    // 1. Never downgrade an existing secret-locked local note to plaintext
+                    if (existing != null && existing.isSecretLocked && !incoming.isSecretLocked) {
+                        continue
+                    }
+                    // 2. Never overwrite an existing local note with an unavailable locked stub
+                    if (existing != null && incoming.isLockedContentUnavailable) {
+                        continue
+                    }
+                    // 3. Never overwrite strictly newer local edits with an older backup copy
+                    if (existing != null && existing.updatedAtMs > incoming.updatedAtMs) {
+                        continue
+                    }
+                    // 4. Preserve a pre-overwrite snapshot when replacing a non-secret note whose content changed
+                    if (existing != null && !existing.isSecretLocked && !incoming.isSecretLocked &&
+                        (existing.title != incoming.title || existing.content != incoming.content)
+                    ) {
+                        preOverwriteSnapshots += NoteSnapshotRecord(
+                            id = UUID.randomUUID().toString(),
+                            noteId = existing.id,
+                            title = existing.title,
+                            content = existing.content.take(MAX_SNAPSHOT_CHARS),
+                            savedAtMs = nowMs,
+                        )
+                    }
+
+                    val record = if (incoming.isSecretLocked) {
+                        val normalized = if (incoming.isLockedContentUnavailable) {
+                            incoming.copy(
+                                title = "",
+                                content = "",
+                                checklistItems = emptyList(),
+                                attachments = emptyList(),
+                            )
+                        } else {
+                            incoming
+                        }
+                        encryptNoteToRecord(normalized)
+                    } else {
+                        incoming.toPlainRecord()
+                    }
+                    noteRecordsToUpsert += record
+                }
+
+                // SEC-03: never import flashcards or plaintext snapshots belonging to secret-locked notes
+                val flashcardRecords = bundle.flashcards
+                    .filterNot { it.noteId in protectedSecretIds }
+                    .map { it.toRecord() }
+                val snapshotRecords = bundle.snapshots
+                    .filterNot { it.noteId in protectedSecretIds }
+                    .map { NoteSnapshotRecord(it.id, it.noteId, it.title, it.content, it.savedAtMs) }
+
                 val curGam = loadGamificationSync()
                 val gam = sanitizeGamification(bundle.gamification)
                 val mergedHistory = LinkedHashMap<String, Int>(curGam.dailyWordsHistory)
@@ -712,34 +765,66 @@ class DesktopVaultRepository(
                     ),
                 )
 
-                db.deleteAllSnapshots()
-                db.deleteAllFlashcards()
-                db.deleteAllInkNotebooks()
-                db.deleteAllDiagrams()
-                db.deleteAllCustomPlanets()
-                db.deleteAllTags()
-                db.deleteAllFolders()
-                db.deleteAllNotes()
+                val curAuthor = loadAuthorStudioSync()
+                val incAuthor = bundle.authorStudio
+                val mergedBooks = LinkedHashMap<String, com.moryjin.moriyumi.core.model.BookProjectRecord>().apply {
+                    curAuthor.books.forEach { put(it.id, it) }
+                    incAuthor.books.forEach { put(it.id, it) }
+                }.values.toList()
+                val mergedEntities = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryBibleEntity>().apply {
+                    curAuthor.entities.forEach { put(it.id, it) }
+                    incAuthor.entities.forEach { put(it.id, it) }
+                }.values.toList()
+                val mergedRelations = LinkedHashMap<String, com.moryjin.moriyumi.core.model.CharacterRelationEdge>().apply {
+                    curAuthor.relations.forEach { put(it.id, it) }
+                    incAuthor.relations.forEach { put(it.id, it) }
+                }.values.toList()
+                val mergedTimeline = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryTimelineEvent>().apply {
+                    curAuthor.timelineEvents.forEach { put(it.id, it) }
+                    incAuthor.timelineEvents.forEach { put(it.id, it) }
+                }.values.toList()
+                val mergedPins = LinkedHashMap<String, com.moryjin.moriyumi.core.model.StoryMapPin>().apply {
+                    curAuthor.mapPins.forEach { put(it.id, it) }
+                    incAuthor.mapPins.forEach { put(it.id, it) }
+                }.values.toList()
+                val mergedComments = LinkedHashMap(curAuthor.reviewCommentsByBookId).apply {
+                    incAuthor.reviewCommentsByBookId.forEach { (bookId, comments) ->
+                        val existingComments = get(bookId).orEmpty()
+                        val byId = LinkedHashMap<String, com.moryjin.moriyumi.core.model.EditorialReviewComment>()
+                        existingComments.forEach { byId[it.id] = it }
+                        comments.forEach { byId[it.id] = it }
+                        put(bookId, byId.values.toList())
+                    }
+                }
+                val mergedAuthorStudio = curAuthor.copy(
+                    books = mergedBooks,
+                    entities = mergedEntities,
+                    relations = mergedRelations,
+                    timelineEvents = mergedTimeline,
+                    mapPins = mergedPins,
+                    reviewCommentsByBookId = mergedComments,
+                )
 
+                // Safe non-destructive merge-by-ID: preserves local-only data and newer local edits
                 db.upsertFolders(folderRecords)
                 db.upsertTags(tagRecords)
-                db.upsertNotes(noteRecords)
+                db.upsertNotes(noteRecordsToUpsert)
                 db.upsertDiagrams(diagramRecords)
                 db.upsertInkNotebooks(inkRecords)
                 db.upsertFlashcards(flashcardRecords)
-                db.upsertSnapshots(snapshotRecords)
+                db.upsertSnapshots(snapshotRecords + preOverwriteSnapshots)
                 db.upsertCustomPlanets(planetRecords)
                 db.putMeta(META_GAMIFICATION, json.encodeToString(mergedGamification))
-                db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(bundle.authorStudio))
+                db.putMeta(META_AUTHOR_STUDIO, json.encodeToString(mergedAuthorStudio))
             }
             refreshAllFlowsSync()
         }
     }
 
-    suspend fun exportBackupBundle(): MoriyumiBackupBundle = withContext(Dispatchers.IO) {
+    suspend fun exportBackupBundle(unlockSecrets: Boolean = true): MoriyumiBackupBundle = withContext(Dispatchers.IO) {
         ensureOpen()
         db.withTransaction {
-            val allNotes = db.queryAllNotes().map { recordToNote(it, unlockSecret = true) }
+            val allNotes = db.queryAllNotes().map { recordToNote(it, unlockSecret = unlockSecrets) }
             val secretIds = allNotes.filter { it.isSecretLocked }.map { it.id }.toSet()
             val allFolders = db.queryAllFolders().map { it.toModel() }
             val allTags = db.queryAllTags().map { it.toModel() }

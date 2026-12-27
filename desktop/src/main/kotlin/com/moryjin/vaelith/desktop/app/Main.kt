@@ -75,8 +75,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
+import java.awt.AWTEvent
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -305,6 +308,7 @@ private fun closeSessionCleanly(session: VaultAppSession?) {
         synchronized(session) {
             MoriyumiSecurityEngine.wipe(session.sessionSecretKey)
         }
+        runCatching { session.audioRecorder.cancelAndDiscard() }
         runCatching { session.audioRecorder.close() }
         runCatching { session.ambientEngine.close() }
         runCatching { session.ttsEngine.close() }
@@ -506,12 +510,14 @@ fun main(args: Array<String>) {
             active.scope.launch(Dispatchers.IO) {
                 runCatching {
                     require(Files.isRegularFile(pkgPath)) { "الملف غير موجود" }
-                    require(Files.size(pkgPath) <= 20L * 1024L * 1024L) { "حجم الملف يتجاوز 20 MB" }
+                    val size = Files.size(pkgPath)
+                    require(size in 1L..60L * 1024L * 1024L) { "حجم الملف يتجاوز 60 MB" }
                     val raw = Files.readAllBytes(pkgPath)
                     if (com.moryjin.moriyumi.core.data.VaelithNotePackageEngine.isEncryptedPackage(raw)) {
                         active.controller.postStatusMessage("حزمة .vaelith محمية بكلمة مرور — افتحها من أدوات فاليث (Ctrl+Shift+U) مع إدخال كلمة المرور")
                         return@runCatching
                     }
+                    require(size <= 20L * 1024L * 1024L) { "حجم الملف يتجاوز 20 MB" }
                     active.controller.importVaelithPackage(pkgPath).getOrThrow()
                 }.onFailure { err ->
                     active.controller.postStatusMessage("تعذّر فتح حزمة .vaelith: ${err.message ?: "ملف غير صالح"}")
@@ -534,6 +540,8 @@ fun main(args: Array<String>) {
             exitAppCleanly()
         }
 
+        val windowKeyHandlerRef = remember { AtomicReference<((androidx.compose.ui.input.key.KeyEvent) -> Boolean)?>(null) }
+
         Window(
             visible = isWindowVisible,
             onCloseRequest = ::handleWindowCloseRequest,
@@ -541,6 +549,7 @@ fun main(args: Array<String>) {
             title = MoriyumiReleaseInfo.DISPLAY_TAG_FULL,
             undecorated = false,
             resizable = true,
+            onPreviewKeyEvent = { ev -> windowKeyHandlerRef.get()?.invoke(ev) == true },
         ) {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(960, 620)
@@ -588,10 +597,24 @@ fun main(args: Array<String>) {
                     val unlockedSettings by active.repo.settings.collectAsState()
                     val lastActivityMs = remember(active) { AtomicLong(System.currentTimeMillis()) }
                     var pendingRecordingPath by remember { mutableStateOf<Path?>(null) }
+                    var pendingRecordingNoteId by remember { mutableStateOf<String?>(null) }
                     val focusCountdownText = remember(focusState) {
                         active.scheduler.formattedCountdown()
                     }
                     val ambientLabel = if (ambientPreset == DesktopAmbientPreset.OFF) null else ambientPreset.labelAr
+
+                    // Track pointer & keyboard activity across ALL AWT windows (including Compose Dialog modals)
+                    DisposableEffect(active) {
+                        val listener = AWTEventListener {
+                            lastActivityMs.set(System.currentTimeMillis())
+                        }
+                        val mask = AWTEvent.KEY_EVENT_MASK or AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_WHEEL_EVENT_MASK
+                        runCatching { Toolkit.getDefaultToolkit().addAWTEventListener(listener, mask) }
+                        onDispose {
+                            runCatching { Toolkit.getDefaultToolkit().removeAWTEventListener(listener) }
+                            windowKeyHandlerRef.set(null)
+                        }
+                    }
 
                     LaunchedEffect(active, unlockedSettings.autoLockMinutes) {
                         val minutes = unlockedSettings.autoLockMinutes
@@ -627,12 +650,14 @@ fun main(args: Array<String>) {
                             if (resolved == null) {
                                 active.controller.postStatusMessage("الملف الصوتي غير متوفر محلياً — يرجى إعادة ربطه")
                             } else {
-                                active.audioPlayer.play(resolved)
-                                val err = active.audioPlayer.state.value.errorMessage
-                                if (err != null) {
-                                    active.controller.postStatusMessage(err)
-                                } else {
-                                    active.controller.postStatusMessage("جاري تشغيل: ${attachment.name}")
+                                active.scope.launch(Dispatchers.IO) {
+                                    active.audioPlayer.play(resolved)
+                                    val err = active.audioPlayer.state.value.errorMessage
+                                    if (err != null) {
+                                        active.controller.postStatusMessage(err)
+                                    } else {
+                                        active.controller.postStatusMessage("جاري تشغيل: ${attachment.name}")
+                                    }
                                 }
                             }
                         },
@@ -647,6 +672,7 @@ fun main(args: Array<String>) {
                                         .resolve("voice_${System.currentTimeMillis()}.wav")
                                     if (active.audioRecorder.startRecording(target)) {
                                         pendingRecordingPath = target
+                                        pendingRecordingNoteId = ed.note.id
                                         active.controller.postStatusMessage("بدأ التسجيل الصوتي — اضغط مجدداً للإيقاف والحفظ")
                                     } else {
                                         active.controller.postStatusMessage("تعذّر الوصول للميكروفون على هذا الجهاز")
@@ -654,14 +680,20 @@ fun main(args: Array<String>) {
                                 }
                             } else {
                                 val wavFile = pendingRecordingPath
+                                val recordedNoteId = pendingRecordingNoteId
                                 pendingRecordingPath = null
+                                pendingRecordingNoteId = null
                                 active.scope.launch(Dispatchers.IO) {
                                     val sec = active.audioRecorder.stopRecording()
                                     if (wavFile != null && Files.isRegularFile(wavFile)) {
                                         val ed = active.controller.activeEditor.value
-                                        if (ed == null || ed.note.isLockedContentUnavailable || ed.isTimeCapsuleLocked) {
+                                        val targetStillMatches = ed != null &&
+                                            (recordedNoteId == null || ed.note.id == recordedNoteId) &&
+                                            !ed.note.isLockedContentUnavailable &&
+                                            !ed.isTimeCapsuleLocked
+                                        if (!targetStillMatches) {
                                             runCatching { Files.deleteIfExists(wavFile) }
-                                            active.controller.postStatusMessage("تعذّر إرفاق التسجيل الصوتي لأن الملاحظة مغلقة")
+                                            active.controller.postStatusMessage("تعذّر إرفاق التسجيل الصوتي لأن الملاحظة تبدّلت أو أُغلقت")
                                             return@launch
                                         }
                                         var savedPath: Path? = null
@@ -764,6 +796,7 @@ fun main(args: Array<String>) {
                             }
                         },
                         onUserActivity = { lastActivityMs.set(System.currentTimeMillis()) },
+                        registerWindowKeyHandler = { handler -> windowKeyHandlerRef.set(handler) },
                     )
                 }
                 is VaultAppSession.Locked -> {

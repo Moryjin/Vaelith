@@ -2,6 +2,7 @@ package com.moryjin.moriyumi.core.data
 
 import com.moryjin.moriyumi.core.model.BookProjectRecord
 import com.moryjin.moriyumi.core.model.NoteItem
+import com.moryjin.moriyumi.core.model.VaelithParagraphAlignCodec
 import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -89,7 +90,8 @@ object ProjectFindReplaceEngine {
         for (note in notes) {
             if (note.isTrashed || note.isSecretLocked || note.isLockedContentUnavailable) continue
             if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) continue
-            val hits = regex.findAll(note.content).count()
+            val cleanContent = VaelithParagraphAlignCodec.stripMetadata(note.content)
+            val hits = regex.findAll(cleanContent).count()
             if (hits > 0) {
                 totalHits += hits
                 affectedNotes++
@@ -114,14 +116,21 @@ object ProjectFindReplaceEngine {
         for (note in notes) {
             if (note.isTrashed || note.isSecretLocked || note.isLockedContentUnavailable) continue
             if ((note.timeCapsuleUnlockAtMs ?: Long.MIN_VALUE) > nowMs) continue
-            val hits = regex.findAll(note.content).count()
+            val decoded = VaelithParagraphAlignCodec.decode(note.content)
+            val hits = regex.findAll(decoded.text).count()
             if (hits > 0) {
-                val replacedContent = regex.replace(note.content, escapedReplacement)
-                if (replacedContent == note.content) continue
+                val replacedClean = regex.replace(decoded.text, escapedReplacement)
+                if (replacedClean == decoded.text) continue
+                val remappedAligns = VaelithParagraphAlignCodec.remapAfterTextEdit(
+                    oldText = decoded.text,
+                    newText = replacedClean,
+                    oldAlignments = decoded.alignments,
+                )
+                val encodedContent = VaelithParagraphAlignCodec.encode(replacedClean, remappedAligns)
                 totalHits += hits
                 affectedIds += note.id
                 updated += note.copy(
-                    content = replacedContent,
+                    content = encodedContent,
                     updatedAtMs = System.currentTimeMillis(),
                 )
             }
@@ -374,8 +383,9 @@ $bodyHtml
                     val fileName = "$chId.xhtml"
                     val chTitle = escapeXml(note.title.ifBlank { if (isRtl) "الفصل ${idx + 1}" else "Chapter ${idx + 1}" })
                     var isFirstBodyPara = true
+                    val cleanContent = VaelithParagraphAlignCodec.stripMetadata(note.content)
                     val combinedContent = buildString {
-                        if (note.content.isNotBlank()) append(note.content.trim())
+                        if (cleanContent.isNotBlank()) append(cleanContent.trim())
                         if (note.checklistItems.isNotEmpty()) {
                             if (isNotEmpty()) append("\n\n")
                             note.checklistItems.forEach { item ->
