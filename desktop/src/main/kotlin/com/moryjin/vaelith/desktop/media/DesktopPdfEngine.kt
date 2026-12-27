@@ -18,18 +18,156 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
+import org.apache.pdfbox.text.PDFTextStripper
 import java.awt.Color
+import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
+
+data class PdfSearchHit(
+    val pageIndex: Int,
+    val snippet: String,
+)
+
+/**
+ * Keeps a single [PDDocument] open while the user reads/scrolls/zooms a PDF in [PdfViewerStudio],
+ * avoiding re-parsing large multi-page PDFs on every page render or text search.
+ */
+class PdfDocumentSession private constructor(
+    val path: Path,
+    private val doc: PDDocument,
+) : AutoCloseable {
+    private val lock = Any()
+    private val renderer = PDFRenderer(doc).apply { isSubsamplingAllowed = true }
+    private var closed = false
+
+    val pageCount: Int = doc.numberOfPages
+
+    val pageAspectRatios: List<Float> = List(pageCount) { idx ->
+        val page = doc.getPage(idx)
+        val box = page.cropBox ?: page.mediaBox ?: PDRectangle.A4
+        val rot = ((page.rotation % 360) + 360) % 360
+        val w = if (rot == 90 || rot == 270) box.height else box.width
+        val h = if (rot == 90 || rot == 270) box.width else box.height
+        (w.coerceAtLeast(1f) / h.coerceAtLeast(1f)).coerceIn(0.25f, 4f)
+    }
+
+    fun renderPage(pageIndex: Int, dpi: Float, extraRotationDeg: Int = 0): ImageBitmap = synchronized(lock) {
+        check(!closed) { "PdfDocumentSession is closed" }
+        require(pageCount > 0) { "ملف PDF لا يحتوي على صفحات." }
+        val clamped = pageIndex.coerceIn(0, pageCount - 1)
+        val page = doc.getPage(clamped)
+        val box = page.cropBox ?: page.mediaBox ?: PDRectangle.A4
+        val ptW = box.width.coerceAtLeast(1f)
+        val ptH = box.height.coerceAtLeast(1f)
+        val maxDpiByW = (3000f * 72f) / ptW
+        val maxDpiByH = (4000f * 72f) / ptH
+        val safeDpi = minOf(dpi.coerceIn(56f, 300f), maxDpiByW, maxDpiByH).coerceAtLeast(42f)
+        val rendered = renderer.renderImageWithDPI(clamped, safeDpi, ImageType.ARGB)
+        val rotNorm = ((extraRotationDeg % 360) + 360) % 360
+        val outW = if (rotNorm == 90 || rotNorm == 270) rendered.height else rendered.width
+        val outH = if (rotNorm == 90 || rotNorm == 270) rendered.width else rendered.height
+        val opaque = BufferedImage(outW, outH, BufferedImage.TYPE_INT_ARGB)
+        val g = opaque.createGraphics()
+        try {
+            g.color = Color.WHITE
+            g.fillRect(0, 0, outW, outH)
+            if (rotNorm != 0) {
+                val tx = AffineTransform()
+                when (rotNorm) {
+                    90 -> {
+                        tx.translate(outW.toDouble(), 0.0)
+                        tx.rotate(Math.toRadians(90.0))
+                    }
+                    180 -> {
+                        tx.translate(outW.toDouble(), outH.toDouble())
+                        tx.rotate(Math.toRadians(180.0))
+                    }
+                    270 -> {
+                        tx.translate(0.0, outH.toDouble())
+                        tx.rotate(Math.toRadians(270.0))
+                    }
+                }
+                g.drawImage(rendered, tx, null)
+            } else {
+                g.drawImage(rendered, 0, 0, null)
+            }
+        } finally {
+            g.dispose()
+            rendered.flush()
+        }
+        opaque.toComposeImageBitmap()
+    }
+
+    fun extractPageText(pageIndex: Int): String = synchronized(lock) {
+        if (closed || pageCount <= 0) return@synchronized ""
+        val oneBased = pageIndex.coerceIn(0, pageCount - 1) + 1
+        val stripper = PDFTextStripper().apply {
+            startPage = oneBased
+            endPage = oneBased
+            sortByPosition = true
+        }
+        runCatching { stripper.getText(doc).trim() }.getOrDefault("")
+    }
+
+    fun searchText(query: String, maxHits: Int = 80): List<PdfSearchHit> = synchronized(lock) {
+        val needle = query.trim()
+        if (closed || needle.isEmpty() || pageCount <= 0) return@synchronized emptyList()
+        val hits = mutableListOf<PdfSearchHit>()
+        val stripper = PDFTextStripper().apply { sortByPosition = true }
+        for (idx in 0 until pageCount) {
+            if (hits.size >= maxHits) break
+            stripper.startPage = idx + 1
+            stripper.endPage = idx + 1
+            val text = runCatching { stripper.getText(doc) }.getOrDefault("")
+            val pos = text.indexOf(needle, ignoreCase = true)
+            if (pos >= 0) {
+                val start = (pos - 40).coerceAtLeast(0)
+                val end = (pos + needle.length + 70).coerceAtMost(text.length)
+                val snippet = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
+                hits += PdfSearchHit(pageIndex = idx, snippet = snippet)
+            }
+        }
+        hits
+    }
+
+    override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            runCatching { doc.close() }
+        }
+    }
+
+    companion object {
+        fun open(pdfPath: Path): PdfDocumentSession {
+            require(Files.isRegularFile(pdfPath)) { "ملف PDF غير موجود: $pdfPath" }
+            val size = Files.size(pdfPath)
+            require(size in 1L..(100L * 1024L * 1024L)) { "حجم ملف PDF يتجاوز الحد الآمن (100 MB)." }
+            val doc = try {
+                Loader.loadPDF(
+                    pdfPath.toFile(),
+                    "",
+                    null,
+                    null,
+                    org.apache.pdfbox.io.IOUtils.createTempFileOnlyStreamCache(),
+                )
+            } catch (e: InvalidPasswordException) {
+                throw IllegalStateException("ملف PDF محمي بكلمة مرور ولا يمكن فتحه بدون فك حمايته.", e)
+            }
+            return PdfDocumentSession(pdfPath, doc)
+        }
+    }
+}
 
 /**
  * Pure-JVM PDF rendering and vector Ink annotation export engine backed by Apache PDFBox 3.0.4.
  */
 object DesktopPdfEngine {
     private const val MAX_PDF_FILE_BYTES = 100L * 1024L * 1024L
-    private const val MAX_RENDER_WIDTH_PX = 2400f
-    private const val MAX_RENDER_HEIGHT_PX = 3200f
+    private const val MAX_RENDER_WIDTH_PX = 3000f
+    private const val MAX_RENDER_HEIGHT_PX = 4000f
 
     init {
         // Prevent slow or failing native ICC/CMYK color conversion inside jpackage Windows runtimes
