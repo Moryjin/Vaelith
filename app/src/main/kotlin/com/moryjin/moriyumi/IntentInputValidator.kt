@@ -44,6 +44,66 @@ object IntentInputValidator {
         text to cleanSubject
     }
 
+    enum class ExternalDocumentKind {
+        PDF,
+        DOCX,
+        TEXT_OR_MARKDOWN,
+    }
+
+    private const val MIME_PDF = "application/pdf"
+    private const val MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    private val ALLOWED_TEXT_DOC_MIMES = setOf("text/markdown", "text/x-markdown", "text/plain")
+
+    private fun classifyDocumentMime(mime: String?): ExternalDocumentKind? {
+        val norm = mime?.trim()?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        return when {
+            norm == MIME_PDF -> ExternalDocumentKind.PDF
+            norm == MIME_DOCX -> ExternalDocumentKind.DOCX
+            norm in ALLOWED_TEXT_DOC_MIMES -> ExternalDocumentKind.TEXT_OR_MARKDOWN
+            else -> null
+        }
+    }
+
+    /**
+     * Validates incoming ACTION_VIEW / ACTION_SEND document URIs (PDF, DOCX, Markdown, TXT):
+     * - Enforces external `content://` scheme with non-empty, safe, non-self authority.
+     * - Prevents MIME spoofing by trusting [resolvedMime] whenever the provider reports a concrete type
+     *   (allowing fallback to [declaredMime] only when [resolvedMime] is blank or generic `application/octet-stream`).
+     */
+    fun validateExternalDocumentUri(
+        declaredMime: String?,
+        scheme: String?,
+        authority: String?,
+        appPackageName: String,
+        resolvedMime: String?,
+    ): Result<ExternalDocumentKind> = runCatching {
+        require(scheme.equals("content", ignoreCase = true)) {
+            tr("مصدر الملف غير مسموح (يجب أن يكون content://)")
+        }
+        val auth = authority?.trim()?.lowercase().orEmpty()
+        val ownPkg = appPackageName.trim().lowercase()
+        require(auth.isNotEmpty() && !auth.contains('@') && !auth.contains(':')) {
+            tr("مصدر URI غير مكتمل")
+        }
+        val hostAuth = auth.substringAfterLast('@').substringBefore(':')
+        require(hostAuth != "$ownPkg.fileprovider" && hostAuth != ownPkg && !hostAuth.startsWith("$ownPkg.")) {
+            tr("لا يُسمح بإعادة فتح ملفات داخلية خاصة بالتطبيق")
+        }
+
+        val normResolved = resolvedMime?.trim()?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        val kind = when {
+            normResolved.isNotEmpty() && normResolved != "application/octet-stream" -> {
+                classifyDocumentMime(normResolved)
+                    ?: error(tr("نوع الملف الفعلي غير مدعوم"))
+            }
+            else -> {
+                classifyDocumentMime(declaredMime)
+                    ?: error(tr("نوع الملف غير مدعوم"))
+            }
+        }
+        kind
+    }
+
     fun validateSharedImageUri(
         declaredMime: String?,
         scheme: String?,

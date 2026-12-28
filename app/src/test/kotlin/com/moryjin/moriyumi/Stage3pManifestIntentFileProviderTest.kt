@@ -213,4 +213,81 @@ class Stage3pManifestIntentFileProviderTest {
         assertNull(IntentInputValidator.validateNoteId("id; DROP TABLE notes"))
         assertNull(IntentInputValidator.validateNoteId("a".repeat(200)))
     }
+
+    @Test
+    fun openWithDocumentIntentsAndValidatorEnforceStrictContentSchemeAndAllowlist() {
+        val manifest = File(repoRoot(), "app/src/main/AndroidManifest.xml").readText()
+        assertTrue("Manifest must declare ACTION_VIEW for Open With", manifest.contains("android.intent.action.VIEW"))
+        assertTrue("Manifest must declare content scheme for VIEW", manifest.contains("""android:scheme="content""""))
+        assertTrue("Manifest must declare application/pdf", manifest.contains("""android:mimeType="application/pdf""""))
+        assertTrue(
+            "Manifest must declare docx MIME",
+            manifest.contains("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        )
+        assertTrue("Manifest must declare text/markdown", manifest.contains("""android:mimeType="text/markdown""""))
+        assertFalse("Manifest must never claim http URLs", manifest.contains("""android:scheme="http""""))
+        assertFalse("Manifest must never claim https URLs", manifest.contains("""android:scheme="https""""))
+
+        val pkg = "com.moryjin.moriyumi"
+        assertEquals(
+            IntentInputValidator.ExternalDocumentKind.PDF,
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "application/pdf",
+                scheme = "content",
+                authority = "com.mi.android.globalFileexplorer.myprovider",
+                appPackageName = pkg,
+                resolvedMime = "application/pdf",
+            ).getOrThrow(),
+        )
+        assertEquals(
+            IntentInputValidator.ExternalDocumentKind.DOCX,
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                scheme = "content",
+                authority = "com.android.providers.downloads.documents",
+                appPackageName = pkg,
+                resolvedMime = "application/octet-stream",
+            ).getOrThrow(),
+        )
+        assertEquals(
+            IntentInputValidator.ExternalDocumentKind.TEXT_OR_MARKDOWN,
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "text/markdown",
+                scheme = "content",
+                authority = "com.android.externalstorage.documents",
+                appPackageName = pkg,
+                resolvedMime = null,
+            ).getOrThrow(),
+        )
+        assertTrue(
+            "file:// document URI must be rejected",
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "application/pdf",
+                scheme = "file",
+                authority = "",
+                appPackageName = pkg,
+                resolvedMime = "application/pdf",
+            ).isFailure,
+        )
+        assertTrue(
+            "Self FileProvider document URI must be rejected",
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "application/pdf",
+                scheme = "content",
+                authority = "$pkg.fileprovider",
+                appPackageName = pkg,
+                resolvedMime = "application/pdf",
+            ).isFailure,
+        )
+        assertTrue(
+            "Spoofed SQLite MIME must be rejected even if declared as PDF",
+            IntentInputValidator.validateExternalDocumentUri(
+                declaredMime = "application/pdf",
+                scheme = "content",
+                authority = "com.evil.provider",
+                appPackageName = pkg,
+                resolvedMime = "application/x-sqlite3",
+            ).isFailure,
+        )
+    }
 }

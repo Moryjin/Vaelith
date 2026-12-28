@@ -129,6 +129,8 @@ class MainActivity : FragmentActivity() {
     private var directNoteOpenTrigger by mutableStateOf<Pair<Int, String>?>(null)
     private var pendingSharedTextTrigger by mutableStateOf<Pair<Int, Pair<String, String?>>?>(null)
     private var pendingSharedImageTrigger by mutableStateOf<Pair<Int, android.net.Uri>?>(null)
+    private var pendingExternalPdfTrigger by mutableStateOf<Pair<Int, Pair<android.net.Uri, String>>?>(null)
+    private var pendingExternalDocImportTrigger by mutableStateOf<Pair<Int, android.net.Uri>?>(null)
     private var screenOffReceiverRegistered = false
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -183,6 +185,8 @@ class MainActivity : FragmentActivity() {
                     directNoteOpenTrigger = null
                     pendingSharedTextTrigger = null
                     pendingSharedImageTrigger = null
+                    pendingExternalPdfTrigger = null
+                    pendingExternalDocImportTrigger = null
                 } else {
                     pendingColdStartIntent?.let { deferred ->
                         pendingColdStartIntent = null
@@ -295,12 +299,16 @@ class MainActivity : FragmentActivity() {
                         directNoteOpenTrigger = directNoteOpenTrigger,
                         pendingSharedTextTrigger = pendingSharedTextTrigger,
                         pendingSharedImageTrigger = pendingSharedImageTrigger,
+                        pendingExternalPdfTrigger = pendingExternalPdfTrigger,
+                        pendingExternalDocImportTrigger = pendingExternalDocImportTrigger,
                         onConsumeQuickNewNote = { openNewNoteTrigger = 0 },
                         onConsumeQuickNewChecklist = { openNewChecklistTrigger = 0 },
                         onConsumeDeepLinkTab = { deepLinkTabTrigger = null },
                         onConsumeDirectNoteOpen = { directNoteOpenTrigger = null },
                         onConsumeSharedText = { pendingSharedTextTrigger = null },
                         onConsumeSharedImage = { pendingSharedImageTrigger = null },
+                        onConsumeExternalPdf = { pendingExternalPdfTrigger = null },
+                        onConsumeExternalDocImport = { pendingExternalDocImportTrigger = null },
                     )
                 }
                 }
@@ -321,6 +329,7 @@ class MainActivity : FragmentActivity() {
         // Cross-lock security: fail closed before settings load or while vault is locked
         val vaultCurrentlyLocked = !::vm.isInitialized || !vm.isSettingsLoaded.value || vm.isLocked.value
         val isMutatingOrDirectAction = action == Intent.ACTION_SEND ||
+            action == Intent.ACTION_VIEW ||
             action == MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE ||
             action == ACTION_NEW_CHECKLIST ||
             action == ACTION_OPEN_NOTE
@@ -384,11 +393,98 @@ class MainActivity : FragmentActivity() {
                             Toast.makeText(this, err.message ?: tr("تعذر قبول الصورة المشاركة"), Toast.LENGTH_SHORT).show()
                         }
                     }
+                } else if (mime.equals("application/pdf", ignoreCase = true)) {
+                    val pdfUri = runCatching {
+                        androidx.core.content.IntentCompat.getParcelableExtra(
+                            incoming,
+                            Intent.EXTRA_STREAM,
+                            android.net.Uri::class.java,
+                        )
+                    }.getOrNull()
+                    if (pdfUri != null) {
+                        val resolvedMime = runCatching { contentResolver.getType(pdfUri) }.getOrNull()
+                        IntentInputValidator.validateExternalDocumentUri(
+                            declaredMime = mime,
+                            scheme = pdfUri.scheme,
+                            authority = pdfUri.authority,
+                            appPackageName = packageName,
+                            resolvedMime = resolvedMime,
+                        ).onSuccess { kind ->
+                            if (kind == IntentInputValidator.ExternalDocumentKind.PDF) {
+                                runCatching {
+                                    contentResolver.takePersistableUriPermission(
+                                        pdfUri,
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                    )
+                                }
+                                val displayName = resolveExternalDisplayName(pdfUri, fallback = tr("مستند PDF"))
+                                pendingExternalPdfTrigger = ((pendingExternalPdfTrigger?.first ?: 0) + 1) to (pdfUri to displayName)
+                            }
+                        }.onFailure { err ->
+                            Toast.makeText(this, err.message ?: tr("تعذر فتح ملف PDF"), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                val docUri = runCatching { incoming.data }.getOrNull()
+                if (docUri != null) {
+                    val declaredMime = runCatching { incoming.type }.getOrNull()
+                    val resolvedMime = runCatching { contentResolver.getType(docUri) }.getOrNull()
+                    IntentInputValidator.validateExternalDocumentUri(
+                        declaredMime = declaredMime,
+                        scheme = docUri.scheme,
+                        authority = docUri.authority,
+                        appPackageName = packageName,
+                        resolvedMime = resolvedMime,
+                    ).onSuccess { kind ->
+                        runCatching {
+                            contentResolver.takePersistableUriPermission(
+                                docUri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                            )
+                        }
+                        when (kind) {
+                            IntentInputValidator.ExternalDocumentKind.PDF -> {
+                                val displayName = resolveExternalDisplayName(docUri, fallback = tr("مستند PDF"))
+                                pendingExternalPdfTrigger = ((pendingExternalPdfTrigger?.first ?: 0) + 1) to (docUri to displayName)
+                            }
+                            IntentInputValidator.ExternalDocumentKind.DOCX,
+                            IntentInputValidator.ExternalDocumentKind.TEXT_OR_MARKDOWN,
+                            -> {
+                                pendingExternalDocImportTrigger = ((pendingExternalDocImportTrigger?.first ?: 0) + 1) to docUri
+                            }
+                        }
+                    }.onFailure { err ->
+                        Toast.makeText(this, err.message ?: tr("تعذر فتح الملف"), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
         // Clear consumed action so configuration changes / activity recreation never replay mutating intents
         incoming.action = null
+    }
+
+    private fun resolveExternalDisplayName(uri: android.net.Uri, fallback: String): String {
+        val raw = runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment
+        return raw
+            ?.replace("\u0000", "")
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.trim()
+            ?.take(180)
+            ?.ifBlank { null }
+            ?: fallback
     }
 
     companion object {
@@ -498,12 +594,16 @@ private fun MoriyumiShell(
     directNoteOpenTrigger: Pair<Int, String>? = null,
     pendingSharedTextTrigger: Pair<Int, Pair<String, String?>>? = null,
     pendingSharedImageTrigger: Pair<Int, android.net.Uri>? = null,
+    pendingExternalPdfTrigger: Pair<Int, Pair<android.net.Uri, String>>? = null,
+    pendingExternalDocImportTrigger: Pair<Int, android.net.Uri>? = null,
     onConsumeQuickNewNote: () -> Unit = {},
     onConsumeQuickNewChecklist: () -> Unit = {},
     onConsumeDeepLinkTab: () -> Unit = {},
     onConsumeDirectNoteOpen: () -> Unit = {},
     onConsumeSharedText: () -> Unit = {},
     onConsumeSharedImage: () -> Unit = {},
+    onConsumeExternalPdf: () -> Unit = {},
+    onConsumeExternalDocImport: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -541,6 +641,7 @@ private fun MoriyumiShell(
     var showNeonStudiosHubSheet by remember { mutableStateOf(false) }
     var showTitleFirstNewNoteDialog by remember { mutableStateOf(false) }
     var showBookCompilerDialog by remember { mutableStateOf(false) }
+    var activeExternalPdf by remember { mutableStateOf<Pair<String, String>?>(null) }
     var tabletSelectedNoteId by remember { mutableStateOf<String?>(null) }
     val allSummaries by vm.activeSummaries.collectAsState()
     val shellContext = LocalContext.current
@@ -638,6 +739,28 @@ private fun MoriyumiShell(
             Toast.makeText(shellContext, tr("تم حفظ الصورة محلياً داخل ملاحظة جديدة"), Toast.LENGTH_SHORT).show()
             openNoteRoute(id)
         }
+    }
+
+    LaunchedEffect(pendingExternalPdfTrigger) {
+        val payload = pendingExternalPdfTrigger?.second ?: return@LaunchedEffect
+        onConsumeExternalPdf()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
+        activeExternalPdf = payload.first.toString() to payload.second
+    }
+
+    LaunchedEffect(pendingExternalDocImportTrigger) {
+        val docUri = pendingExternalDocImportTrigger?.second ?: return@LaunchedEffect
+        onConsumeExternalDocImport()
+        if (vm.isDecoySessionActive.value) return@LaunchedEffect
+        Toast.makeText(shellContext, tr("جارٍ استيراد المستند..."), Toast.LENGTH_SHORT).show()
+        vm.importDocumentFromUri(docUri, vm.selectedFolderFilter.value)
+            .onSuccess { (noteId, importedTitle) ->
+                Toast.makeText(shellContext, trf("تم استيراد «%1\$s» بنجاح!", importedTitle), Toast.LENGTH_SHORT).show()
+                openNoteRoute(noteId)
+            }
+            .onFailure { err ->
+                Toast.makeText(shellContext, err.message ?: tr("تعذر استيراد الملف"), Toast.LENGTH_LONG).show()
+            }
     }
 
     LaunchedEffect(deepLinkTabTrigger) {
@@ -1157,6 +1280,27 @@ private fun MoriyumiShell(
                 vm = vm,
                 onDismiss = { showFocusGoalSheet = false },
             )
+        }
+    }
+
+    key("overlay_external_pdf_viewer") {
+        val extPdf = activeExternalPdf
+        if (extPdf != null) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { activeExternalPdf = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                com.moryjin.moriyumi.ui.screens.PdfViewerDialogScreen(
+                    uriString = extPdf.first,
+                    title = extPdf.second,
+                    vm = vm,
+                    onClose = { activeExternalPdf = null },
+                    onOpenExtractedNote = { newId ->
+                        activeExternalPdf = null
+                        openNoteRoute(newId)
+                    },
+                )
+            }
         }
     }
 
