@@ -1,9 +1,7 @@
 name: Update Launch Countdown
 
 on:
-  schedule:
-    # Refresh the README launch countdown SVG & badge every hour during the final stretch
-    - cron: "0 * * * *"
+  # Countdown retired after VÆLITH 1.2.0 launch; keep manual dispatch only.
   workflow_dispatch:
 
 permissions:
