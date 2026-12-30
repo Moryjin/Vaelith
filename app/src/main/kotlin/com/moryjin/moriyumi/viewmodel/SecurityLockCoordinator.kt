@@ -37,6 +37,7 @@ internal class SecurityLockCoordinator(
     private val settingsFlow: StateFlow<MoriyumiSettings>,
     private val onRefreshStickyWidget: () -> Unit,
     private val onDecoySessionChanged: (Boolean) -> Unit = {},
+    private val onVaultSessionInvalidated: () -> Unit = {},
 ) {
     // Fail closed until initial settings are loaded
     private val _isLocked = MutableStateFlow(true)
@@ -51,6 +52,9 @@ internal class SecurityLockCoordinator(
 
     private fun setDecoySession(active: Boolean) {
         _isDecoySessionActive.value = active
+        if (active) {
+            onVaultSessionInvalidated()
+        }
         onDecoySessionChanged(active)
     }
 
@@ -132,6 +136,7 @@ internal class SecurityLockCoordinator(
 
     fun lockNow(purgeExportsImmediately: Boolean = true) {
         externalFlowGraceUntilElapsedMs = 0L
+        onVaultSessionInvalidated()
         runCatching { preLockFlushHandler?.invoke() }
         storage.secretKeyManager.wipeActiveDek()
         _secretSessionEpoch.value += 1L

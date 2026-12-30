@@ -48,9 +48,14 @@ internal class BackupAndImportCoordinator(
     private val onStickerUnlocked: (StickerDef) -> Unit,
     private val onRefreshStickyWidget: () -> Unit,
 ) {
-    suspend fun importDocumentFromUri(uri: Uri, folderId: String? = null): Result<Pair<String, String>> =
+    suspend fun importDocumentFromUri(
+        uri: Uri,
+        folderId: String? = null,
+        canCommit: () -> Boolean = { true },
+    ): Result<Pair<String, String>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                require(canCommit()) { tr("تم إلغاء الاستيراد بسبب قفل الخزنة") }
                 val fileName = resolveFileName(uri)
                 val lower = fileName.lowercase(Locale.ROOT)
                 val mime = appContext.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
@@ -93,6 +98,7 @@ internal class BackupAndImportCoordinator(
 
                 val id = "note-${UUID.randomUUID()}"
                 val now = System.currentTimeMillis()
+                require(canCommit()) { tr("تم إلغاء الاستيراد بسبب قفل الخزنة") }
                 storage.saveNote(
                     NoteItem(
                         id = id,
@@ -218,7 +224,7 @@ internal class BackupAndImportCoordinator(
                     throw VaultLockedForRestoreException(tr("يجب فتح القفل أولاً لاستعادة الملاحظات السرية"))
                 }
             }
-            storage.restoreFromBackup(
+            val restoreResult = storage.restoreFromBackup(
                 notes = bundle.notes,
                 folders = bundle.folders,
                 tags = bundle.tags,
@@ -230,14 +236,31 @@ internal class BackupAndImportCoordinator(
                 authorStudio = bundle.authorStudio,
                 snapshots = bundle.snapshots,
             )
-            // Reschedule active future reminders on restored notes immediately (don't wait for device reboot)
+            // Reconcile AlarmManager strictly against the final persisted Room state of applied notes:
+            // skipped older backup notes never overwrite or resurrect local schedules, and applied notes
+            // whose reminders were removed or trashed have their stale alarms cancelled immediately.
             val nowMs = System.currentTimeMillis()
-            bundle.notes.filter { !it.isTrashed && (it.reminderAtMs ?: 0L) > nowMs + 3_000L }.forEach { restoredNote ->
-                val at = restoredNote.reminderAtMs ?: return@forEach
-                NoteReminderScheduler.scheduleReminder(appContext, restoredNote.id, at, restoredNote.reminderRepeat)
+            val finalAppliedNotes = restoreResult.appliedNoteIds.mapNotNull { id -> storage.getNoteById(id) }
+            NoteReminderScheduler.planReminderSyncForNotes(finalAppliedNotes, nowMs).forEach { action ->
+                when (action) {
+                    is NoteReminderScheduler.ReminderSyncAction.Schedule -> {
+                        if (action.updatePersistedAtMs) {
+                            storage.updateNoteReminderAt(action.noteId, action.triggerAtMs)
+                        }
+                        NoteReminderScheduler.scheduleReminder(
+                            appContext,
+                            action.noteId,
+                            action.triggerAtMs,
+                            action.repeat,
+                        )
+                    }
+                    is NoteReminderScheduler.ReminderSyncAction.Cancel -> {
+                        NoteReminderScheduler.cancelReminder(appContext, action.noteId)
+                    }
+                }
             }
             onRefreshStickyWidget()
-            bundle.notes.size
+            restoreResult.appliedNoteIds.size
         }
     }
 
@@ -431,11 +454,14 @@ internal class BackupAndImportCoordinator(
             appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
                     val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) return c.getString(idx)
+                    if (idx >= 0 && !c.isNull(idx)) {
+                        val name = c.getString(idx)?.trim()
+                        if (!name.isNullOrBlank()) return name
+                    }
                 }
             }
         }
-        return uri.lastPathSegment?.substringAfterLast('/') ?: tr("مستند_مستورد.md")
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: tr("مستند_مستورد.md")
     }
 
     private fun queryUriSizeBytes(uri: Uri): Long {

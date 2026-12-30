@@ -47,34 +47,41 @@ class NoteReminderReceiver : BroadcastReceiver() {
                     try {
                         val storage = MoriyumiStorage(context.applicationContext)
                         val note = storage.getNoteById(noteId)
-                        if (note == null || note.isTrashed) {
-                            NoteReminderScheduler.cancelReminder(context, noteId)
-                            return@launch
-                        }
                         val nowMs = System.currentTimeMillis()
-                        // Fail closed: if settings cannot be read, treat vault as locked so no plaintext leaks on lock screen
-                        val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(true)
-                        val (title, preview) = NotificationRedactor.buildReminderContent(
-                            note = note,
-                            nowMs = nowMs,
-                            appLockEnabled = appLockEnabled,
-                        )
-                        NoteReminderScheduler.postReminderNotification(context, noteId, title, preview)
-
-                        val scheduledAnchor = note.reminderAtMs ?: nowMs
-                        val nextTrigger = NoteReminderScheduler.computeNextRecurrenceMs(
-                            anchorAtMs = scheduledAnchor,
-                            nowMs = nowMs,
-                            repeat = note.reminderRepeat,
-                        )
-                        storage.updateNoteReminderAt(noteId, nextTrigger)
-                        if (nextTrigger != null) {
-                            NoteReminderScheduler.scheduleReminder(
-                                context = context,
-                                noteId = noteId,
-                                triggerAtMs = nextTrigger,
-                                repeat = note.reminderRepeat,
-                            )
+                        when (val decision = NoteReminderScheduler.evaluateReminderFire(note, nowMs)) {
+                            NoteReminderScheduler.ReminderFireDecision.CancelAndIgnore -> {
+                                NoteReminderScheduler.cancelReminder(context, noteId)
+                                return@launch
+                            }
+                            is NoteReminderScheduler.ReminderFireDecision.RescheduleOnly -> {
+                                NoteReminderScheduler.scheduleReminder(
+                                    context = context,
+                                    noteId = noteId,
+                                    triggerAtMs = decision.triggerAtMs,
+                                    repeat = decision.repeat,
+                                )
+                                return@launch
+                            }
+                            is NoteReminderScheduler.ReminderFireDecision.FireNow -> {
+                                val activeNote = note ?: return@launch
+                                // Fail closed: if settings cannot be read, treat vault as locked so no plaintext leaks on lock screen
+                                val appLockEnabled = runCatching { storage.settings.first().securityEnabled }.getOrDefault(true)
+                                val (title, preview) = NotificationRedactor.buildReminderContent(
+                                    note = activeNote,
+                                    nowMs = nowMs,
+                                    appLockEnabled = appLockEnabled,
+                                )
+                                NoteReminderScheduler.postReminderNotification(context, noteId, title, preview)
+                                storage.updateNoteReminderAt(noteId, decision.nextRecurrenceMs)
+                                if (decision.nextRecurrenceMs != null) {
+                                    NoteReminderScheduler.scheduleReminder(
+                                        context = context,
+                                        noteId = noteId,
+                                        triggerAtMs = decision.nextRecurrenceMs,
+                                        repeat = activeNote.reminderRepeat,
+                                    )
+                                }
+                            }
                         }
                     } catch (_: Throwable) {
                         // Never crash background receiver on transient SQLite/DataStore failure
@@ -114,7 +121,7 @@ class NoteReminderReceiver : BroadcastReceiver() {
                         val nowMs = System.currentTimeMillis()
                         active.forEach { note ->
                             val at = note.reminderAtMs ?: return@forEach
-                            val targetMs = if (at > nowMs + 3_000L) {
+                            val targetMs = if (at > nowMs) {
                                 at
                             } else {
                                 NoteReminderScheduler.computeNextRecurrenceMs(at, nowMs, note.reminderRepeat)
@@ -166,6 +173,90 @@ class NoteReminderReceiver : BroadcastReceiver() {
 }
 
 object NoteReminderScheduler {
+    const val EARLY_FIRE_TOLERANCE_MS = 60_000L
+
+    sealed interface ReminderSyncAction {
+        data class Schedule(
+            val noteId: String,
+            val triggerAtMs: Long,
+            val repeat: ReminderRepeat,
+            val updatePersistedAtMs: Boolean = false,
+        ) : ReminderSyncAction
+
+        data class Cancel(val noteId: String) : ReminderSyncAction
+    }
+
+    sealed interface ReminderFireDecision {
+        data object CancelAndIgnore : ReminderFireDecision
+        data class RescheduleOnly(val triggerAtMs: Long, val repeat: ReminderRepeat) : ReminderFireDecision
+        data class FireNow(val nextRecurrenceMs: Long?) : ReminderFireDecision
+    }
+
+    /**
+     * Reconciles AlarmManager state against the final persisted Room records for applied notes:
+     * - Schedules active non-trashed upcoming reminders (`at > nowMs`, including imminent reminders `< 3s` away).
+     * - Advances past repeating reminders (`DAILY`/`WEEKLY`) to their next valid future occurrence.
+     * - Cancels stale alarms when a restored note removed its reminder, expired (one-shot `<= nowMs`), or was trashed.
+     */
+    fun planReminderSyncForNotes(
+        notes: Collection<NoteItem>,
+        nowMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): List<ReminderSyncAction> = notes.map { note ->
+        val at = note.reminderAtMs
+        when {
+            note.isTrashed || at == null -> ReminderSyncAction.Cancel(note.id)
+            at > nowMs -> ReminderSyncAction.Schedule(
+                noteId = note.id,
+                triggerAtMs = at,
+                repeat = note.reminderRepeat,
+                updatePersistedAtMs = false,
+            )
+            else -> {
+                val next = computeNextRecurrenceMs(at, nowMs, note.reminderRepeat, timeZone = timeZone)
+                if (next != null) {
+                    ReminderSyncAction.Schedule(
+                        noteId = note.id,
+                        triggerAtMs = next,
+                        repeat = note.reminderRepeat,
+                        updatePersistedAtMs = true,
+                    )
+                } else {
+                    ReminderSyncAction.Cancel(note.id)
+                }
+            }
+        }
+    }
+
+    /**
+     * Validates an incoming AlarmManager broadcast against the live Room note record so cancelled,
+     * trashed, or rescheduled reminders never fire prematurely or resurrect old schedules.
+     */
+    fun evaluateReminderFire(
+        note: NoteItem?,
+        nowMs: Long,
+        earlyFireToleranceMs: Long = EARLY_FIRE_TOLERANCE_MS,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): ReminderFireDecision {
+        val persistedAt = note?.reminderAtMs
+        if (note == null || note.isTrashed || persistedAt == null) {
+            return ReminderFireDecision.CancelAndIgnore
+        }
+        if (persistedAt > nowMs + earlyFireToleranceMs) {
+            return ReminderFireDecision.RescheduleOnly(
+                triggerAtMs = persistedAt,
+                repeat = note.reminderRepeat,
+            )
+        }
+        val next = computeNextRecurrenceMs(
+            anchorAtMs = persistedAt,
+            nowMs = maxOf(nowMs, persistedAt),
+            repeat = note.reminderRepeat,
+            timeZone = timeZone,
+        )
+        return ReminderFireDecision.FireNow(nextRecurrenceMs = next)
+    }
+
     fun canPostNotifications(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
@@ -241,7 +332,7 @@ object NoteReminderScheduler {
         triggerAtMs: Long,
         repeat: ReminderRepeat,
     ) {
-        if (triggerAtMs <= System.currentTimeMillis() + 3_000L) return
+        if (triggerAtMs <= System.currentTimeMillis()) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, NoteReminderReceiver::class.java).apply {
             action = NoteReminderReceiver.ACTION_FIRE_REMINDER

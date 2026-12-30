@@ -130,7 +130,6 @@ class MainActivity : FragmentActivity() {
     private var pendingSharedTextTrigger by mutableStateOf<Pair<Int, Pair<String, String?>>?>(null)
     private var pendingSharedImageTrigger by mutableStateOf<Pair<Int, android.net.Uri>?>(null)
     private var pendingExternalPdfTrigger by mutableStateOf<Pair<Int, Pair<android.net.Uri, String>>?>(null)
-    private var pendingExternalDocImportTrigger by mutableStateOf<Pair<Int, android.net.Uri>?>(null)
     private var screenOffReceiverRegistered = false
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -170,15 +169,16 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by vm.settings.collectAsState()
             val isLocked by vm.isLocked.collectAsState()
+            val isDecoySessionActive by vm.isDecoySessionActive.collectAsState()
             val isSettingsLoaded by vm.isSettingsLoaded.collectAsState()
             val isSecurityEnabledRaw by vm.isSecurityEnabledRaw.collectAsState()
             val isSensitiveScreenActive by vm.isSensitiveScreenActive.collectAsState()
 
-            // Cold-start cross-lock security: hold incoming intents until settings & lock state are loaded
-            LaunchedEffect(isSettingsLoaded, isLocked) {
+            // Cold-start cross-lock & Decoy Vault security: hold incoming intents until settings & lock state are loaded
+            LaunchedEffect(isSettingsLoaded, isLocked, isDecoySessionActive) {
                 if (!isSettingsLoaded) return@LaunchedEffect
-                if (isLocked) {
-                    // Fail closed: drop any queued cold-start or in-flight mutating triggers while locked
+                if (isLocked || isDecoySessionActive) {
+                    // Fail closed: drop any queued cold-start or in-flight mutating triggers while locked or in Decoy Vault
                     pendingColdStartIntent = null
                     openNewNoteTrigger = 0
                     openNewChecklistTrigger = 0
@@ -186,7 +186,7 @@ class MainActivity : FragmentActivity() {
                     pendingSharedTextTrigger = null
                     pendingSharedImageTrigger = null
                     pendingExternalPdfTrigger = null
-                    pendingExternalDocImportTrigger = null
+                    vm.cancelPendingExternalDocumentImports()
                 } else {
                     pendingColdStartIntent?.let { deferred ->
                         pendingColdStartIntent = null
@@ -300,7 +300,6 @@ class MainActivity : FragmentActivity() {
                         pendingSharedTextTrigger = pendingSharedTextTrigger,
                         pendingSharedImageTrigger = pendingSharedImageTrigger,
                         pendingExternalPdfTrigger = pendingExternalPdfTrigger,
-                        pendingExternalDocImportTrigger = pendingExternalDocImportTrigger,
                         onConsumeQuickNewNote = { openNewNoteTrigger = 0 },
                         onConsumeQuickNewChecklist = { openNewChecklistTrigger = 0 },
                         onConsumeDeepLinkTab = { deepLinkTabTrigger = null },
@@ -308,7 +307,6 @@ class MainActivity : FragmentActivity() {
                         onConsumeSharedText = { pendingSharedTextTrigger = null },
                         onConsumeSharedImage = { pendingSharedImageTrigger = null },
                         onConsumeExternalPdf = { pendingExternalPdfTrigger = null },
-                        onConsumeExternalDocImport = { pendingExternalDocImportTrigger = null },
                     )
                 }
                 }
@@ -326,14 +324,17 @@ class MainActivity : FragmentActivity() {
     private fun handleWidgetIntent(incoming: Intent?) {
         if (incoming == null) return
         val action = runCatching { incoming.action }.getOrNull() ?: return
-        // Cross-lock security: fail closed before settings load or while vault is locked
-        val vaultCurrentlyLocked = !::vm.isInitialized || !vm.isSettingsLoaded.value || vm.isLocked.value
+        // Cross-lock & Decoy Vault security: fail closed before settings load, while vault is locked, or during Decoy session
+        val vaultUnavailable = !::vm.isInitialized ||
+            !vm.isSettingsLoaded.value ||
+            vm.isLocked.value ||
+            vm.isDecoySessionActive.value
         val isMutatingOrDirectAction = action == Intent.ACTION_SEND ||
             action == Intent.ACTION_VIEW ||
             action == MoriyumiQuickNoteWidget.ACTION_QUICK_NEW_NOTE ||
             action == ACTION_NEW_CHECKLIST ||
             action == ACTION_OPEN_NOTE
-        if (vaultCurrentlyLocked && isMutatingOrDirectAction) {
+        if (vaultUnavailable && isMutatingOrDirectAction) {
             incoming.action = null
             return
         }
@@ -452,7 +453,9 @@ class MainActivity : FragmentActivity() {
                             IntentInputValidator.ExternalDocumentKind.DOCX,
                             IntentInputValidator.ExternalDocumentKind.TEXT_OR_MARKDOWN,
                             -> {
-                                pendingExternalDocImportTrigger = ((pendingExternalDocImportTrigger?.first ?: 0) + 1) to docUri
+                                // Hand off directly to ViewModel's sequential viewModelScope queue so
+                                // Compose recomposition or rotation can never cancel an in-flight import.
+                                vm.enqueueExternalDocumentImport(docUri)
                             }
                         }
                     }.onFailure { err ->
@@ -595,7 +598,6 @@ private fun MoriyumiShell(
     pendingSharedTextTrigger: Pair<Int, Pair<String, String?>>? = null,
     pendingSharedImageTrigger: Pair<Int, android.net.Uri>? = null,
     pendingExternalPdfTrigger: Pair<Int, Pair<android.net.Uri, String>>? = null,
-    pendingExternalDocImportTrigger: Pair<Int, android.net.Uri>? = null,
     onConsumeQuickNewNote: () -> Unit = {},
     onConsumeQuickNewChecklist: () -> Unit = {},
     onConsumeDeepLinkTab: () -> Unit = {},
@@ -603,7 +605,6 @@ private fun MoriyumiShell(
     onConsumeSharedText: () -> Unit = {},
     onConsumeSharedImage: () -> Unit = {},
     onConsumeExternalPdf: () -> Unit = {},
-    onConsumeExternalDocImport: () -> Unit = {},
 ) {
     val c = MoriyumiTheme.colors
     val reduceMotion = LocalReduceMotion.current
@@ -702,16 +703,20 @@ private fun MoriyumiShell(
         if (quickNewNoteTrigger <= 0) return@LaunchedEffect
         onConsumeQuickNewNote()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        val id = vm.createNewNote()
-        openNoteRoute(id)
+        scope.launch {
+            val id = vm.createNewNote()
+            openNoteRoute(id)
+        }
     }
 
     LaunchedEffect(quickNewChecklistTrigger) {
         if (quickNewChecklistTrigger <= 0) return@LaunchedEffect
         onConsumeQuickNewChecklist()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        val id = vm.createChecklistNote()
-        openNoteRoute(id)
+        scope.launch {
+            val id = vm.createChecklistNote()
+            openNoteRoute(id)
+        }
     }
 
     LaunchedEffect(directNoteOpenTrigger) {
@@ -725,19 +730,23 @@ private fun MoriyumiShell(
         val payload = pendingSharedTextTrigger?.second ?: return@LaunchedEffect
         onConsumeSharedText()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        val id = vm.createNoteFromSharedText(payload.first, payload.second)
-        Toast.makeText(shellContext, tr("تم التقاط النص المشترك داخل فاليث"), Toast.LENGTH_SHORT).show()
-        openNoteRoute(id)
+        scope.launch {
+            val id = vm.createNoteFromSharedText(payload.first, payload.second)
+            Toast.makeText(shellContext, tr("تم التقاط النص المشترك داخل فاليث"), Toast.LENGTH_SHORT).show()
+            openNoteRoute(id)
+        }
     }
 
     LaunchedEffect(pendingSharedImageTrigger) {
         val imgUri = pendingSharedImageTrigger?.second ?: return@LaunchedEffect
         onConsumeSharedImage()
         if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        val id = vm.createOrAttachSharedImage(imgUri)
-        if (id != null) {
-            Toast.makeText(shellContext, tr("تم حفظ الصورة محلياً داخل ملاحظة جديدة"), Toast.LENGTH_SHORT).show()
-            openNoteRoute(id)
+        scope.launch {
+            val id = vm.createOrAttachSharedImage(imgUri)
+            if (id != null) {
+                Toast.makeText(shellContext, tr("تم حفظ الصورة محلياً داخل ملاحظة جديدة"), Toast.LENGTH_SHORT).show()
+                openNoteRoute(id)
+            }
         }
     }
 
@@ -748,19 +757,22 @@ private fun MoriyumiShell(
         activeExternalPdf = payload.first.toString() to payload.second
     }
 
-    LaunchedEffect(pendingExternalDocImportTrigger) {
-        val docUri = pendingExternalDocImportTrigger?.second ?: return@LaunchedEffect
-        onConsumeExternalDocImport()
-        if (vm.isDecoySessionActive.value) return@LaunchedEffect
-        Toast.makeText(shellContext, tr("جارٍ استيراد المستند..."), Toast.LENGTH_SHORT).show()
-        vm.importDocumentFromUri(docUri, vm.selectedFolderFilter.value)
-            .onSuccess { (noteId, importedTitle) ->
-                Toast.makeText(shellContext, trf("تم استيراد «%1\$s» بنجاح!", importedTitle), Toast.LENGTH_SHORT).show()
-                openNoteRoute(noteId)
+    LaunchedEffect(vm) {
+        vm.externalDocImportEvents.collect { event ->
+            if (vm.isLocked.value || vm.isDecoySessionActive.value) return@collect
+            when (event) {
+                MoriyumiViewModel.ExternalDocumentImportEvent.Started -> {
+                    Toast.makeText(shellContext, tr("جارٍ استيراد المستند..."), Toast.LENGTH_SHORT).show()
+                }
+                is MoriyumiViewModel.ExternalDocumentImportEvent.Succeeded -> {
+                    Toast.makeText(shellContext, trf("تم استيراد «%1\$s» بنجاح!", event.title), Toast.LENGTH_SHORT).show()
+                    openNoteRoute(event.noteId)
+                }
+                is MoriyumiViewModel.ExternalDocumentImportEvent.Failed -> {
+                    Toast.makeText(shellContext, event.message, Toast.LENGTH_LONG).show()
+                }
             }
-            .onFailure { err ->
-                Toast.makeText(shellContext, err.message ?: tr("تعذر استيراد الملف"), Toast.LENGTH_LONG).show()
-            }
+        }
     }
 
     LaunchedEffect(deepLinkTabTrigger) {

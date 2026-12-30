@@ -907,30 +907,43 @@ class MoriyumiStorage(context: Context) {
         customPlanets: List<CustomPlanetRecord> = emptyList(),
         authorStudio: AuthorStudioWorkspace? = null,
         snapshots: List<NoteSnapshot> = emptyList(),
-    ) {
+    ): BackupRestoreResult {
         val restoredSecretIds = mutableListOf<String>()
+        val appliedNoteIds = LinkedHashSet<String>()
+        val skippedNoteIds = LinkedHashSet<String>()
         db.withTransaction {
             db.folderDao().upsertAll(folders.map { FolderEntity(it.id, it.name, it.colorHex, it.createdAtMs) })
             db.tagDao().upsertAll(tags.map { TagEntity(it.id, it.name, it.colorHex) })
-            val existingById = db.noteDao().getAllNotesOnce().associateBy { it.id }
+            val existingById = db.noteDao().getAllNotesOnce().associateBy { it.id }.toMutableMap()
             val preOverwriteSnapshots = mutableListOf<NoteSnapshotEntity>()
-            val entities = notes.mapNotNull { note ->
+            val entitiesById = LinkedHashMap<String, NoteEntity>()
+            notes.forEach { note ->
                 val existing = existingById[note.id]
-                if (note.isSecretLocked) {
-                    if (note.isLockedContentUnavailable) {
-                        // Never overwrite an intact encrypted row (or insert an empty shell) from a locked export
-                        null
-                    } else {
-                        restoredSecretIds += note.id
-                        encryptNoteToEntity(note)
+                val existingMeta = existing?.let {
+                    ExistingNoteRestoreMeta(
+                        id = it.id,
+                        isSecretLocked = it.isSecretLocked,
+                        updatedAtMs = it.updatedAtMs,
+                    )
+                }
+                when (BackupRestoreMergePolicy.decideNoteMerge(existingMeta, note)) {
+                    NoteRestoreDecision.SKIP_SECRET_UNAVAILABLE,
+                    NoteRestoreDecision.SKIP_SECRET_OLDER,
+                    NoteRestoreDecision.SKIP_SECRET_DOWNGRADE,
+                    -> {
+                        if (note.id !in appliedNoteIds) skippedNoteIds += note.id
                     }
-                } else {
-                    // Never allow a non-secret backup entry to downgrade/overwrite an existing local encrypted secret note
-                    if (existing != null && existing.isSecretLocked && existing.encryptionVersion >= 1) {
-                        null
-                    } else if (existing != null && existing.updatedAtMs > note.updatedAtMs) {
+                    NoteRestoreDecision.APPLY_SECRET -> {
+                        val encrypted = encryptNoteToEntity(note)
+                        restoredSecretIds += note.id
+                        appliedNoteIds += note.id
+                        skippedNoteIds.remove(note.id)
+                        existingById[note.id] = encrypted
+                        entitiesById[note.id] = encrypted
+                    }
+                    NoteRestoreDecision.SKIP_PLAIN_OLDER -> {
                         // Keep newer local edits intact; preserve incoming older backup as a restorable NoteSnapshot if content differs
-                        if (note.content != existing.content || note.title != existing.title) {
+                        if (existing != null && !existing.isSecretLocked && (note.content != existing.content || note.title != existing.title)) {
                             preOverwriteSnapshots += NoteSnapshotEntity(
                                 id = UUID.randomUUID().toString(),
                                 noteId = existing.id,
@@ -939,8 +952,9 @@ class MoriyumiStorage(context: Context) {
                                 savedAtMs = note.updatedAtMs.coerceAtLeast(1L),
                             )
                         }
-                        null
-                    } else {
+                        if (note.id !in appliedNoteIds) skippedNoteIds += note.id
+                    }
+                    NoteRestoreDecision.APPLY_PLAIN -> {
                         if (existing != null && (existing.content != note.content || existing.title != note.title) && !existing.isSecretLocked) {
                             preOverwriteSnapshots += NoteSnapshotEntity(
                                 id = UUID.randomUUID().toString(),
@@ -950,10 +964,15 @@ class MoriyumiStorage(context: Context) {
                                 savedAtMs = System.currentTimeMillis(),
                             )
                         }
-                        note.toEntity()
+                        val entity = note.toEntity()
+                        appliedNoteIds += note.id
+                        skippedNoteIds.remove(note.id)
+                        existingById[note.id] = entity
+                        entitiesById[note.id] = entity
                     }
                 }
             }
+            val entities = entitiesById.values.toList()
             if (entities.isNotEmpty()) {
                 db.noteDao().upsertAll(entities)
                 // SEC-03: Purge any pre-existing plaintext snapshots/flashcards for restored secret-locked notes
@@ -1110,6 +1129,10 @@ class MoriyumiStorage(context: Context) {
                 )
             }
         }
+        return BackupRestoreResult(
+            appliedNoteIds = appliedNoteIds,
+            skippedNoteIds = skippedNoteIds,
+        )
     }
 
     private fun InkNotebookEntity.toModel(): InkNotebook = InkNotebook(

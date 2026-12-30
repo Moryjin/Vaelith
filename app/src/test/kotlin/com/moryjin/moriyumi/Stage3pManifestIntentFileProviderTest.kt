@@ -290,4 +290,29 @@ class Stage3pManifestIntentFileProviderTest {
             ).isFailure,
         )
     }
+
+    @Test
+    fun and02_externalDocumentImportIsDetachedFromSelfCancellingLaunchedEffectKeys() {
+        val main = File(repoRoot(), "app/src/main/kotlin/com/moryjin/moriyumi/MainActivity.kt").readText()
+        val vm = File(repoRoot(), "app/src/main/kotlin/com/moryjin/moriyumi/MoriyumiViewModel.kt").readText()
+
+        assertTrue(
+            "MainActivity ACTION_VIEW must enqueue external document imports onto ViewModel's viewModelScope queue",
+            main.contains("vm.enqueueExternalDocumentImport(docUri)"),
+        )
+        assertTrue(
+            "MoriyumiShell must collect externalDocImportEvents in a stable LaunchedEffect(vm)",
+            main.contains("LaunchedEffect(vm)") && main.contains("vm.externalDocImportEvents.collect"),
+        )
+        assertFalse(
+            "Old self-cancelling pendingExternalDocImportTrigger LaunchedEffect must not exist",
+            main.contains("LaunchedEffect(pendingExternalDocImportTrigger)"),
+        )
+        assertTrue(
+            "MoriyumiViewModel must isolate external document imports with ExternalImportSessionCoordinator and lock/decoy invalidation",
+            vm.contains("externalImportCoordinator") &&
+                vm.contains("fun enqueueExternalDocumentImport") &&
+                vm.contains("onVaultSessionInvalidated"),
+        )
+    }
 }

@@ -652,12 +652,37 @@ class DesktopVaultRepository(
             ensureOpen()
             val folderRecords = bundle.folders.map { FolderRecord(it.id, it.name, it.colorHex, it.createdAtMs) }
             val tagRecords = bundle.tags.map { TagRecord(it.id, it.name, it.colorHex) }
-            val diagramRecords = bundle.diagrams.map { it.toRecord() }
-            val inkRecords = bundle.inkNotebooks.map { it.toRecord() }
             val planetRecords = bundle.customPlanets.map { it.toRecord() }
 
             db.withTransaction {
                 val existingNotesById = db.queryAllNotes().associateBy { it.id }
+                val existingDiagramsById = db.queryAllDiagrams().associateBy { it.id }.toMutableMap()
+                val existingInkById = db.queryAllInkNotebooks().associateBy { it.id }.toMutableMap()
+                val diagramRecordsById = LinkedHashMap<String, DiagramRecord>()
+                for (incoming in bundle.diagrams) {
+                    val existing = existingDiagramsById[incoming.id]
+                    // Preserve strictly newer local diagrams; equal or newer incoming timestamps win idempotently.
+                    if (existing != null && existing.updatedAtMs > incoming.updatedAtMs) {
+                        continue
+                    }
+                    val rec = incoming.toRecord()
+                    existingDiagramsById[incoming.id] = rec
+                    diagramRecordsById[incoming.id] = rec
+                }
+                val diagramRecords = diagramRecordsById.values.toList()
+
+                val inkRecordsById = LinkedHashMap<String, InkNotebookRecord>()
+                for (incoming in bundle.inkNotebooks) {
+                    val existing = existingInkById[incoming.id]
+                    // Preserve strictly newer local ink notebooks; equal or newer incoming timestamps win idempotently.
+                    if (existing != null && existing.updatedAtMs > incoming.updatedAtMs) {
+                        continue
+                    }
+                    val rec = incoming.toRecord()
+                    existingInkById[incoming.id] = rec
+                    inkRecordsById[incoming.id] = rec
+                }
+                val inkRecords = inkRecordsById.values.toList()
                 val protectedSecretIds = existingNotesById.values
                     .filter { it.isSecretLocked }
                     .map { it.id }

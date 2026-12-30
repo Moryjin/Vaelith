@@ -995,4 +995,140 @@ class VaelithDesktopDatabaseTest {
             }
         }
     }
+
+    @Test
+    fun win01_restoreFromBackupPreservesNewerLocalDiagramsAndInkNotebooks() = runTest {
+        val vaultDir = tempFolder.newFolder("win01-restore-order").toPath()
+        val dbPath = vaultDir.resolve("vaelith.db")
+        val dbKeyHex = randomDbKeyHex()
+        val secretKey = randomSecretKey()
+
+        fun sampleBundle(
+            t: Long,
+            extraLocal: Boolean = false,
+            includeNewItems: Boolean = false,
+        ): MoriyumiBackupBundle {
+            val diagrams = buildList {
+                add(
+                    DiagramDocument(
+                        id = "drawing",
+                        title = "drawing-$t",
+                        nodes = listOf(DiagramNode("n-$t", "Node $t", DiagramNodeShape.START_END, 10f, 20f, "#7BE3FF", null)),
+                        edges = listOf(DiagramEdge("e-$t", "n-$t", "n-$t", "Edge $t")),
+                        updatedAtMs = t,
+                    ),
+                )
+                if (extraLocal) {
+                    add(DiagramDocument(id = "drawing-local-only", title = "local-diagram", updatedAtMs = 50L))
+                }
+                if (includeNewItems) {
+                    add(DiagramDocument(id = "drawing-new", title = "new-diagram-$t", updatedAtMs = t))
+                }
+            }
+            val notebooks = buildList {
+                add(
+                    InkNotebook(
+                        id = "handwritten",
+                        title = "ink-$t",
+                        pages = listOf(
+                            InkPage(
+                                pageIndex = 0,
+                                strokes = listOf(
+                                    InkStroke(
+                                        id = "s-$t",
+                                        tool = InkToolType.FOUNTAIN_PEN,
+                                        colorHex = "#A78BFA",
+                                        widthNorm = 0.006f,
+                                        alpha = 0.95f,
+                                        points = listOf(InkPoint(0.1f, 0.2f, 0.8f), InkPoint(0.4f, 0.6f, 1.0f)),
+                                    ),
+                                ),
+                            ),
+                        ),
+                        updatedAtMs = t,
+                    ),
+                )
+                if (extraLocal) {
+                    add(InkNotebook(id = "ink-local-only", title = "local-ink", updatedAtMs = 50L))
+                }
+                if (includeNewItems) {
+                    add(InkNotebook(id = "ink-new", title = "new-ink-$t", updatedAtMs = t))
+                }
+            }
+            return MoriyumiBackupBundle(
+                version = 7,
+                notes = listOf(NoteItem(id = "note", title = "note-$t", content = "body-$t", updatedAtMs = t)),
+                diagrams = diagrams,
+                inkNotebooks = notebooks,
+            )
+        }
+
+        VaelithDesktopDatabase(dbPath, dbKeyHex).use { db ->
+            DesktopVaultRepository(vaultDir, db, secretKey).use { repo ->
+                // 1. Seed t=200 plus local-only diagram & ink notebook
+                repo.replaceAllFromBackup(sampleBundle(200L, extraLocal = true))
+                val after200 = repo.exportBackupBundle()
+                assertEquals("note-200", after200.notes.single { it.id == "note" }.title)
+                assertEquals("drawing-200", after200.diagrams.single { it.id == "drawing" }.title)
+                assertEquals("ink-200", after200.inkNotebooks.single { it.id == "handwritten" }.title)
+
+                // 2. Restore older t=100 -> strictly newer local t=200 note, diagram (nodes/edges), and ink (pages/strokes) MUST survive!
+                repo.replaceAllFromBackup(sampleBundle(100L))
+                val after100 = repo.exportBackupBundle()
+                assertEquals("note-200", after100.notes.single { it.id == "note" }.title)
+                val keptDiagram = after100.diagrams.single { it.id == "drawing" }
+                assertEquals("drawing-200", keptDiagram.title)
+                assertEquals(200L, keptDiagram.updatedAtMs)
+                assertEquals("Node 200", keptDiagram.nodes.single().label)
+                assertEquals("Edge 200", keptDiagram.edges.single().label)
+
+                val keptInk = after100.inkNotebooks.single { it.id == "handwritten" }
+                assertEquals("ink-200", keptInk.title)
+                assertEquals(200L, keptInk.updatedAtMs)
+                assertEquals(0, keptInk.pages.single().pageIndex)
+                assertEquals("s-200", keptInk.pages.single().strokes.single().id)
+
+                // Local-only items absent from older bundle stay intact
+                assertTrue(after100.diagrams.any { it.id == "drawing-local-only" })
+                assertTrue(after100.inkNotebooks.any { it.id == "ink-local-only" })
+
+                // 3. Restore newer t=300 with new IDs -> updates t=200 -> t=300, adds new IDs, preserves local-only
+                val bundle300 = sampleBundle(300L, includeNewItems = true)
+                repo.replaceAllFromBackup(bundle300)
+                val after300 = repo.exportBackupBundle()
+                assertEquals("drawing-300", after300.diagrams.single { it.id == "drawing" }.title)
+                assertEquals("ink-300", after300.inkNotebooks.single { it.id == "handwritten" }.title)
+                assertTrue(after300.diagrams.any { it.id == "drawing-new" && it.title == "new-diagram-300" })
+                assertTrue(after300.inkNotebooks.any { it.id == "ink-new" && it.title == "new-ink-300" })
+                assertTrue(after300.diagrams.any { it.id == "drawing-local-only" })
+                assertTrue(after300.inkNotebooks.any { it.id == "ink-local-only" })
+
+                // 4. Equal-timestamp idempotency: repeating t=300 produces identical state with zero duplicates
+                repo.replaceAllFromBackup(bundle300)
+                val afterRepeat300 = repo.exportBackupBundle()
+                assertEquals(3, afterRepeat300.diagrams.size)
+                assertEquals(3, afterRepeat300.inkNotebooks.size)
+                assertEquals("drawing-300", afterRepeat300.diagrams.single { it.id == "drawing" }.title)
+                assertEquals("ink-300", afterRepeat300.inkNotebooks.single { it.id == "handwritten" }.title)
+
+                // 5. Malformed bundle containing duplicate IDs (newer t=500 then older t=100) keeps t=500
+                repo.replaceAllFromBackup(
+                    MoriyumiBackupBundle(
+                        version = 7,
+                        diagrams = listOf(
+                            DiagramDocument(id = "drawing", title = "drawing-500", updatedAtMs = 500L),
+                            DiagramDocument(id = "drawing", title = "drawing-stale-100", updatedAtMs = 100L),
+                        ),
+                        inkNotebooks = listOf(
+                            InkNotebook(id = "handwritten", title = "ink-500", updatedAtMs = 500L),
+                            InkNotebook(id = "handwritten", title = "ink-stale-100", updatedAtMs = 100L),
+                        ),
+                    ),
+                )
+                val afterDup = repo.exportBackupBundle()
+                assertEquals("drawing-500", afterDup.diagrams.single { it.id == "drawing" }.title)
+                assertEquals("ink-500", afterDup.inkNotebooks.single { it.id == "handwritten" }.title)
+            }
+        }
+    }
 }

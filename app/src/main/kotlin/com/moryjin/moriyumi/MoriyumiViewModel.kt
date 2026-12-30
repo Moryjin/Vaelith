@@ -52,6 +52,7 @@ import com.moryjin.moriyumi.viewmodel.FocusAndTourCoordinator
 import com.moryjin.moriyumi.viewmodel.ForestAndCosmosCoordinator
 import com.moryjin.moriyumi.viewmodel.SecurityLockCoordinator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -221,6 +223,26 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     private val _externallyMutatedNoteIds = MutableStateFlow<Pair<Long, Set<String>>>(0L to emptySet())
     val externallyMutatedNoteIds: StateFlow<Pair<Long, Set<String>>> = _externallyMutatedNoteIds.asStateFlow()
 
+    sealed interface ExternalDocumentImportEvent {
+        data object Started : ExternalDocumentImportEvent
+        data class Succeeded(val noteId: String, val title: String) : ExternalDocumentImportEvent
+        data class Failed(val message: String) : ExternalDocumentImportEvent
+    }
+
+    private lateinit var externalImportCoordinator: ExternalImportSessionCoordinator<Uri>
+    val externalDocImportEvents: Flow<ExternalDocumentImportEvent>
+        get() = externalImportCoordinator.events
+
+    fun enqueueExternalDocumentImport(uri: Uri) {
+        externalImportCoordinator.enqueue(uri)
+    }
+
+    fun cancelPendingExternalDocumentImports() {
+        if (::externalImportCoordinator.isInitialized) {
+            externalImportCoordinator.invalidateSession()
+        }
+    }
+
     data class FocusSessionUiState(
         val isActive: Boolean = false,
         val startedAtMs: Long = 0L,
@@ -252,6 +274,7 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
                 ambientSounds.stop()
             }
         },
+        onVaultSessionInvalidated = { cancelPendingExternalDocumentImports() },
     )
 
     private val focusCoordinator = FocusAndTourCoordinator(
@@ -329,6 +352,14 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
     )
 
     init {
+        externalImportCoordinator = ExternalImportSessionCoordinator(
+            scope = viewModelScope,
+            isSessionAllowed = { _isSettingsLoaded.value && !isLocked.value && !_decoySessionActive.value },
+            performImport = { uri, canCommit ->
+                importDocumentFromUri(uri, _selectedFolderFilter.value, canCommit = canCommit)
+            },
+            defaultErrorMessage = { tr("تعذر استيراد الملف") },
+        )
         viewModelScope.launch {
             val initialSettings = storage.settings.first()
             // Fail-closed ordering: set lock state BEFORE marking settings loaded
@@ -892,9 +923,15 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
 
     // ==================== Backup, Import & Media (delegated) ====================
 
-    suspend fun importDocumentFromUri(uri: Uri, folderId: String? = null): Result<Pair<String, String>> {
-        if (_decoySessionActive.value) return Result.failure(IllegalStateException(tr("تعذر استيراد الملف")))
-        return backupImportCoordinator.importDocumentFromUri(uri, folderId)
+    suspend fun importDocumentFromUri(
+        uri: Uri,
+        folderId: String? = null,
+        canCommit: () -> Boolean = { true },
+    ): Result<Pair<String, String>> {
+        if (_decoySessionActive.value || isLocked.value || !canCommit()) {
+            return Result.failure(IllegalStateException(tr("تعذر استيراد الملف")))
+        }
+        return backupImportCoordinator.importDocumentFromUri(uri, folderId, canCommit = canCommit)
     }
 
     suspend fun exportVaultAsObsidianZip(output: OutputStream) {
@@ -1251,9 +1288,26 @@ class MoriyumiViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 storage.updateNoteTrashedState(note.id, isTrashed = false, trashedAtMs = null)
                 val restored = storage.getNoteById(note.id) ?: return@runCatching
-                val at = restored.reminderAtMs
-                if (at != null && at > System.currentTimeMillis() + 3_000L) {
-                    NoteReminderScheduler.scheduleReminder(appContext, restored.id, at, restored.reminderRepeat)
+                NoteReminderScheduler.planReminderSyncForNotes(
+                    notes = listOf(restored),
+                    nowMs = System.currentTimeMillis(),
+                ).forEach { action ->
+                    when (action) {
+                        is NoteReminderScheduler.ReminderSyncAction.Schedule -> {
+                            if (action.updatePersistedAtMs) {
+                                storage.updateNoteReminderAt(action.noteId, action.triggerAtMs)
+                            }
+                            NoteReminderScheduler.scheduleReminder(
+                                appContext,
+                                action.noteId,
+                                action.triggerAtMs,
+                                action.repeat,
+                            )
+                        }
+                        is NoteReminderScheduler.ReminderSyncAction.Cancel -> {
+                            NoteReminderScheduler.cancelReminder(appContext, action.noteId)
+                        }
+                    }
                 }
                 refreshStickyWidgetAsync()
             }

@@ -70,4 +70,105 @@ class Sec03SecretNoteDiskLeakTest {
         storage.secretKeyManager.downgradePinToDeviceKeystore()
         storage.secretKeyManager.wipeActiveDek()
     }
+
+    @Test
+    fun and01_secretNoteRestoreRespectsUpdatedAtMsAndBlocksDowngradeOrPlaintextSnapshots() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val storage = MoriyumiStorage(context)
+
+        storage.secretKeyManager.configurePinProtection("654321")
+        val secId = "and01-secret-restore-test"
+        val newSecId = "and01-secret-new-test"
+
+        try {
+            // 1. Create v1 secret note (t=1000) and then update locally to v2 (t=2000)
+            val v1Backup = NoteItem(
+                id = secId,
+                title = "سر قديم",
+                content = "الإصدار الأول",
+                isSecretLocked = true,
+                isLockedContentUnavailable = false,
+                createdAtMs = 1_000L,
+                updatedAtMs = 1_000L,
+            )
+            storage.saveNote(v1Backup)
+            val v2Local = v1Backup.copy(
+                title = "سر محدث محلياً",
+                content = "الإصدار الثاني",
+                updatedAtMs = 2_000L,
+            )
+            storage.saveNote(v2Local)
+
+            // 2. Restore older backup (t=1000) + unavailable stub + brand new secret -> older MUST be skipped!
+            val restoreOlder = storage.restoreFromBackup(
+                notes = listOf(
+                    v1Backup,
+                    NoteItem(
+                        id = newSecId,
+                        title = "سر جديد من النسخة",
+                        content = "محتوى سر جديد",
+                        isSecretLocked = true,
+                        updatedAtMs = 1_500L,
+                    ),
+                ),
+                folders = emptyList(),
+                tags = emptyList(),
+                gam = com.moryjin.moriyumi.core.model.GamificationState(),
+            )
+            assertFalse("Older secret note must NOT be applied", secId in restoreOlder.appliedNoteIds)
+            assertTrue("Older secret note MUST be recorded as skipped", secId in restoreOlder.skippedNoteIds)
+            assertTrue("Brand new secret note MUST be applied", newSecId in restoreOlder.appliedNoteIds)
+
+            // Re-authenticate after lock and verify v2Local survived untouched
+            storage.secretKeyManager.wipeActiveDek()
+            assertTrue(storage.secretKeyManager.unlockWithPin("654321"))
+            val afterOlder = storage.getUnlockedNoteById(secId).getOrThrow()!!
+            assertEquals("الإصدار الثاني", afterOlder.content)
+            assertEquals("سر محدث محلياً", afterOlder.title)
+            assertEquals(2_000L, afterOlder.updatedAtMs)
+            assertTrue(afterOlder.isSecretLocked)
+
+            val newRestored = storage.getUnlockedNoteById(newSecId).getOrThrow()!!
+            assertEquals("محتوى سر جديد", newRestored.content)
+            assertTrue(newRestored.isSecretLocked)
+
+            // 3. Unavailable locked stub (even with newer t=9999) and plaintext downgrade attempt MUST be skipped
+            val restoreBlocked = storage.restoreFromBackup(
+                notes = listOf(
+                    v2Local.copy(isLockedContentUnavailable = true, title = "", content = "", updatedAtMs = 9_999L),
+                    NoteItem(id = secId, title = "محاولة فك السرية", content = "نص مكشوف", isSecretLocked = false, updatedAtMs = 9_999L),
+                ),
+                folders = emptyList(),
+                tags = emptyList(),
+                gam = com.moryjin.moriyumi.core.model.GamificationState(),
+            )
+            assertTrue(restoreBlocked.appliedNoteIds.isEmpty())
+            val stillV2 = storage.getUnlockedNoteById(secId).getOrThrow()!!
+            assertEquals("الإصدار الثاني", stillV2.content)
+            assertTrue(stillV2.isSecretLocked)
+
+            // 4. Strictly newer secret backup (t=3000) MUST update cleanly
+            val v3Newer = v2Local.copy(title = "سر أحدث", content = "الإصدار الثالث", updatedAtMs = 3_000L)
+            val restoreNewer = storage.restoreFromBackup(
+                notes = listOf(v3Newer),
+                folders = emptyList(),
+                tags = emptyList(),
+                gam = com.moryjin.moriyumi.core.model.GamificationState(),
+            )
+            assertTrue(secId in restoreNewer.appliedNoteIds)
+            val afterNewer = storage.getUnlockedNoteById(secId).getOrThrow()!!
+            assertEquals("الإصدار الثالث", afterNewer.content)
+            assertEquals(3_000L, afterNewer.updatedAtMs)
+            assertTrue(afterNewer.isSecretLocked)
+
+            // Verify zero plaintext snapshots were ever created for secret note
+            val snaps = storage.getAllSnapshotsOnce().filter { it.noteId == secId || it.noteId == newSecId }
+            assertTrue("Secret notes must NEVER have plaintext snapshots", snaps.isEmpty())
+        } finally {
+            storage.deleteNoteForever(secId)
+            storage.deleteNoteForever(newSecId)
+            storage.secretKeyManager.downgradePinToDeviceKeystore()
+            storage.secretKeyManager.wipeActiveDek()
+        }
+    }
 }
