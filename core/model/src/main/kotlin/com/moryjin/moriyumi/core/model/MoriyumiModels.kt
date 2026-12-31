@@ -14,7 +14,7 @@ object MoriyumiReleaseInfo {
     const val TAGLINE_AR: String = "ما وراء المألوف"
     const val LEGACY_NAME: String = "Moriyumi"
     const val VERSION_NAME: String = "1.2.0"
-    const val VERSION_CODE: Int = 80005
+    const val VERSION_CODE: Int = 80006
     const val CODENAME_AR: String = "نيون"
     const val CODENAME_EN: String = "Neon"
     const val DISPLAY_TAG_AR: String = "VÆLITH v1.2.0 «نيون»"
