@@ -1,0 +1,131 @@
+name: VÆLITH Linux Desktop CI (Kotlin + Compose Multiplatform + AppImage/DEB/RPM)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".gitattributes"
+      - ".github/workflows/linux-ci.yml"
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".gitattributes"
+      - ".github/workflows/linux-ci.yml"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to upload VÆLITH Linux AppImage/DEB/RPM/tar.gz (e.g. v1.2.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Linux Unit Tests & AppImage / DEB / RPM / Portable tar.gz
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Linux packaging and validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            rpm \
+            desktop-file-utils \
+            appstream \
+            libsecret-1-0 \
+            file
+
+      - name: Setup JDK 17 (Temurin + Gradle Cache)
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Validate Linux packaging scripts and metadata
+        run: |
+          bash -n desktop/packaging/linux/build-linux-dist.sh
+          bash -n desktop/packaging/linux/install-desktop-entry.sh
+          desktop-file-validate desktop/packaging/linux/io.github.moryjin.Vaelith.desktop
+          appstreamcli validate --no-net desktop/packaging/linux/io.github.moryjin.Vaelith.metainfo.xml
+
+      - name: Run Shared Core & Desktop Unit Tests on Linux
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:model:test :core:security:test :core:data:test :desktop:test --no-daemon
+
+      - name: Build AppImage, DEB, RPM, and Portable tar.gz
+        run: |
+          chmod +x desktop/packaging/linux/build-linux-dist.sh desktop/packaging/linux/install-desktop-entry.sh
+          desktop/packaging/linux/build-linux-dist.sh 1.2.0
+
+      - name: Verify All 4 Linux Packages
+        run: |
+          OUT="desktop/build/release-assets-linux"
+          test -x "$OUT/Vaelith-1.2.0-Neon-x86_64.AppImage"
+          test -f "$OUT/vaelith_1.2.0_amd64.deb"
+          test -f "$OUT/vaelith-1.2.0-1.x86_64.rpm"
+          test -f "$OUT/vaelith-v1.2.0-linux-x64-portable.tar.gz"
+          test -f "$OUT/SHA256SUMS-linux.txt"
+
+          echo "==> Verifying SHA256SUMS-linux.txt..."
+          (cd "$OUT" && sha256sum -c SHA256SUMS-linux.txt)
+
+          echo "==> Verifying DEB metadata and contents..."
+          dpkg-deb --info "$OUT/vaelith_1.2.0_amd64.deb"
+          dpkg-deb --contents "$OUT/vaelith_1.2.0_amd64.deb" | grep -q "./usr/bin/vaelith"
+          dpkg-deb --contents "$OUT/vaelith_1.2.0_amd64.deb" | grep -q "./usr/share/applications/io.github.moryjin.Vaelith.desktop"
+
+          echo "==> Verifying RPM metadata and contents..."
+          rpm -qpi "$OUT/vaelith-1.2.0-1.x86_64.rpm"
+          rpm -qpl "$OUT/vaelith-1.2.0-1.x86_64.rpm" | grep -q "^/usr/bin/vaelith$"
+          rpm -qpl "$OUT/vaelith-1.2.0-1.x86_64.rpm" | grep -q "^/usr/share/applications/io.github.moryjin.Vaelith.desktop$"
+
+          echo "==> Verifying Portable tar.gz contents..."
+          tar -tzf "$OUT/vaelith-v1.2.0-linux-x64-portable.tar.gz" | grep -q "vaelith-v1.2.0-linux-x64-portable/portable.flag"
+          tar -tzf "$OUT/vaelith-v1.2.0-linux-x64-portable.tar.gz" | grep -q "vaelith-v1.2.0-linux-x64-portable/vaelith.sh"
+
+          echo "==> Verifying AppImage extraction without FUSE..."
+          TMP_EXT="$(mktemp -d)"
+          (cd "$TMP_EXT" && "$GITHUB_WORKSPACE/$OUT/Vaelith-1.2.0-Neon-x86_64.AppImage" --appimage-extract >/dev/null)
+          test -x "$TMP_EXT/squashfs-root/AppRun"
+          test -f "$TMP_EXT/squashfs-root/io.github.moryjin.Vaelith.desktop"
+          test -f "$TMP_EXT/squashfs-root/vaelith.png"
+          rm -rf "$TMP_EXT"
+
+      - name: Upload Linux Release Assets (AppImage + DEB + RPM + tar.gz + SHA256SUMS)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vaelith-v1-linux-x64-releases
+          path: desktop/build/release-assets-linux/*
+          if-no-files-found: error
+
+      - name: Publish Directly to GitHub Release (when release_tag is provided)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          OUT="desktop/build/release-assets-linux"
+          gh release upload "$RELEASE_TAG" \
+            "$OUT/Vaelith-1.2.0-Neon-x86_64.AppImage" \
+            "$OUT/vaelith_1.2.0_amd64.deb" \
+            "$OUT/vaelith-1.2.0-1.x86_64.rpm" \
+            "$OUT/vaelith-v1.2.0-linux-x64-portable.tar.gz" \
+            "$OUT/SHA256SUMS-linux.txt" \
+            --clobber

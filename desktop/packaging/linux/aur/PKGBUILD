@@ -1,0 +1,41 @@
+# Maintainer: Moryjin <moryjin@users.noreply.github.com>
+pkgname=vaelith-bin
+pkgver=1.2.0
+pkgrel=1
+pkgdesc="Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
+arch=('x86_64')
+url="https://github.com/Moryjin/Vaelith"
+license=('MIT')
+depends=('glibc' 'libx11' 'libxi' 'libxrender' 'libxtst' 'freetype2' 'fontconfig' 'libglvnd' 'alsa-lib')
+optdepends=(
+  'libsecret: FreeDesktop Secret Service key protection (GNOME Keyring / KWallet)'
+  'zenity: Native GTK file dialogs'
+  'kdialog: Native KDE Plasma file dialogs'
+  'libnotify: Native desktop notifications (notify-send)'
+  'ffmpeg: Offline playback for .m4a/.mp3/.aac voice notes'
+  'espeak-ng: Offline read-aloud TTS'
+)
+provides=('vaelith')
+conflicts=('vaelith')
+options=('!strip')
+source=(
+  "https://github.com/Moryjin/Vaelith/releases/download/v${pkgver}/vaelith-v${pkgver}-linux-x64-portable.tar.gz"
+  "https://raw.githubusercontent.com/Moryjin/Vaelith/v${pkgver}/desktop/packaging/linux/io.github.moryjin.Vaelith.desktop"
+  "https://raw.githubusercontent.com/Moryjin/Vaelith/v${pkgver}/desktop/packaging/linux/io.github.moryjin.Vaelith.metainfo.xml"
+)
+sha256sums=(
+  'SKIP'
+  'SKIP'
+  'SKIP'
+)
+
+package() {
+  local src_root="${srcdir}/vaelith-v${pkgver}-linux-x64-portable"
+  install -dm755 "${pkgdir}/opt/vaelith" "${pkgdir}/usr/bin"
+  cp -a "${src_root}/app/." "${pkgdir}/opt/vaelith/"
+  ln -s "/opt/vaelith/bin/vaelith" "${pkgdir}/usr/bin/vaelith"
+  install -Dm644 "${srcdir}/io.github.moryjin.Vaelith.desktop" "${pkgdir}/usr/share/applications/io.github.moryjin.Vaelith.desktop"
+  install -Dm644 "${src_root}/vaelith.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/vaelith.png"
+  install -Dm644 "${src_root}/vaelith-mime.xml" "${pkgdir}/usr/share/mime/packages/vaelith-mime.xml"
+  install -Dm644 "${srcdir}/io.github.moryjin.Vaelith.metainfo.xml" "${pkgdir}/usr/share/metainfo/io.github.moryjin.Vaelith.metainfo.xml"
+}

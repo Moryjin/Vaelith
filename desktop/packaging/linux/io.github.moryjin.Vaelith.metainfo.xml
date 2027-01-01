@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.moryjin.Vaelith</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Vaelith</name>
+  <name xml:lang="ar">فاليث</name>
+  <summary>Offline-first Arabic/RTL knowledge studio and encrypted SQLCipher vault</summary>
+  <summary xml:lang="ar">استوديو كتابة ومعرفة محلي بالكامل مع خزنة مشفّرة</summary>
+  <developer id="io.github.moryjin">
+    <name>Moryjin</name>
+  </developer>
+  <description>
+    <p>
+      Vaelith is a 100% offline-first Arabic/RTL knowledge studio, markdown workspace,
+      PDF reader and ink annotator, knowledge graph, focus studio, and AES-256 SQLCipher
+      encrypted vault with full cross-platform compatibility across Android, Windows 11,
+      and Linux.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.moryjin.Vaelith.desktop</launchable>
+  <url type="homepage">https://github.com/Moryjin/Vaelith</url>
+  <url type="bugtracker">https://github.com/Moryjin/Vaelith/issues</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>vaelith</binary>
+    <mediatype>application/x-vaelith-note</mediatype>
+    <mediatype>application/x-vaelith-vault</mediatype>
+  </provides>
+  <releases>
+    <release version="1.2.0" date="2026-12-31">
+      <description>
+        <p>First full-feature-parity Linux Desktop release of Vaelith 1.2.0 Neon.</p>
+      </description>
+    </release>
+  </releases>
+</component>

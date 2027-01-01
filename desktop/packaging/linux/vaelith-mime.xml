@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-vaelith-note">
+    <comment>Vaelith Portable Note Package</comment>
+    <comment xml:lang="ar">حزمة ملاحظة فاليث المحمولة</comment>
+    <glob pattern="*.vaelith"/>
+  </mime-type>
+  <mime-type type="application/x-vaelith-vault">
+    <comment>Vaelith Encrypted Vault Backup</comment>
+    <comment xml:lang="ar">نسخة احتياطية مشفّرة لخزنة فاليث</comment>
+    <glob pattern="*.mori"/>
+  </mime-type>
+</mime-info>

@@ -1,0 +1,6 @@
+# Enforce LF line endings for Linux packaging scripts and FreeDesktop/CI files
+*.sh text eol=lf
+*.desktop text eol=lf
+PKGBUILD text eol=lf
+desktop/packaging/linux/** text eol=lf
+.github/workflows/*.yml text eol=lf

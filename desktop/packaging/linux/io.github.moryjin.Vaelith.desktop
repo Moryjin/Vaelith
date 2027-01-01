@@ -1,0 +1,17 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Vaelith
+Name[ar]=فاليث
+GenericName=Encrypted Knowledge Studio
+GenericName[ar]=استوديو المعرفة المشفّر
+Comment=Offline-First Arabic/RTL Knowledge Studio and SQLCipher Vault
+Comment[ar]=استوديو كتابة ومعرفة محلي بالكامل مع خزنة مشفّرة
+Exec=vaelith %U
+Icon=vaelith
+Terminal=false
+Categories=Office;Utility;
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/markdown;text/plain;application/x-vaelith-note;application/x-vaelith-vault;
+StartupNotify=true
+StartupWMClass=com-moryjin-vaelith-desktop-app-MainKt
+Keywords=notes;vault;arabic;rtl;pdf;markdown;offline;encrypted;vaelith;
