@@ -1,5 +1,6 @@
 package com.moryjin.vaelith.desktop.storage
 
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.moryjin.vaelith.desktop.win32.SecretProtector
 import com.moryjin.vaelith.desktop.win32.WindowsDpapiBridge
 import org.junit.Assert.assertArrayEquals
@@ -15,6 +16,8 @@ class VaultKeyManagerTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    private val osKeyFileName = DesktopPlatform.defaultOsKeyFileName()
 
     private class FakeSecretProtector(
         private val mask: Byte = 0x5A,
@@ -58,7 +61,7 @@ class VaultKeyManagerTest {
         assertEquals(64, firstUnlock.dbKeyHex.length)
         assertTrue("dbKeyHex must be lowercase hex", firstUnlock.dbKeyHex.matches(Regex("^[0-9a-f]{64}$")))
         assertEquals(32, firstUnlock.secretNoteKey.size)
-        assertTrue(Files.exists(vaultDir.resolve("vault.key.dpapi")))
+        assertTrue(Files.exists(vaultDir.resolve(osKeyFileName)))
         assertFalse(Files.exists(vaultDir.resolve("vault.key.pin")))
 
         val initializedState = manager.inspectState()
@@ -105,11 +108,11 @@ class VaultKeyManagerTest {
         val dbSentinelBytes = "SQLCIPHER-SENTINEL-DO-NOT-TOUCH-VAELITH-DB".toByteArray(Charsets.UTF_8)
         Files.write(dbFile, dbSentinelBytes)
 
-        // Short PIN (< 6 chars) must be rejected without modifying existing DPAPI keyfile
-        val dpapiBeforeShortPin = Files.readAllBytes(vaultDir.resolve("vault.key.dpapi"))
+        // Short PIN (< 6 chars) must be rejected without modifying existing OS keyfile
+        val dpapiBeforeShortPin = Files.readAllBytes(vaultDir.resolve(osKeyFileName))
         val shortPinResult = manager.enableOrChangePin(currentPin = null, newPin = "12345")
         assertEquals(UnlockResult.InvalidPin, shortPinResult)
-        assertArrayEquals(dpapiBeforeShortPin, Files.readAllBytes(vaultDir.resolve("vault.key.dpapi")))
+        assertArrayEquals(dpapiBeforeShortPin, Files.readAllBytes(vaultDir.resolve(osKeyFileName)))
         assertArrayEquals(dbSentinelBytes, Files.readAllBytes(dbFile))
 
         // Enable valid 6-digit PIN
@@ -121,7 +124,7 @@ class VaultKeyManagerTest {
 
         val pinKeyFile = vaultDir.resolve("vault.key.pin")
         assertTrue("vault.key.pin must exist", Files.exists(pinKeyFile))
-        assertFalse("vault.key.dpapi must be removed once PIN is enabled", Files.exists(vaultDir.resolve("vault.key.dpapi")))
+        assertFalse("$osKeyFileName must be removed once PIN is enabled", Files.exists(vaultDir.resolve(osKeyFileName)))
 
         val pinEnvelopeText = Files.readString(pinKeyFile, Charsets.UTF_8)
         assertTrue(
@@ -241,13 +244,13 @@ class VaultKeyManagerTest {
 
         val manager = VaultKeyManager(vaultDir = arabicVaultDir, mode = VaultStorageMode.STANDARD, dpapi = protector)
         val initial = manager.unlockOrInitialize() as UnlockResult.Success
-        assertTrue(Files.exists(arabicVaultDir.resolve("vault.key.dpapi")))
+        assertTrue(Files.exists(arabicVaultDir.resolve(osKeyFileName)))
 
         val pinEnabled = manager.enableOrChangePin(currentPin = null, newPin = "842691") as UnlockResult.Success
         assertEquals(initial.dbKeyHex, pinEnabled.dbKeyHex)
         assertArrayEquals(initial.secretNoteKey, pinEnabled.secretNoteKey)
         assertTrue(Files.exists(arabicVaultDir.resolve("vault.key.pin")))
-        assertFalse(Files.exists(arabicVaultDir.resolve("vault.key.dpapi")))
+        assertFalse(Files.exists(arabicVaultDir.resolve(osKeyFileName)))
 
         val reopened = VaultKeyManager(vaultDir = arabicVaultDir, mode = VaultStorageMode.STANDARD, dpapi = protector)
             .unlockOrInitialize(pin = "842691") as UnlockResult.Success
@@ -313,11 +316,11 @@ class VaultKeyManagerTest {
         assertEquals(UnlockResult.InvalidPin, manager.disablePin(currentPin = "112233"))
         assertArrayEquals(beforeDisable, Files.readAllBytes(vaultDir.resolve("vault.key.pin")))
 
-        // Correct PIN disables PIN, restores DPAPI keyfile, removes PIN keyfile, preserves DEK
+        // Correct PIN disables PIN, restores OS keyfile, removes PIN keyfile, preserves DEK
         val disabled = manager.disablePin(currentPin = "445566") as UnlockResult.Success
         assertEquals(initial.dbKeyHex, disabled.dbKeyHex)
         assertArrayEquals(initial.secretNoteKey, disabled.secretNoteKey)
-        assertTrue(Files.exists(vaultDir.resolve("vault.key.dpapi")))
+        assertTrue(Files.exists(vaultDir.resolve(osKeyFileName)))
         assertFalse(Files.exists(vaultDir.resolve("vault.key.pin")))
 
         val reopenedDpapi = manager.unlockOrInitialize() as UnlockResult.Success
@@ -327,12 +330,12 @@ class VaultKeyManagerTest {
 
     @Test
     fun corruptedDpapiAndCrossModeSwappedKeyFileAreRejectedWithoutModifyingDb() {
-        // 1) Corrupted DPAPI file
+        // 1) Corrupted OS keyfile
         val dpapiDir = tempFolder.newFolder("corrupted-dpapi").toPath()
         val dpapiDb = dpapiDir.resolve("vaelith.db")
         val sentinel = "VAELITH-DB-SENTINEL".toByteArray(Charsets.UTF_8)
         Files.write(dpapiDb, sentinel)
-        val dpapiKey = dpapiDir.resolve("vault.key.dpapi")
+        val dpapiKey = dpapiDir.resolve(osKeyFileName)
         val badDpapiBytes = "VDP1-BROKEN-BLOB".toByteArray(Charsets.UTF_8)
         Files.write(dpapiKey, badDpapiBytes)
 
@@ -439,16 +442,16 @@ class VaultKeyManagerTest {
 
     @Test
     fun successfulPinUnlockSelfHealsStaleResidualDpapiKeyFile() {
-        // 1) Standard Mode: stale vault.key.dpapi lingering beside vault.key.pin
+        // 1) Standard Mode: stale OS keyfile lingering beside vault.key.pin
         val stdDir = tempFolder.newFolder("stale-dpapi-standard").toPath()
         val protector = FakeSecretProtector()
         val stdManager = VaultKeyManager(stdDir, VaultStorageMode.STANDARD, protector)
         val initial = stdManager.unlockOrInitialize() as UnlockResult.Success
-        val staleDpapiBytes = Files.readAllBytes(stdDir.resolve("vault.key.dpapi"))
+        val staleDpapiBytes = Files.readAllBytes(stdDir.resolve(osKeyFileName))
         stdManager.enableOrChangePin(currentPin = null, newPin = "314159") as UnlockResult.Success
 
-        // Simulate crash/failed deletion leaving vault.key.dpapi behind
-        val stdStaleDpapi = stdDir.resolve("vault.key.dpapi")
+        // Simulate crash/failed deletion leaving OS keyfile behind
+        val stdStaleDpapi = stdDir.resolve(osKeyFileName)
         Files.write(stdStaleDpapi, staleDpapiBytes)
         assertTrue(Files.exists(stdStaleDpapi))
 
@@ -456,18 +459,18 @@ class VaultKeyManagerTest {
         assertEquals(UnlockResult.InvalidPin, stdManager.unlockOrInitialize(pin = "000000"))
         assertTrue(Files.exists(stdStaleDpapi))
 
-        // Successful PIN unlock self-heals by removing stale vault.key.dpapi
+        // Successful PIN unlock self-heals by removing stale OS keyfile
         val unlockedStd = stdManager.unlockOrInitialize(pin = "314159") as UnlockResult.Success
         assertEquals(initial.dbKeyHex, unlockedStd.dbKeyHex)
         assertArrayEquals(initial.secretNoteKey, unlockedStd.secretNoteKey)
-        assertFalse("Stale vault.key.dpapi should be self-healed on successful PIN unlock", Files.exists(stdStaleDpapi))
+        assertFalse("Stale $osKeyFileName should be self-healed on successful PIN unlock", Files.exists(stdStaleDpapi))
         assertTrue(Files.exists(stdDir.resolve("vault.key.pin")))
 
-        // 2) Portable Mode: stale vault.key.dpapi lingering beside vault.key.portable
+        // 2) Portable Mode: stale OS keyfile lingering beside vault.key.portable
         val portDir = tempFolder.newFolder("stale-dpapi-portable").toPath()
         val portManager = VaultKeyManager(portDir, VaultStorageMode.PORTABLE, FailingSecretProtector())
         val portInitial = portManager.unlockOrInitialize(pin = "271828") as UnlockResult.Success
-        val portStaleDpapi = portDir.resolve("vault.key.dpapi")
+        val portStaleDpapi = portDir.resolve(osKeyFileName)
         Files.write(portStaleDpapi, staleDpapiBytes)
         assertTrue(Files.exists(portStaleDpapi))
 
@@ -477,7 +480,7 @@ class VaultKeyManagerTest {
         val unlockedPort = portManager.unlockOrInitialize(pin = "271828") as UnlockResult.Success
         assertEquals(portInitial.dbKeyHex, unlockedPort.dbKeyHex)
         assertArrayEquals(portInitial.secretNoteKey, unlockedPort.secretNoteKey)
-        assertFalse("Stale vault.key.dpapi should be self-healed on successful portable PIN unlock", Files.exists(portStaleDpapi))
+        assertFalse("Stale $osKeyFileName should be self-healed on successful portable PIN unlock", Files.exists(portStaleDpapi))
         assertTrue(Files.exists(portDir.resolve("vault.key.portable")))
     }
 }

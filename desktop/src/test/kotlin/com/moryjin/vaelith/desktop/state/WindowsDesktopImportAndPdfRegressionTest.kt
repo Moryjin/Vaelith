@@ -124,8 +124,16 @@ class WindowsDesktopImportAndPdfRegressionTest {
         assertTrue(filter.contains("*.docx"))
         assertTrue(filter.contains("*.md"))
 
+        val sep = java.io.File.separator
+        val docsRoot = if (sep == "\\") "C:\\Docs" else "/tmp/Docs"
         val extracted = extractImportableFilePathsFromArgs(
-            listOf("--minimized", "\"C:\\Docs\\استبيان سابقة سير العمل.pdf\"", "C:\\Docs\\فصل.docx", "C:\\Docs\\ملاحظات.md", "C:\\Docs\\vault.mori"),
+            listOf(
+                "--minimized",
+                "\"$docsRoot${sep}استبيان سابقة سير العمل.pdf\"",
+                "$docsRoot${sep}فصل.docx",
+                "$docsRoot${sep}ملاحظات.md",
+                "$docsRoot${sep}vault.mori",
+            ),
         )
         assertEquals(3, extracted.size)
         assertTrue(extracted.any { it.fileName.toString() == "استبيان سابقة سير العمل.pdf" })
