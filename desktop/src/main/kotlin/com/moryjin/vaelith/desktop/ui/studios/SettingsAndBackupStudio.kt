@@ -63,6 +63,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.moryjin.moriyumi.core.model.MoriyumiReleaseInfo
 import com.moryjin.moriyumi.core.model.MoriyumiThemeMode
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
+import com.moryjin.vaelith.desktop.platform.LinuxKeyProtectionBackend
+import com.moryjin.vaelith.desktop.platform.LinuxSecretProtector
 import com.moryjin.vaelith.desktop.state.DesktopVaultController
 import com.moryjin.vaelith.desktop.storage.VaultStorageMode
 import com.moryjin.vaelith.desktop.ui.theme.VaelithDesktopTheme
@@ -113,7 +116,7 @@ fun SettingsAndBackupStudio(
         q.isEmpty() || keywords.any { it.lowercase().contains(q) }
 
     val showAppearance = matches("مظهر", "سمة", "ثيم", "خط", "حجم", "مقياس", "شاشة", "اسم", "خزنة", "خلفية", "ميكا", "أكريليك", "حركة", "إنجازات", "theme", "font", "scale", "mica", "acrylic")
-    val showDesktopSync = matches("ويندوز", "شريط", "تشغيل", "تلقائي", "مزامنة", "مرآة", "مجلد", "markdown", "windows", "tray", "mirror", "sync")
+    val showDesktopSync = matches("ويندوز", "لينكس", "النظام", "شريط", "تشغيل", "تلقائي", "مزامنة", "مرآة", "مجلد", "markdown", "windows", "linux", "tray", "mirror", "sync")
     val showSecurity = matches("أمان", "قفل", "رمز", "خصوصية", "تلقائي", "خمول", "pin", "lock", "security")
     val showBackup = matches("نسخ", "احتياطي", "استعادة", "تصدير", "محمول", "بورتابل", "mori", "obsidian", "zip", "usb", "backup", "restore")
     val showAbout = matches("حول", "فاليث", "مساهم", "إصدار", "مطور", "جودة", "about", "vaelith")
@@ -133,6 +136,7 @@ fun SettingsAndBackupStudio(
     val mirrorDirText = settings.markdownMirrorDir.ifBlank { "لم يتم اختيار مجلد مرآتي بعد" }
     var startupToggleChecked by remember { mutableStateOf(settings.startWithWindows) }
     var pendingRestorePath by remember { mutableStateOf<Path?>(null) }
+    var linuxKeyBackend by remember { mutableStateOf<LinuxKeyProtectionBackend?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         val actualEnabled = withContext(Dispatchers.IO) {
@@ -141,6 +145,16 @@ fun SettingsAndBackupStudio(
         startupToggleChecked = actualEnabled
         if (actualEnabled != settings.startWithWindows) {
             runCatching { controller.repo.updateSettings { it.copy(startWithWindows = actualEnabled) } }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(controller.repo.vaultDir, settings.securityEnabled, controller.storageMode) {
+        if (DesktopPlatform.isLinux && controller.storageMode == VaultStorageMode.STANDARD && !settings.securityEnabled) {
+            linuxKeyBackend = withContext(Dispatchers.IO) {
+                runCatching { LinuxSecretProtector(controller.repo.vaultDir).inspectActiveBackend() }.getOrNull()
+            }
+        } else {
+            linuxKeyBackend = null
         }
     }
 
@@ -266,12 +280,12 @@ fun SettingsAndBackupStudio(
             }
         }
 
-        // Tier 3 — Group 1: Appearance, Scale & Windows 11 Backdrop
+        // Tier 3 — Group 1: Appearance, Scale & Backdrop
         if (showAppearance) {
             item(key = "grp_appearance") {
                 DesktopSettingsGroupCard(
                     icon = Icons.Rounded.Palette,
-                    title = "المظهر والواجهة وخلفية ويندوز",
+                    title = if (DesktopPlatform.isWindows) "المظهر والواجهة وخلفية ويندوز" else "المظهر والواجهة",
                     badge = "${settings.themeMode.labelAr} · ${settings.fontSizeSp.toInt()} pt",
                     expanded = isExpanded(DesktopSettingsGroup.APPEARANCE),
                     onToggle = { toggleGroup(DesktopSettingsGroup.APPEARANCE) },
@@ -300,29 +314,31 @@ fun SettingsAndBackupStudio(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("نمط خلفية نافذة ويندوز 11:", style = MaterialTheme.typography.labelLarge, color = c.foreground)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        WindowsBackdropMode.entries.forEach { mode ->
-                            val active = activeBackdrop == mode
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (active) c.primary.copy(alpha = 0.22f) else c.surface,
-                                border = BorderStroke(1.dp, if (active) c.primary else c.border),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { uiScope.launch { controller.setWindowsBackdropMode(mode) } },
-                            ) {
-                                Text(
-                                    text = mode.labelAr,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (active) c.primary else c.muted,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                )
+                    if (DesktopPlatform.isWindows) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text("نمط خلفية نافذة ويندوز 11:", style = MaterialTheme.typography.labelLarge, color = c.foreground)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WindowsBackdropMode.entries.forEach { mode ->
+                                val active = activeBackdrop == mode
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (active) c.primary.copy(alpha = 0.22f) else c.surface,
+                                    border = BorderStroke(1.dp, if (active) c.primary else c.border),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { uiScope.launch { controller.setWindowsBackdropMode(mode) } },
+                                ) {
+                                    Text(
+                                        text = mode.labelAr,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) c.primary else c.muted,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -386,27 +402,35 @@ fun SettingsAndBackupStudio(
             }
         }
 
-        // Tier 3 — Group 2: Windows Integration & Local Markdown Mirror
+        // Tier 3 — Group 2: OS Integration & Local Markdown Mirror
         if (showDesktopSync) {
             item(key = "grp_desktop_sync") {
                 DesktopSettingsGroupCard(
                     icon = Icons.Rounded.DesktopWindows,
-                    title = "تكامل ويندوز والمزامنة المحلية",
+                    title = if (DesktopPlatform.isLinux) "تكامل لينكس والمزامنة المحلية" else "تكامل ويندوز والمزامنة المحلية",
                     badge = if (settings.markdownMirrorDir.isNotBlank()) "مرآة نشطة" else "محلي",
                     expanded = isExpanded(DesktopSettingsGroup.DESKTOP_SYNC),
                     onToggle = { toggleGroup(DesktopSettingsGroup.DESKTOP_SYNC) },
                 ) {
                     SettingToggleRow(
                         title = "التصغير إلى شريط النظام عند الإغلاق",
-                        subtitle = "يُبقي فاليث جاهزاً للتذكيرات والالتقاط السريع عند الضغط على زر الإغلاق ×",
+                        subtitle = if (DesktopPlatform.isLinux) {
+                            "يُبقي فاليث جاهزاً للتذكيرات عند الإغلاق (عند توفّر أيقونة شريط النظام في بيئتك)"
+                        } else {
+                            "يُبقي فاليث جاهزاً للتذكيرات والالتقاط السريع عند الضغط على زر الإغلاق ×"
+                        },
                         checked = settings.minimizeToTrayOnClose,
                         onCheckedChange = { enabled ->
                             uiScope.launch { controller.repo.updateSettings { it.copy(minimizeToTrayOnClose = enabled) } }
                         },
                     )
                     SettingToggleRow(
-                        title = "التشغيل التلقائي مع ويندوز",
-                        subtitle = "يبدأ فاليث مصغّراً في شريط النظام عند تسجيل الدخول إلى ويندوز",
+                        title = if (DesktopPlatform.isLinux) "التشغيل التلقائي مع لينكس" else "التشغيل التلقائي مع ويندوز",
+                        subtitle = if (DesktopPlatform.isLinux) {
+                            "يبدأ فاليث تلقائياً عند تسجيل الدخول عبر ~/.config/autostart"
+                        } else {
+                            "يبدأ فاليث مصغّراً في شريط النظام عند تسجيل الدخول إلى ويندوز"
+                        },
                         checked = startupToggleChecked,
                         onCheckedChange = { enabled ->
                             uiScope.launch {
@@ -418,7 +442,11 @@ fun SettingsAndBackupStudio(
                                     startupToggleChecked = enabled
                                     controller.repo.updateSettings { it.copy(startWithWindows = enabled) }
                                     controller.postStatusMessage(
-                                        if (enabled) "تم تفعيل التشغيل مع ويندوز" else "تم إيقاف التشغيل مع ويندوز",
+                                        if (DesktopPlatform.isLinux) {
+                                            if (enabled) "تم تفعيل التشغيل التلقائي مع لينكس" else "تم إيقاف التشغيل التلقائي مع لينكس"
+                                        } else {
+                                            if (enabled) "تم تفعيل التشغيل مع ويندوز" else "تم إيقاف التشغيل مع ويندوز"
+                                        },
                                     )
                                 } else {
                                     val allUsersLocked = !enabled && withContext(Dispatchers.IO) {
@@ -543,6 +571,22 @@ fun SettingsAndBackupStudio(
                         style = MaterialTheme.typography.bodySmall,
                         color = c.muted,
                     )
+                    if (linuxKeyBackend == LinuxKeyProtectionBackend.LOCAL_KEYFILE_0600) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, c.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "توصية أمان على لينكس: لم يتم اكتشاف خدمة سلسلة المفاتيح (GNOME Keyring / KWallet)، لذا تُحفظ المفاتيح محلياً بصلاحيات 0600. يُنصح بتعيين رمز PIN أدناه لرفع مستوى الحماية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.foreground,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("مهلة القفل التلقائي عند الخمول:", style = MaterialTheme.typography.labelMedium, color = c.muted)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -815,7 +859,7 @@ fun SettingsAndBackupStudio(
                     onToggle = { toggleGroup(DesktopSettingsGroup.ABOUT) },
                 ) {
                     Text(
-                        text = "${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · نسخة ويندوز",
+                        text = "${MoriyumiReleaseInfo.DISPLAY_TAG_FULL} · ${if (DesktopPlatform.isLinux) "نسخة لينكس" else "نسخة ويندوز"}",
                         style = MaterialTheme.typography.titleMedium,
                         color = c.foreground,
                     )

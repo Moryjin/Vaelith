@@ -48,10 +48,16 @@ compose.desktop {
         )
 
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            val hostOs = System.getProperty("os.name").lowercase()
+            when {
+                hostOs.contains("win") -> targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+                hostOs.contains("linux") -> targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
+                hostOs.contains("mac") -> targetFormats(TargetFormat.Dmg)
+                else -> targetFormats(TargetFormat.Deb, TargetFormat.Rpm)
+            }
             packageName = "Vaelith"
             packageVersion = "1.2.0"
-            // Pure ASCII for Win32 PE FileDescription so Windows Explorer "Open with" never shows Cp1252 mojibake
+            // Pure ASCII for Win32 PE FileDescription and Linux RPM/DEB metadata compatibility
             description = "Vaelith 1.2.0 Neon - Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault"
             vendor = "Moryjin"
             modules("java.sql", "java.desktop", "java.naming", "java.logging", "jdk.unsupported", "jdk.charsets")
@@ -59,6 +65,13 @@ compose.desktop {
                 iconFile.set(project.file("packaging/windows/vaelith.ico"))
                 menuGroup = "Vaelith"
                 upgradeUuid = "5F7E8D2A-9B4C-4F31-91A2-3E4C6F8B1024"
+            }
+            linux {
+                iconFile.set(project.file("src/main/resources/icons/vaelith_a1_256.png"))
+                packageName = "vaelith"
+                debMaintainer = "Moryjin"
+                menuGroup = "Office;Utility;"
+                appCategory = "Office"
             }
         }
     }

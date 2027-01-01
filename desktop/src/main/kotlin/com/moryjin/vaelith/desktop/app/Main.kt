@@ -41,6 +41,8 @@ import com.moryjin.vaelith.desktop.media.DesktopAmbientSoundEngine
 import com.moryjin.vaelith.desktop.media.DesktopAudioRecorder
 import com.moryjin.vaelith.desktop.media.WindowsMediaFoundationPlayer
 import com.moryjin.vaelith.desktop.media.WindowsSapiTtsEngine
+import com.moryjin.vaelith.desktop.platform.DesktopPaths
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.moryjin.vaelith.desktop.state.DesktopStudio
 import com.moryjin.vaelith.desktop.state.DesktopVaultController
 import com.moryjin.vaelith.desktop.state.FocusAndReminderScheduler
@@ -80,6 +82,8 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.event.AWTEventListener
+import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -107,6 +111,7 @@ private sealed interface VaultAppSession {
         val dbKeyHex: String,
         val sessionSecretKey: ByteArray,
     ) : VaultAppSession
+    data class KeyringLocked(val message: String) : VaultAppSession
     data class FatalError(val message: String) : VaultAppSession
 }
 
@@ -141,40 +146,86 @@ private fun persistPinLockout(vaultDir: Path, state: DesktopPinLockoutState) {
 }
 
 private fun resolveVaultLaunchConfig(): VaultLaunchConfig {
-    // Check executable directory first so portable mode works even when launched via file association double-click
-    val exeDir = runCatching {
-        ProcessHandle.current().info().command().orElse(null)?.let { Path.of(it).toAbsolutePath().parent }
-    }.getOrNull()
-    val userDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize()
-    val candidateDirs = listOfNotNull(exeDir, userDir).distinct()
-    for (dir in candidateDirs) {
-        if (Files.isRegularFile(dir.resolve("portable.flag"))) {
-            return VaultLaunchConfig(
-                vaultDir = dir.resolve("VaelithData"),
-                mode = VaultStorageMode.PORTABLE,
-            )
+    val resolved = DesktopPaths.resolveVaultLocation()
+    DesktopPaths.enforcePrivateDirectoryPermissions(resolved.vaultDir)
+    return VaultLaunchConfig(
+        vaultDir = resolved.vaultDir,
+        mode = resolved.mode,
+    )
+}
+
+internal fun normalizeCliFileArgToPath(raw: String): Path? {
+    val cleaned = raw.trim().trim('"').trim()
+    if (cleaned.isEmpty() || cleaned.startsWith("-")) return null
+    if (cleaned.startsWith("file://", ignoreCase = true)) {
+        val decodedUriPath = decodeFileUriToPathString(cleaned) ?: return null
+        return runCatching { Path.of(decodedUriPath).toAbsolutePath().normalize() }.getOrNull()
+    }
+    return runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
+}
+
+private fun decodeFileUriToPathString(rawUri: String): String? {
+    val parsedFromUri = runCatching {
+        val uri = URI(rawUri)
+        if (!uri.scheme.equals("file", ignoreCase = true)) return@runCatching null
+        val authority = uri.authority
+        if (!authority.isNullOrEmpty() && !authority.equals("localhost", ignoreCase = true)) {
+            return@runCatching null
         }
+        uri.path?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    val candidate = parsedFromUri ?: run {
+        val withoutScheme = rawUri.substring("file://".length)
+        val pathPart = when {
+            withoutScheme.startsWith("localhost/", ignoreCase = true) ->
+                withoutScheme.substring("localhost".length)
+            withoutScheme.startsWith("/") -> withoutScheme
+            else -> return null
+        }
+        percentDecodeUtf8(pathPart)
     }
 
-    val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
-    val standardDir = if (appData != null) {
-        Path.of(appData).resolve("Vaelith")
+    val normalized = if (
+        candidate.length >= 3 &&
+        candidate[0] == '/' &&
+        candidate[1].isLetter() &&
+        candidate[2] == ':'
+    ) {
+        candidate.substring(1)
     } else {
-        Path.of(System.getProperty("user.home")).resolve(".vaelith")
+        candidate
     }
-    return VaultLaunchConfig(
-        vaultDir = standardDir.toAbsolutePath().normalize(),
-        mode = VaultStorageMode.STANDARD,
-    )
+    return normalized.takeIf { it.isNotBlank() }
+}
+
+private fun percentDecodeUtf8(input: String): String {
+    val out = java.io.ByteArrayOutputStream(input.length)
+    var i = 0
+    while (i < input.length) {
+        val ch = input[i]
+        if (ch == '%' && i + 2 < input.length) {
+            val hi = Character.digit(input[i + 1], 16)
+            val lo = Character.digit(input[i + 2], 16)
+            if (hi >= 0 && lo >= 0) {
+                out.write((hi shl 4) or lo)
+                i += 3
+                continue
+            }
+        }
+        val bytes = ch.toString().toByteArray(StandardCharsets.UTF_8)
+        out.write(bytes)
+        i += 1
+    }
+    return out.toString(StandardCharsets.UTF_8)
 }
 
 internal fun extractMoriPathFromArgs(args: List<String>): Path? {
     for (raw in args) {
-        val cleaned = raw.trim().trim('"').trim()
-        if (cleaned.isEmpty() || cleaned.startsWith("-")) continue
-        if (cleaned.lowercase(Locale.ROOT).endsWith(".mori")) {
-            val path = runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
-            if (path != null) return path
+        val path = normalizeCliFileArgToPath(raw) ?: continue
+        val fileName = path.fileName?.toString().orEmpty()
+        if (fileName.lowercase(Locale.ROOT).endsWith(".mori")) {
+            return path
         }
     }
     return null
@@ -182,11 +233,10 @@ internal fun extractMoriPathFromArgs(args: List<String>): Path? {
 
 internal fun extractVaelithPackagePathFromArgs(args: List<String>): Path? {
     for (raw in args) {
-        val cleaned = raw.trim().trim('"').trim()
-        if (cleaned.isEmpty() || cleaned.startsWith("-")) continue
-        if (cleaned.lowercase(Locale.ROOT).endsWith(".vaelith")) {
-            val path = runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
-            if (path != null) return path
+        val path = normalizeCliFileArgToPath(raw) ?: continue
+        val fileName = path.fileName?.toString().orEmpty()
+        if (fileName.lowercase(Locale.ROOT).endsWith(".vaelith")) {
+            return path
         }
     }
     return null
@@ -198,11 +248,11 @@ private val DIRECT_OPEN_IMPORT_EXTENSIONS = setOf(
 
 internal fun extractImportableFilePathsFromArgs(args: List<String>): List<Path> =
     args.mapNotNull { raw ->
-        val cleaned = raw.trim().trim('"').trim()
-        if (cleaned.isEmpty() || cleaned.startsWith("-")) return@mapNotNull null
-        val ext = cleaned.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val path = normalizeCliFileArgToPath(raw) ?: return@mapNotNull null
+        val fileName = path.fileName?.toString().orEmpty()
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (ext !in DIRECT_OPEN_IMPORT_EXTENSIONS) return@mapNotNull null
-        runCatching { Path.of(cleaned).toAbsolutePath().normalize() }.getOrNull()
+        path
     }
 
 private fun openUnlockedSession(
@@ -441,8 +491,8 @@ fun main(args: Array<String>) {
                     is UnlockResult.Success -> openUnlockedSession(config, keyManager, initial, tray)
                     UnlockResult.PinRequired -> VaultAppSession.Locked()
                     UnlockResult.InvalidPin -> VaultAppSession.Locked("رمز PIN غير صالح")
-                    is UnlockResult.KeyringUnavailable -> VaultAppSession.FatalError(
-                        "سلسلة مفاتيح النظام مقفلة مؤقتاً: ${initial.reason}",
+                    is UnlockResult.KeyringUnavailable -> VaultAppSession.KeyringLocked(
+                        "سلسلة مفاتيح النظام مقفلة مؤقتاً (${initial.reason}). افتح GNOME Keyring أو KWallet ثم اضغط «إعادة المحاولة» (لم يتم المساس ببياناتك).",
                     )
                     is UnlockResult.CorruptedKeyFile -> VaultAppSession.FatalError(
                         "تعذّر قراءة ملف مفتاح الخزنة (لم يتم المساس بقاعدة البيانات): ${initial.reason}",
@@ -534,7 +584,7 @@ fun main(args: Array<String>) {
                 runCatching {
                     runBlocking { active.controller.flushPendingSave() }
                 }
-                val shouldMinimizeToTray = trayInstalled && active.repo.settings.value.minimizeToTrayOnClose
+                val shouldMinimizeToTray = trayInstalled && tray.isInstalled && active.repo.settings.value.minimizeToTrayOnClose
                 if (shouldMinimizeToTray) {
                     isWindowVisible = false
                     return
@@ -562,7 +612,9 @@ fun main(args: Array<String>) {
                         window.iconImage = javax.imageio.ImageIO.read(iconStream)
                     }
                 }
-                DwmWindowEffects.applyWindowsBackdrop(window, isDark = true)
+                if (DesktopPlatform.isWindows) {
+                    DwmWindowEffects.applyWindowsBackdrop(window, isDark = true)
+                }
             }
 
             LaunchedEffect(showWindowSignal, isWindowVisible) {
@@ -579,16 +631,18 @@ fun main(args: Array<String>) {
                             window.isAlwaysOnTop = wasAlwaysOnTop
                         }
                     }
-                    val curSettings = (sessionRef.get() as? VaultAppSession.Unlocked)?.repo?.settings?.value
-                    val resolvedDark = curSettings?.let { paletteForMode(it.themeMode).isDark } ?: true
-                    val resolvedBackdrop = curSettings?.windowsBackdropMode?.let { name ->
-                        runCatching { WindowsBackdropMode.valueOf(name) }.getOrDefault(WindowsBackdropMode.MICA)
-                    } ?: WindowsBackdropMode.MICA
-                    DwmWindowEffects.applyWindowsBackdrop(
-                        window = window,
-                        isDark = resolvedDark,
-                        backdropMode = resolvedBackdrop,
-                    )
+                    if (DesktopPlatform.isWindows) {
+                        val curSettings = (sessionRef.get() as? VaultAppSession.Unlocked)?.repo?.settings?.value
+                        val resolvedDark = curSettings?.let { paletteForMode(it.themeMode).isDark } ?: true
+                        val resolvedBackdrop = curSettings?.windowsBackdropMode?.let { name ->
+                            runCatching { WindowsBackdropMode.valueOf(name) }.getOrDefault(WindowsBackdropMode.MICA)
+                        } ?: WindowsBackdropMode.MICA
+                        DwmWindowEffects.applyWindowsBackdrop(
+                            window = window,
+                            isDark = resolvedDark,
+                            backdropMode = resolvedBackdrop,
+                        )
+                    }
                 }
             }
 
@@ -876,12 +930,112 @@ fun main(args: Array<String>) {
                         )
                     }
                 }
+                is VaultAppSession.KeyringLocked -> {
+                    val retryScope = rememberCoroutineScope()
+                    var isRetrying by remember { mutableStateOf(false) }
+                    VaultKeyringLockedScreen(
+                        message = active.message,
+                        isRetrying = isRetrying,
+                        onRetry = {
+                            if (isRetrying) return@VaultKeyringLockedScreen
+                            isRetrying = true
+                            retryScope.launch(Dispatchers.IO) {
+                                val nextSession = runCatching {
+                                    when (val res = keyManager.unlockOrInitialize(pin = null)) {
+                                        is UnlockResult.Success -> openUnlockedSession(config, keyManager, res, tray)
+                                        UnlockResult.PinRequired -> VaultAppSession.Locked()
+                                        UnlockResult.InvalidPin -> VaultAppSession.Locked("رمز PIN غير صالح")
+                                        is UnlockResult.KeyringUnavailable -> VaultAppSession.KeyringLocked(
+                                            "ما زالت سلسلة مفاتيح النظام مقفلة (${res.reason}). افتح GNOME Keyring أو KWallet ثم أعد المحاولة.",
+                                        )
+                                        is UnlockResult.CorruptedKeyFile -> VaultAppSession.FatalError(
+                                            "تعذّر قراءة ملف مفتاح الخزنة (لم يتم المساس بقاعدة البيانات): ${res.reason}",
+                                        )
+                                    }
+                                }.getOrElse { err ->
+                                    VaultAppSession.KeyringLocked(
+                                        "تعذّر الوصول لسلسلة مفاتيح النظام: ${err.message ?: err::class.simpleName}",
+                                    )
+                                }
+                                withContext(Dispatchers.Main) {
+                                    sessionRef.set(nextSession)
+                                    session = nextSession
+                                    isRetrying = false
+                                }
+                            }
+                        },
+                        onExit = ::exitAppCleanly,
+                    )
+                }
                 is VaultAppSession.FatalError -> {
                     VaultFatalErrorScreen(
                         message = active.message,
                         onExit = ::exitAppCleanly,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VaultKeyringLockedScreen(
+    message: String,
+    isRetrying: Boolean,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+) {
+    VaelithDesktopTheme(mode = MoriyumiThemeMode.MORI_GLASS) {
+        val c = VaelithDesktopTheme.colors
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            VaelithGlassBackdrop()
+            VaelithGlassCard(
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .padding(24.dp),
+                containerColor = c.surfaceElevated,
+                contentPadding = PaddingValues(28.dp),
+            ) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = c.primary,
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "سلسلة مفاتيح النظام مقفلة مؤقتاً",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = c.foreground,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                VaelithPrimaryButton(
+                    text = if (isRetrying) "جارٍ التحقق…" else "إعادة المحاولة",
+                    enabled = !isRetrying,
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                VaelithPrimaryButton(
+                    text = "إغلاق التطبيق بأمان",
+                    enabled = !isRetrying,
+                    onClick = onExit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
