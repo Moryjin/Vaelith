@@ -8,18 +8,20 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 internal object LinuxProcessUtil {
-    fun isExecutableOnPath(tool: String): Boolean {
+    fun resolveExecutable(tool: String): String? {
         val pathEnv = System.getenv("PATH").orEmpty()
-        if (pathEnv.isBlank()) return false
+        if (pathEnv.isBlank()) return null
         for (entry in pathEnv.split(java.io.File.pathSeparatorChar)) {
             if (entry.isBlank()) continue
             val candidate = runCatching { Path.of(entry).resolve(tool) }.getOrNull() ?: continue
             if (runCatching { Files.isRegularFile(candidate) && Files.isExecutable(candidate) }.getOrDefault(false)) {
-                return true
+                return candidate.toAbsolutePath().normalize().toString()
             }
         }
-        return false
+        return null
     }
+
+    fun isExecutableOnPath(tool: String): Boolean = resolveExecutable(tool) != null
 
     data class ProcessOutput(
         val exitCode: Int,

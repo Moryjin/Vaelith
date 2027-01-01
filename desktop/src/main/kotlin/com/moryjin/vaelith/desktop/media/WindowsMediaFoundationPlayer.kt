@@ -1,5 +1,6 @@
 package com.moryjin.vaelith.desktop.media
 
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.sun.jna.Native
 import com.sun.jna.Platform
 import com.sun.jna.Pointer
@@ -58,6 +59,7 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
     private var activeClip: Clip? = null
+    private var linuxProcess: Process? = null
     private var mciOpen = false
     private val mciAlias = "vaelith_audio_${System.identityHashCode(this)}"
 
@@ -100,6 +102,19 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
 
             // 2. Use Windows native multimedia / Media Foundation pipeline (handles .m4a, .mp3, .aac, .wav)
             if (Platform.isWindows() && tryPlayWindowsNativeLocked(file)) {
+                return
+            }
+
+            // 3. Use offline Linux audio CLI players (ffplay / mpv / gst-play-1.0 / paplay)
+            if (DesktopPlatform.isLinux) {
+                if (tryPlayLinuxNativeLocked(file)) {
+                    return
+                }
+                _state.value = AudioPlaybackState(
+                    activePath = file,
+                    isPlaying = false,
+                    errorMessage = "تعذّر تشغيل الملف الصوتي — ثبّت ffplay (ffmpeg) أو mpv أو gstreamer لتشغيل .$ext على لينكس",
+                )
                 return
             }
 
@@ -267,6 +282,44 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
         }.getOrDefault(0L)
     }
 
+    private fun tryPlayLinuxNativeLocked(file: Path): Boolean {
+        val cmd = LinuxMediaSupport.buildAudioPlayCommand(file.toAbsolutePath().normalize()) ?: return false
+        return runCatching {
+            val proc = ProcessBuilder(cmd)
+                .redirectErrorStream(true)
+                .start()
+            linuxProcess = proc
+            _state.value = AudioPlaybackState(
+                activePath = file,
+                isPlaying = true,
+                positionMs = 0L,
+                durationMs = 0L,
+                errorMessage = null,
+            )
+            Thread({
+                runCatching {
+                    proc.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (input.read(buf) != -1) {
+                            // Drain output so child process never blocks on a full pipe
+                        }
+                    }
+                    proc.waitFor()
+                }
+                synchronized(lock) {
+                    if (linuxProcess === proc) {
+                        linuxProcess = null
+                        _state.value = _state.value.copy(isPlaying = false)
+                    }
+                }
+            }, "Vaelith-LinuxAudioMonitor").apply {
+                isDaemon = true
+                start()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     private fun stopLocked(clearError: Boolean) {
         activeClip?.let { clip ->
             runCatching {
@@ -275,6 +328,13 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
             }
         }
         activeClip = null
+        linuxProcess?.let { proc ->
+            runCatching { proc.destroy() }
+            runCatching {
+                if (proc.isAlive) proc.destroyForcibly()
+            }
+        }
+        linuxProcess = null
         if (mciOpen) {
             sendMci("stop $mciAlias")
             sendMci("close $mciAlias")

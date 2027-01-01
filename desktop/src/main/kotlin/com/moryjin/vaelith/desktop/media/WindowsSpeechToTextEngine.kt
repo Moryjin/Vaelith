@@ -1,5 +1,6 @@
 package com.moryjin.vaelith.desktop.media
 
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.sun.jna.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +19,12 @@ data class SpeechDictationResult(
 object WindowsSpeechToTextEngine {
 
     suspend fun recognizeOnce(timeoutSec: Long = 12L): SpeechDictationResult = withContext(Dispatchers.IO) {
+        if (DesktopPlatform.isLinux) {
+            return@withContext SpeechDictationResult(
+                null,
+                "الإملاء الصوتي المباشر غير متوفر تلقائياً على لينكس — يمكنك تسجيل ملاحظة صوتية مباشرة من شريط الأدوات أو استخدام أداة الإملاء المدمجة في نظامك",
+            )
+        }
         if (!Platform.isWindows()) {
             return@withContext SpeechDictationResult(null, "الإملاء الصوتي المحلي متاح على نظام ويندوز فقط")
         }

@@ -1,5 +1,6 @@
 package com.moryjin.vaelith.desktop.media
 
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.sun.jna.Platform
 import com.sun.jna.platform.win32.COM.COMLateBindingObject
 import com.sun.jna.platform.win32.Ole32
@@ -9,8 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Windows SAPI (`SAPI.SpVoice`) Text-to-Speech bridge using JNA COM late binding.
@@ -23,6 +26,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
 
     private val closed = AtomicBoolean(false)
     private val generation = AtomicLong(0L)
+    private val activeLinuxProcess = AtomicReference<Process?>(null)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "Vaelith-SapiTts").apply { isDaemon = true }
     }
@@ -44,7 +48,12 @@ class WindowsSapiTtsEngine : AutoCloseable {
 
     fun speak(text: String) {
         val cleaned = text.trim().take(MAX_SPEECH_CHARS)
-        if (cleaned.isEmpty() || closed.get() || !Platform.isWindows()) return
+        if (cleaned.isEmpty() || closed.get()) return
+        if (DesktopPlatform.isLinux) {
+            speakLinux(cleaned)
+            return
+        }
+        if (!Platform.isWindows()) return
 
         val myGen = generation.incrementAndGet()
         _isSpeaking.value = true
@@ -83,9 +92,73 @@ class WindowsSapiTtsEngine : AutoCloseable {
         }
     }
 
+    private fun speakLinux(cleaned: String) {
+        val cmd = LinuxMediaSupport.buildTtsCommand(cleaned) ?: return
+        val myGen = generation.incrementAndGet()
+        terminateLinuxProcess()
+        _isSpeaking.value = true
+        runCatching {
+            executor.execute {
+                if (closed.get() || generation.get() != myGen) {
+                    if (generation.get() == myGen) _isSpeaking.value = false
+                    return@execute
+                }
+                var proc: Process? = null
+                try {
+                    proc = ProcessBuilder(cmd)
+                        .redirectErrorStream(true)
+                        .start()
+                    activeLinuxProcess.set(proc)
+                    val drainThread = Thread({
+                        runCatching {
+                            proc.inputStream.use { input ->
+                                val buf = ByteArray(1024)
+                                while (input.read(buf) != -1) {
+                                    // Drain child stdout/stderr
+                                }
+                            }
+                        }
+                    }, "Vaelith-LinuxTtsDrain").apply {
+                        isDaemon = true
+                        start()
+                    }
+                    var waitedMs = 0
+                    while (waitedMs < MAX_WAIT_MS && !closed.get() && generation.get() == myGen) {
+                        if (proc.waitFor(150L, TimeUnit.MILLISECONDS)) break
+                        waitedMs += 150
+                    }
+                    if (closed.get() || generation.get() != myGen || proc.isAlive) {
+                        runCatching { proc.destroy() }
+                        runCatching { if (proc.isAlive) proc.destroyForcibly() }
+                    }
+                    runCatching { drainThread.join(500L) }
+                } catch (_: Throwable) {
+                    // Degrade gracefully when no offline Linux speech synthesizer is available
+                } finally {
+                    if (proc != null) {
+                        activeLinuxProcess.compareAndSet(proc, null)
+                    }
+                    if (generation.get() == myGen) {
+                        _isSpeaking.value = false
+                    }
+                }
+            }
+        }.onFailure {
+            if (generation.get() == myGen) _isSpeaking.value = false
+        }
+    }
+
+    private fun terminateLinuxProcess() {
+        activeLinuxProcess.getAndSet(null)?.let { proc ->
+            runCatching { proc.destroy() }
+            runCatching { if (proc.isAlive) proc.destroyForcibly() }
+        }
+    }
+
     fun stop() {
         generation.incrementAndGet()
         _isSpeaking.value = false
+        terminateLinuxProcess()
         if (closed.get() || !Platform.isWindows()) return
         runCatching {
             executor.execute {
@@ -100,6 +173,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
         if (!closed.compareAndSet(false, true)) return
         generation.incrementAndGet()
         _isSpeaking.value = false
+        terminateLinuxProcess()
         runCatching {
             executor.execute {
                 runCatching {
