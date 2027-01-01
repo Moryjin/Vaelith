@@ -36,8 +36,11 @@ object DesktopPlatform {
     val isWindows: Boolean get() = currentOs() == DesktopOs.WINDOWS
     val isLinux: Boolean get() = currentOs() == DesktopOs.LINUX
 
+    const val WINDOWS_OS_KEY_FILE = "vault.key.dpapi"
+    const val LINUX_OS_KEY_FILE = "vault.key.linux"
+
     fun defaultOsKeyFileName(os: DesktopOs = currentOs()): String =
-        if (os == DesktopOs.WINDOWS) "vault.key.dpapi" else "vault.key.linux"
+        if (os == DesktopOs.WINDOWS) WINDOWS_OS_KEY_FILE else LINUX_OS_KEY_FILE
 }
 
 /**
@@ -69,14 +72,28 @@ object DesktopPaths {
         executablePath: Path? = resolveCanonicalExecutablePath(env),
         userDir: Path = Path.of(System.getProperty("user.dir")),
     ): ResolvedVaultLocation {
+        val explicitPortableDir = env["VAELITH_PORTABLE_DIR"]
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { Path.of(it).toAbsolutePath().normalize() }.getOrNull() }
         val appImageDir = env["APPIMAGE"]
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { Path.of(it).toAbsolutePath().normalize().parent }.getOrNull() }
         val exeDir = executablePath?.toAbsolutePath()?.normalize()?.parent
+        // Portable tar.gz extracts to <root>/app/bin/vaelith with <root>/portable.flag
+        val tarPortableRoot = exeDir?.takeIf {
+            it.fileName?.toString() == "bin" && it.parent?.fileName?.toString() == "app"
+        }?.parent?.parent
         val normUserDir = userDir.toAbsolutePath().normalize()
 
-        val portableCandidates = listOfNotNull(appImageDir, exeDir, normUserDir).distinct()
+        val portableCandidates = listOfNotNull(
+            explicitPortableDir,
+            appImageDir,
+            exeDir,
+            tarPortableRoot,
+            normUserDir,
+        ).distinct()
         for (dir in portableCandidates) {
             if (runCatching { Files.isRegularFile(dir.resolve("portable.flag")) }.getOrDefault(false)) {
                 return ResolvedVaultLocation(

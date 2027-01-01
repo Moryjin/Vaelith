@@ -1,5 +1,6 @@
 package com.moryjin.vaelith.desktop.app
 
+import com.moryjin.vaelith.desktop.platform.DesktopPaths
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -247,6 +248,8 @@ class SingleInstanceBridge(private val lockDir: Path) : AutoCloseable {
     }
 
     private fun writePortDescriptorAtomically(descriptor: PortDescriptor) {
+        Files.createDirectories(lockDir)
+        DesktopPaths.enforcePrivateDirectoryPermissions(lockDir)
         val content = json.encodeToString(descriptor)
         val tmpFile = lockDir.resolve("$PORT_FILE_NAME.tmp.${ProcessHandle.current().pid()}")
         Files.writeString(
@@ -257,6 +260,7 @@ class SingleInstanceBridge(private val lockDir: Path) : AutoCloseable {
             StandardOpenOption.TRUNCATE_EXISTING,
             StandardOpenOption.WRITE,
         )
+        DesktopPaths.enforcePrivateFilePermissions(tmpFile)
         try {
             Files.move(
                 tmpFile,
@@ -264,8 +268,10 @@ class SingleInstanceBridge(private val lockDir: Path) : AutoCloseable {
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING,
             )
+            DesktopPaths.enforcePrivateFilePermissions(portFile)
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(tmpFile, portFile, StandardCopyOption.REPLACE_EXISTING)
+            DesktopPaths.enforcePrivateFilePermissions(portFile)
         } catch (t: Throwable) {
             runCatching { Files.deleteIfExists(tmpFile) }
             throw t

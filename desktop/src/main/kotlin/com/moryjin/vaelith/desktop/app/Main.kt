@@ -136,17 +136,20 @@ private fun readPersistedPinLockout(vaultDir: Path): DesktopPinLockoutState = ru
 private fun persistPinLockout(vaultDir: Path, state: DesktopPinLockoutState) {
     runCatching {
         Files.createDirectories(vaultDir)
+        DesktopPaths.enforcePrivateDirectoryPermissions(vaultDir)
         val f = vaultDir.resolve("pin_lockout.state")
         if (state.failedAttempts <= 0 && state.lockoutUntilWallMs <= 0L) {
             Files.deleteIfExists(f)
         } else {
             Files.writeString(f, "${state.failedAttempts}:${state.lockoutUntilWallMs}", Charsets.UTF_8)
+            DesktopPaths.enforcePrivateFilePermissions(f)
         }
     }
 }
 
 private fun resolveVaultLaunchConfig(): VaultLaunchConfig {
     val resolved = DesktopPaths.resolveVaultLocation()
+    runCatching { Files.createDirectories(resolved.vaultDir) }
     DesktopPaths.enforcePrivateDirectoryPermissions(resolved.vaultDir)
     return VaultLaunchConfig(
         vaultDir = resolved.vaultDir,
@@ -165,17 +168,15 @@ internal fun normalizeCliFileArgToPath(raw: String): Path? {
 }
 
 private fun decodeFileUriToPathString(rawUri: String): String? {
-    val parsedFromUri = runCatching {
-        val uri = URI(rawUri)
-        if (!uri.scheme.equals("file", ignoreCase = true)) return@runCatching null
-        val authority = uri.authority
+    val uriObj = runCatching { URI(rawUri) }.getOrNull()
+    val candidate = if (uriObj != null) {
+        if (!uriObj.scheme.equals("file", ignoreCase = true)) return null
+        val authority = uriObj.authority
         if (!authority.isNullOrEmpty() && !authority.equals("localhost", ignoreCase = true)) {
-            return@runCatching null
+            return null
         }
-        uri.path?.takeIf { it.isNotEmpty() }
-    }.getOrNull()
-
-    val candidate = parsedFromUri ?: run {
+        uriObj.path?.takeIf { it.isNotEmpty() } ?: return null
+    } else {
         val withoutScheme = rawUri.substring("file://".length)
         val pathPart = when {
             withoutScheme.startsWith("localhost/", ignoreCase = true) ->
@@ -187,6 +188,7 @@ private fun decodeFileUriToPathString(rawUri: String): String? {
     }
 
     val normalized = if (
+        DesktopPlatform.isWindows &&
         candidate.length >= 3 &&
         candidate[0] == '/' &&
         candidate[1].isLetter() &&
@@ -780,9 +782,12 @@ fun main(args: Array<String>) {
                             if (active.ttsEngine.isSpeaking.value) {
                                 active.ttsEngine.stop()
                                 active.controller.postStatusMessage("تم إيقاف القراءة الصوتية")
-                            } else {
-                                active.ttsEngine.speak(text)
+                            } else if (active.ttsEngine.speak(text)) {
                                 active.controller.postStatusMessage("جاري القراءة الصوتية الآن")
+                            } else if (DesktopPlatform.isLinux) {
+                                active.controller.postStatusMessage("لتفعيل القراءة الصوتية على لينكس ثبّت speech-dispatcher أو espeak-ng")
+                            } else {
+                                active.controller.postStatusMessage("تعذّر بدء القراءة الصوتية على هذا الجهاز")
                             }
                         },
                         onAmbientClick = {

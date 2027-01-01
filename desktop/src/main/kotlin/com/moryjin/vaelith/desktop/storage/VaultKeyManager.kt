@@ -140,14 +140,31 @@ class VaultKeyManager(
             VaultStorageMode.STANDARD -> when {
                 Files.exists(pinKeyFile) -> unlockWrappedAndHealDpapi(pinKeyFile, VaultStorageMode.STANDARD, pin)
                 Files.exists(dpapiKeyFile) -> unlockDpapiFile(dpapiKeyFile)
-                else -> initializeStandard(pin)
+                else -> detectForeignOrUnkeyedVault() ?: initializeStandard(pin)
             }
             VaultStorageMode.PORTABLE -> when {
                 Files.exists(portableKeyFile) -> unlockWrappedAndHealDpapi(portableKeyFile, VaultStorageMode.PORTABLE, pin)
                 Files.exists(dpapiKeyFile) -> unlockDpapiFile(dpapiKeyFile)
-                else -> initializePortable(pin, allowTemporaryDpapiFallback)
+                else -> detectForeignOrUnkeyedVault() ?: initializePortable(pin, allowTemporaryDpapiFallback)
             }
         }
+    }
+
+    private fun detectForeignOrUnkeyedVault(): UnlockResult.CorruptedKeyFile? {
+        val activeOsKeyName = dpapiKeyFile.fileName?.toString() ?: DPAPI_KEY_FILE
+        val otherOsKeyName = if (activeOsKeyName == DPAPI_KEY_FILE) {
+            DesktopPlatform.LINUX_OS_KEY_FILE
+        } else {
+            DPAPI_KEY_FILE
+        }
+        val otherOsKeyExists = Files.isRegularFile(vaultDir.resolve(otherOsKeyName))
+        val existingDbExists = Files.isRegularFile(vaultDir.resolve("vaelith.db"))
+        if (otherOsKeyExists || existingDbExists) {
+            return UnlockResult.CorruptedKeyFile(
+                "تم العثور على خزنة قائمة بدون مفتاح متوافق مع هذا النظام ($otherOsKeyName / vaelith.db) — لم يتم المساس بقاعدة البيانات. فعّل رمز PIN على الجهاز الأصلي أو استعد من نسخة .mori مشفّرة.",
+            )
+        }
+        return null
     }
 
     fun enableOrChangePin(currentPin: String?, newPin: String): UnlockResult {

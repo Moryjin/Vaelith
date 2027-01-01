@@ -255,74 +255,99 @@ internal class JnaLibSecretBackend(
  */
 internal class SecretToolCliBackend : LinuxKeyringBackend {
 
-    private fun isToolPresent(): Boolean = runCatching {
-        val proc = ProcessBuilder("secret-tool", "--help").redirectErrorStream(true).start()
-        proc.inputStream.readBytes()
-        proc.waitFor(2, TimeUnit.SECONDS)
-    }.getOrDefault(false)
+    private fun isToolPresent(): Boolean = LinuxProcessUtil.isExecutableOnPath("secret-tool")
 
-    override fun isServiceAvailable(): Boolean {
-        if (!DesktopPlatform.isLinux || !isToolPresent()) return false
-        return runCatching {
-            val proc = ProcessBuilder(
-                "secret-tool", "lookup",
-                "application", "vaelith",
-                "key", "vault-probe",
-                "vault_id", "probe",
-            ).start()
-            val err = proc.errorStream.readBytes().toString(StandardCharsets.UTF_8).lowercase(Locale.ROOT)
-            proc.inputStream.readBytes()
-            if (!proc.waitFor(3, TimeUnit.SECONDS)) {
-                proc.destroyForcibly()
-                return false
-            }
-            !(err.contains("serviceunknown") || err.contains("cannot autolaunch d-bus") || err.contains("no such file"))
-        }.getOrDefault(false)
-    }
-
-    override fun lookupMasterKeyHex(vaultId: String): String? {
-        val proc = ProcessBuilder(
-            "secret-tool", "lookup",
-            "application", "vaelith",
-            "key", "vault-master-key",
-            "vault_id", vaultId,
-        ).start()
+    private fun runSecretTool(
+        args: List<String>,
+        stdinData: ByteArray? = null,
+        timeoutSeconds: Long = 10L,
+    ): Triple<Int, String, String>? {
+        val proc = ProcessBuilder(args).start()
         var outBytes = ByteArray(0)
         var errBytes = ByteArray(0)
         val outT = Thread { outBytes = runCatching { proc.inputStream.readBytes() }.getOrDefault(ByteArray(0)) }.apply { isDaemon = true; start() }
         val errT = Thread { errBytes = runCatching { proc.errorStream.readBytes() }.getOrDefault(ByteArray(0)) }.apply { isDaemon = true; start() }
-        if (!proc.waitFor(10, TimeUnit.SECONDS)) {
+        if (stdinData != null) {
+            runCatching {
+                proc.outputStream.use { os ->
+                    os.write(stdinData)
+                    os.flush()
+                }
+            }
+        } else {
+            runCatching { proc.outputStream.close() }
+        }
+        val finished = proc.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+        if (!finished) {
             proc.destroyForcibly()
-            throw KeyringUnavailableException("انتهت مهلة انتظار فتح سلسلة مفاتيح النظام")
+            outT.join(500)
+            errT.join(500)
+            return null
         }
         outT.join(1000)
         errT.join(1000)
-        val out = outBytes.toString(StandardCharsets.UTF_8).trim()
-        val err = errBytes.toString(StandardCharsets.UTF_8).trim()
-        if (proc.exitValue() == 0 && out.isNotEmpty()) return out
+        return Triple(
+            proc.exitValue(),
+            outBytes.toString(StandardCharsets.UTF_8).trim(),
+            errBytes.toString(StandardCharsets.UTF_8).trim(),
+        )
+    }
+
+    override fun isServiceAvailable(): Boolean {
+        if (!DesktopPlatform.isLinux || !isToolPresent()) return false
+        return runCatching {
+            val res = runSecretTool(
+                args = listOf(
+                    "secret-tool", "lookup",
+                    "application", "vaelith",
+                    "key", "vault-probe",
+                    "vault_id", "probe",
+                ),
+                timeoutSeconds = 3L,
+            ) ?: return@runCatching true
+            val err = res.third.lowercase(Locale.ROOT)
+            !(err.contains("serviceunknown") ||
+                err.contains("cannot autolaunch d-bus") ||
+                err.contains("was not provided by any .service") ||
+                err.contains("cannot connect to") ||
+                err.contains("no such file"))
+        }.getOrDefault(false)
+    }
+
+    override fun lookupMasterKeyHex(vaultId: String): String? {
+        val res = runSecretTool(
+            args = listOf(
+                "secret-tool", "lookup",
+                "application", "vaelith",
+                "key", "vault-master-key",
+                "vault_id", vaultId,
+            ),
+            timeoutSeconds = 10L,
+        ) ?: throw KeyringUnavailableException("انتهت مهلة انتظار فتح سلسلة مفاتيح النظام")
+        val (exitCode, out, err) = res
+        if (exitCode == 0 && out.isNotEmpty()) return out
         if (err.isNotEmpty()) {
             throw KeyringUnavailableException("سلسلة مفاتيح النظام غير متاحة أو مقفلة: ${err.take(160)}")
         }
-        return null
+        if (exitCode == 1 && out.isEmpty()) return null
+        throw KeyringUnavailableException("تعذّرت قراءة سلسلة مفاتيح النظام (رمز الخروج $exitCode)")
     }
 
     override fun storeMasterKeyHex(vaultId: String, keyHex: String) {
-        val proc = ProcessBuilder(
-            "secret-tool", "store",
-            "--label=VÆLITH Vault Master Key ($vaultId)",
-            "application", "vaelith",
-            "key", "vault-master-key",
-            "vault_id", vaultId,
-        ).start()
-        proc.outputStream.use { os ->
-            os.write(keyHex.toByteArray(StandardCharsets.UTF_8))
-            os.flush()
-        }
-        val err = proc.errorStream.readBytes().toString(StandardCharsets.UTF_8).trim()
-        proc.inputStream.readBytes()
-        if (!proc.waitFor(10, TimeUnit.SECONDS) || proc.exitValue() != 0) {
-            proc.destroyForcibly()
-            throw KeyringUnavailableException("تعذّر حفظ المفتاح عبر secret-tool: ${err.ifBlank { "exit=${runCatching { proc.exitValue() }.getOrDefault(-1)}" }}")
+        val res = runSecretTool(
+            args = listOf(
+                "secret-tool", "store",
+                "--label=VÆLITH Vault Master Key ($vaultId)",
+                "application", "vaelith",
+                "key", "vault-master-key",
+                "vault_id", vaultId,
+            ),
+            stdinData = keyHex.toByteArray(StandardCharsets.UTF_8),
+            timeoutSeconds = 10L,
+        ) ?: throw KeyringUnavailableException("انتهت مهلة حفظ المفتاح عبر secret-tool")
+        val (exitCode, _, err) = res
+        if (exitCode != 0) {
+            throw KeyringUnavailableException("تعذّر حفظ المفتاح عبر secret-tool: ${err.ifBlank { "exit=$exitCode" }}")
         }
     }
 }
@@ -332,12 +357,40 @@ internal class CompositeLinuxKeyringBackend(
     private val cliBackend: SecretToolCliBackend = SecretToolCliBackend(),
 ) : LinuxKeyringBackend {
 
-    private fun activeBackend(): LinuxKeyringBackend =
-        if (jnaBackend.isLibraryLoaded()) jnaBackend else cliBackend
+    override fun isServiceAvailable(): Boolean {
+        if (jnaBackend.isLibraryLoaded()) {
+            val jnaResult = runCatching { jnaBackend.isServiceAvailable() }.getOrNull()
+            if (jnaResult == true) return true
+        }
+        return cliBackend.isServiceAvailable()
+    }
 
-    override fun isServiceAvailable(): Boolean = activeBackend().isServiceAvailable()
-    override fun lookupMasterKeyHex(vaultId: String): String? = activeBackend().lookupMasterKeyHex(vaultId)
-    override fun storeMasterKeyHex(vaultId: String, keyHex: String) = activeBackend().storeMasterKeyHex(vaultId, keyHex)
+    override fun lookupMasterKeyHex(vaultId: String): String? {
+        if (jnaBackend.isLibraryLoaded()) {
+            try {
+                return jnaBackend.lookupMasterKeyHex(vaultId)
+            } catch (e: KeyringUnavailableException) {
+                throw e
+            } catch (_: Throwable) {
+                // Fall back to secret-tool CLI only on JNA linkage/ABI failure
+            }
+        }
+        return cliBackend.lookupMasterKeyHex(vaultId)
+    }
+
+    override fun storeMasterKeyHex(vaultId: String, keyHex: String) {
+        if (jnaBackend.isLibraryLoaded()) {
+            try {
+                jnaBackend.storeMasterKeyHex(vaultId, keyHex)
+                return
+            } catch (e: KeyringUnavailableException) {
+                throw e
+            } catch (_: Throwable) {
+                // Fall back to secret-tool CLI only on JNA linkage/ABI failure
+            }
+        }
+        cliBackend.storeMasterKeyHex(vaultId, keyHex)
+    }
 }
 
 /**
@@ -420,7 +473,9 @@ class LinuxSecretProtector(
         val existingHex = keyringBackend.lookupMasterKeyHex(vaultId)
         if (!existingHex.isNullOrBlank()) {
             val decoded = runCatching { existingHex.hexToBytes() }.getOrNull()
-            if (decoded != null && decoded.size == KEY_BYTES) return decoded
+                ?.takeIf { it.size == KEY_BYTES }
+                ?: throw IllegalStateException("Malformed Secret Service master key — refusing to overwrite existing keyring entry")
+            return decoded
         }
         val fresh = MoriyumiSecurityEngine.generateRandomKeyBytes(KEY_BYTES)
         try {
@@ -507,6 +562,24 @@ class LinuxSecretProtector(
         private const val GCM_TAG_BITS = 128
         private const val GCM_TAG_BYTES = 16
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
+
+        /**
+         * Inspects the on-disk `vault.key.linux` header (`VLS1` vs `VLF1`) without touching D-Bus
+         * or triggering a Secret Service unlock prompt.
+         */
+        fun inspectKeyFileBackend(vaultDir: Path): LinuxKeyProtectionBackend? = runCatching {
+            val keyFile = vaultDir.resolve(DesktopPlatform.LINUX_OS_KEY_FILE)
+            if (!Files.isRegularFile(keyFile) || Files.size(keyFile) < HEADER_LEN) return@runCatching null
+            val header = Files.newInputStream(keyFile).use { input ->
+                val buf = ByteArray(HEADER_LEN)
+                if (input.read(buf) == HEADER_LEN) buf else null
+            } ?: return@runCatching null
+            when {
+                header.contentEquals(HEADER_VLS1) -> LinuxKeyProtectionBackend.SECRET_SERVICE
+                header.contentEquals(HEADER_VLF1) -> LinuxKeyProtectionBackend.LOCAL_KEYFILE_0600
+                else -> null
+            }
+        }.getOrNull()
 
         fun computeVaultId(vaultDir: Path): String {
             val normalized = vaultDir.toAbsolutePath().normalize().toString()

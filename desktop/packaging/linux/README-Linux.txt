@@ -35,7 +35,7 @@ Data & Security Paths
 - Standard Vault Data : ${XDG_DATA_HOME:-$HOME/.local/share}/vaelith  (permissions 0700)
 - Portable Vault Data : <AppDir>/VaelithData  (when `portable.flag` exists)
 - Key Protection      : FreeDesktop Secret Service (GNOME Keyring / KWallet via libsecret)
-                        or PIN-protected Argon2id/PBKDF2 keyfile (`vault.key.pin`).
+                        or PIN-protected PBKDF2-HMAC-SHA256 keyfile (`vault.key.pin`).
 - Backups (.mori) & Portable Notes (.vaelith): 100% cross-compatible with Android & Windows 11.
 
 Optional System Enhancements

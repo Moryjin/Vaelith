@@ -282,19 +282,35 @@ object LinuxAutostartManager {
     fun isEnabled(autostartDir: Path = DesktopPaths.resolveAutostartDir()): Boolean = runCatching {
         val file = autostartDir.resolve(DESKTOP_FILE_NAME)
         if (!Files.isRegularFile(file)) return@runCatching false
-        val text = Files.readString(file, StandardCharsets.UTF_8)
-        text.contains("Exec=", ignoreCase = false) && !text.contains("Hidden=true", ignoreCase = true)
+        var hasExec = false
+        for (rawLine in Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("[")) continue
+            val eqIdx = line.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = line.substring(0, eqIdx).trim()
+            val value = line.substring(eqIdx + 1).trim()
+            if (key == "Exec" && value.isNotEmpty()) hasExec = true
+            if (key.equals("Hidden", ignoreCase = true) && value.equals("true", ignoreCase = true)) {
+                return@runCatching false
+            }
+            if (key.equals("X-GNOME-Autostart-enabled", ignoreCase = true) && value.equals("false", ignoreCase = true)) {
+                return@runCatching false
+            }
+        }
+        hasExec
     }.getOrDefault(false)
 
     fun setEnabled(
         enabled: Boolean,
-        executablePath: Path,
+        executablePath: Path?,
         autostartDir: Path = DesktopPaths.resolveAutostartDir(),
     ): Boolean = runCatching {
         val entryFile = autostartDir.resolve(DESKTOP_FILE_NAME)
         if (enabled) {
+            val target = executablePath ?: return@runCatching false
             Files.createDirectories(autostartDir)
-            val content = renderDesktopEntry(executablePath)
+            val content = renderDesktopEntry(target)
             Files.writeString(entryFile, content, StandardCharsets.UTF_8)
             true
         } else {
@@ -304,18 +320,31 @@ object LinuxAutostartManager {
     }.getOrDefault(false)
 
     fun renderDesktopEntry(executablePath: Path): String {
-        val normalized = executablePath.toAbsolutePath().normalize().toString().replace("\"", "\\\"")
+        val escaped = escapeDesktopExecArg(executablePath.toAbsolutePath().normalize().toString())
         return buildString {
             appendLine("[Desktop Entry]")
             appendLine("Type=Application")
             appendLine("Version=1.0")
             appendLine("Name=VÆLITH")
             appendLine("Comment=Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault")
-            appendLine("Exec=\"$normalized\" --minimized")
+            appendLine("Exec=\"$escaped\" --minimized")
             appendLine("Icon=vaelith")
             appendLine("Terminal=false")
-            appendLine("Categories=Office;Utility;")
+            appendLine("Categories=Office;")
             appendLine("X-GNOME-Autostart-enabled=true")
+        }
+    }
+
+    private fun escapeDesktopExecArg(raw: String): String = buildString(raw.length + 8) {
+        for (ch in raw) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '`' -> append("\\`")
+                '$' -> append("\\$")
+                '%' -> append("%%")
+                else -> append(ch)
+            }
         }
     }
 }

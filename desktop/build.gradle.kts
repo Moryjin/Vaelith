@@ -70,7 +70,7 @@ compose.desktop {
                 iconFile.set(project.file("src/main/resources/icons/vaelith_a1_256.png"))
                 packageName = "vaelith"
                 debMaintainer = "Moryjin"
-                menuGroup = "Office;Utility;"
+                menuGroup = "Office"
                 appCategory = "Office"
             }
         }

@@ -178,4 +178,83 @@ class LinuxSecretProtectorTest {
         assertTrue("disablePin with locked keyring must return KeyringUnavailable, got $disableLocked", disableLocked is UnlockResult.KeyringUnavailable)
         assertTrue("vault.key.pin MUST remain intact on failed disablePin", Files.isRegularFile(vaultDir.resolve(VaultKeyManager.PIN_KEY_FILE)))
     }
+
+    @Test
+    fun vls1_malformedExistingKeyringEntryFailsClosedWithoutOverwriting() {
+        val vaultDir = tempFolder.newFolder("vault-malformed-keyring").toPath()
+        val configDir = tempFolder.newFolder("cfg-malformed-keyring").toPath()
+        val fake = FakeKeyringBackend(serviceAvailable = true)
+        val protector = LinuxSecretProtector(
+            vaultDir = vaultDir,
+            configDir = configDir,
+            keyringBackend = fake,
+            machineIdProvider = { "machine-malformed" },
+            userNameProvider = { "mori" },
+        )
+        protector.protect("seed-secret".toByteArray())
+        val vaultId = fake.entries.keys.single()
+        fake.entries[vaultId] = "NOT-VALID-HEX-CORRUPT"
+
+        var failed = false
+        try {
+            protector.protect("another-secret".toByteArray())
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+        assertTrue("Malformed existing keyring entry must fail closed", failed)
+        assertEquals(
+            "Malformed existing keyring entry must NOT be silently overwritten",
+            "NOT-VALID-HEX-CORRUPT",
+            fake.entries[vaultId],
+        )
+    }
+
+    @Test
+    fun vaultKeyManager_refusesToCreateFreshLinuxKeyBesideExistingWindowsDbOrDpapiKey() {
+        val vaultDir = tempFolder.newFolder("vault-windows-migrated").toPath()
+        val configDir = tempFolder.newFolder("cfg-windows-migrated").toPath()
+        Files.write(vaultDir.resolve("vaelith.db"), byteArrayOf(1, 2, 3, 4))
+        Files.write(vaultDir.resolve(VaultKeyManager.DPAPI_KEY_FILE), byteArrayOf(9, 8, 7, 6))
+
+        val protector = LinuxSecretProtector(
+            vaultDir = vaultDir,
+            configDir = configDir,
+            keyringBackend = FakeKeyringBackend(serviceAvailable = false),
+            machineIdProvider = { "machine-x" },
+            userNameProvider = { "mori" },
+        )
+        val manager = VaultKeyManager(
+            vaultDir = vaultDir,
+            mode = VaultStorageMode.STANDARD,
+            dpapi = protector,
+            osKeyFileName = DesktopPlatform.LINUX_OS_KEY_FILE,
+        )
+
+        val res = manager.unlockOrInitialize(pin = null)
+        assertTrue("Must fail closed instead of initializing bogus fresh key beside existing DB, got $res", res is UnlockResult.CorruptedKeyFile)
+        assertFalse(
+            "vault.key.linux must NOT be created beside existing Windows vaelith.db",
+            Files.exists(vaultDir.resolve(DesktopPlatform.LINUX_OS_KEY_FILE)),
+        )
+    }
+
+    @Test
+    fun inspectKeyFileBackend_readsHeaderWithoutQueryingLiveKeyring() {
+        val vaultDir = tempFolder.newFolder("vault-header-check").toPath()
+        val configDir = tempFolder.newFolder("cfg-header-check").toPath()
+        val protectorVlf = LinuxSecretProtector(
+            vaultDir = vaultDir,
+            configDir = configDir,
+            keyringBackend = FakeKeyringBackend(serviceAvailable = false),
+            machineIdProvider = { "machine-h" },
+            userNameProvider = { "mori" },
+        )
+        val blob = protectorVlf.protect("secret-payload".toByteArray())
+        Files.write(vaultDir.resolve(DesktopPlatform.LINUX_OS_KEY_FILE), blob)
+
+        assertEquals(
+            LinuxKeyProtectionBackend.LOCAL_KEYFILE_0600,
+            LinuxSecretProtector.inspectKeyFileBackend(vaultDir),
+        )
+    }
 }

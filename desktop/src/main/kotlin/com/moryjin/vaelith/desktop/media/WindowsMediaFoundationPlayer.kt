@@ -297,6 +297,7 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
                 errorMessage = null,
             )
             Thread({
+                var exitCode = 0
                 runCatching {
                     proc.inputStream.use { input ->
                         val buf = ByteArray(1024)
@@ -304,12 +305,15 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
                             // Drain output so child process never blocks on a full pipe
                         }
                     }
-                    proc.waitFor()
+                    exitCode = proc.waitFor()
                 }
                 synchronized(lock) {
                     if (linuxProcess === proc) {
                         linuxProcess = null
-                        _state.value = _state.value.copy(isPlaying = false)
+                        _state.value = _state.value.copy(
+                            isPlaying = false,
+                            errorMessage = if (exitCode != 0) "تعذّر إكمال تشغيل الملف الصوتي على لينكس (رمز $exitCode)" else _state.value.errorMessage,
+                        )
                     }
                 }
             }, "Vaelith-LinuxAudioMonitor").apply {
@@ -330,6 +334,7 @@ class WindowsMediaFoundationPlayer : AutoCloseable {
         activeClip = null
         linuxProcess?.let { proc ->
             runCatching { proc.destroy() }
+            runCatching { proc.waitFor(150L, java.util.concurrent.TimeUnit.MILLISECONDS) }
             runCatching {
                 if (proc.isAlive) proc.destroyForcibly()
             }

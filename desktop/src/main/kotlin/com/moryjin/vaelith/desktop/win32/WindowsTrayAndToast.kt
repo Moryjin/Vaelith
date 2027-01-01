@@ -106,7 +106,8 @@ class WindowsTrayAndToast(
                     type = java.awt.Window.Type.UTILITY
                     isAlwaysOnTop = true
                     size = Dimension(1, 1)
-                    opacity = 0.0f
+                    // Translucent windows throw UnsupportedOperationException on non-composited X11 WMs
+                    runCatching { opacity = 0.0f }
                     addWindowFocusListener(object : WindowFocusListener {
                         override fun windowGainedFocus(e: WindowEvent?) = Unit
                         override fun windowLostFocus(e: WindowEvent?) {
@@ -201,11 +202,7 @@ class WindowsTrayAndToast(
     }
 
     private fun resolveUnicodeArabicFont(): Font {
-        val bundled = runCatching {
-            val stream = WindowsTrayAndToast::class.java.classLoader
-                ?.getResourceAsStream("fonts/ibm_plex_sans_arabic_regular.ttf")
-            stream?.use { Font.createFont(Font.TRUETYPE_FONT, it).deriveFont(Font.PLAIN, 13f) }
-        }.getOrNull()
+        val bundled = bundledArabicTrayFont
         if (DesktopPlatform.isLinux && bundled != null) return bundled
         val preferred = listOf("Segoe UI", "Tahoma", "Noto Sans Arabic", "DejaVu Sans", "Arial", Font.SANS_SERIF)
         val available = runCatching {
@@ -259,6 +256,14 @@ class WindowsTrayAndToast(
     }
 
     internal companion object {
+        private val bundledArabicTrayFont: Font? by lazy {
+            runCatching {
+                val stream = WindowsTrayAndToast::class.java.classLoader
+                    ?.getResourceAsStream("fonts/ibm_plex_sans_arabic_regular.ttf")
+                stream?.use { Font.createFont(Font.TRUETYPE_FONT, it).deriveFont(Font.PLAIN, 13f) }
+            }.getOrNull()
+        }
+
         fun renderVaelithEmblem(size: Int = 64): BufferedImage {
             val clamped = size.coerceIn(16, 128)
             val image = BufferedImage(clamped, clamped, BufferedImage.TYPE_INT_ARGB)

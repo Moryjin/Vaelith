@@ -76,6 +76,9 @@ PORTABLE_NAME="vaelith-v${VERSION}-linux-x64-portable"
 PORTABLE_STAGE="${BUILD_ROOT}/portable/${PORTABLE_NAME}"
 mkdir -p "${PORTABLE_STAGE}/app"
 cp -a "${APP_IMAGE}/." "${PORTABLE_STAGE}/app/"
+if [[ "${LAUNCHER_NAME}" != "vaelith" && ! -e "${PORTABLE_STAGE}/app/bin/vaelith" ]]; then
+  ln -s "${LAUNCHER_NAME}" "${PORTABLE_STAGE}/app/bin/vaelith"
+fi
 touch "${PORTABLE_STAGE}/portable.flag"
 cp -f "$ICON_FILE" "${PORTABLE_STAGE}/vaelith.png"
 cp -f "$MIME_FILE" "${PORTABLE_STAGE}/vaelith-mime.xml"
@@ -83,12 +86,12 @@ cp -f "$README_FILE" "${PORTABLE_STAGE}/README-Linux.txt"
 cp -f "$INSTALL_HELPER" "${PORTABLE_STAGE}/install-desktop-entry.sh"
 chmod 0755 "${PORTABLE_STAGE}/install-desktop-entry.sh"
 
-cat > "${PORTABLE_STAGE}/vaelith.sh" <<EOF
+cat > "${PORTABLE_STAGE}/vaelith.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
-cd "\$SCRIPT_DIR"
-exec "\$SCRIPT_DIR/app/bin/${LAUNCHER_NAME}" "\$@"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export VAELITH_PORTABLE_DIR="$SCRIPT_DIR"
+exec "$SCRIPT_DIR/app/bin/vaelith" "$@"
 EOF
 chmod 0755 "${PORTABLE_STAGE}/vaelith.sh"
 
@@ -126,9 +129,9 @@ Architecture: amd64
 Installed-Size: ${INSTALLED_SIZE_KB}
 Maintainer: Moryjin <moryjin@users.noreply.github.com>
 Homepage: https://github.com/Moryjin/Vaelith
-Depends: libc6, libx11-6, libxi6, libxrender1, libxtst6, libfreetype6, libfontconfig1, libgl1, libasound2 | libasound2t64
+Depends: libc6, libx11-6, libxext6, libxi6, libxrender1, libxtst6, libfreetype6, libfontconfig1, libgl1, libasound2 | libasound2t64
 Recommends: libsecret-1-0, zenity | kdialog, libnotify-bin, ffmpeg | mpv
-Description: Vaelith 1.2.0 Neon - Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault
+Description: Vaelith ${VERSION} Neon - Offline-First Arabic/RTL Knowledge Studio & SQLCipher Vault
  100% offline-first Arabic/RTL knowledge workspace with encrypted SQLCipher vault,
  markdown editor, PDF reader and ink annotator, knowledge graph, focus studio,
  and cross-platform compatibility with Android and Windows 11.
@@ -165,21 +168,30 @@ RPM_TOP="${BUILD_ROOT}/rpmbuild"
 RPM_SPEC="${RPM_TOP}/SPECS/vaelith.spec"
 mkdir -p "${RPM_TOP}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPM_SPEC" <<EOF
+cat > "$RPM_SPEC" <<'EOF'
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 AutoReqProv: no
 
 Name:           vaelith
-Version:        ${VERSION}
+Version:        %{vaelith_version}
 Release:        1
 Summary:        Offline-First Arabic/RTL Knowledge Studio and SQLCipher Vault
 License:        MIT
 URL:            https://github.com/Moryjin/Vaelith
 BuildArch:      x86_64
+Requires:       libX11.so.6()(64bit)
+Requires:       libXext.so.6()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libXrender.so.1()(64bit)
+Requires:       libXtst.so.6()(64bit)
+Requires:       libfreetype.so.6()(64bit)
+Requires:       libfontconfig.so.1()(64bit)
+Requires:       libasound.so.2()(64bit)
+Recommends:     libsecret-1.so.0()(64bit)
 
 %description
-Vaelith 1.2.0 Neon is a 100% offline-first Arabic/RTL knowledge studio,
+Vaelith %{vaelith_version} Neon is a 100% offline-first Arabic/RTL knowledge studio,
 markdown workspace, PDF reader and ink annotator, knowledge graph, focus
 studio, and AES-256 SQLCipher encrypted vault.
 
@@ -190,12 +202,12 @@ mkdir -p %{buildroot}/usr/share/applications
 mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
 mkdir -p %{buildroot}/usr/share/mime/packages
 mkdir -p %{buildroot}/usr/share/metainfo
-cp -a "${APP_IMAGE}/." %{buildroot}/opt/vaelith/
-ln -s "/opt/vaelith/bin/${LAUNCHER_NAME}" %{buildroot}/usr/bin/vaelith
-cp -f "${DESKTOP_FILE}" %{buildroot}/usr/share/applications/io.github.moryjin.Vaelith.desktop
-cp -f "${ICON_FILE}" %{buildroot}/usr/share/icons/hicolor/256x256/apps/vaelith.png
-cp -f "${MIME_FILE}" %{buildroot}/usr/share/mime/packages/vaelith-mime.xml
-cp -f "${METAINFO_FILE}" %{buildroot}/usr/share/metainfo/io.github.moryjin.Vaelith.metainfo.xml
+cp -a "%{vaelith_app_image}/." %{buildroot}/opt/vaelith/
+ln -s "/opt/vaelith/bin/%{vaelith_launcher}" %{buildroot}/usr/bin/vaelith
+cp -f "%{vaelith_desktop}" %{buildroot}/usr/share/applications/io.github.moryjin.Vaelith.desktop
+cp -f "%{vaelith_icon}" %{buildroot}/usr/share/icons/hicolor/256x256/apps/vaelith.png
+cp -f "%{vaelith_mime}" %{buildroot}/usr/share/mime/packages/vaelith-mime.xml
+cp -f "%{vaelith_metainfo}" %{buildroot}/usr/share/metainfo/io.github.moryjin.Vaelith.metainfo.xml
 
 %post
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications || :
@@ -216,7 +228,16 @@ command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t 
 /usr/share/metainfo/io.github.moryjin.Vaelith.metainfo.xml
 EOF
 
-rpmbuild -bb --target x86_64 --define "_topdir ${RPM_TOP}" "$RPM_SPEC"
+rpmbuild -bb --target x86_64 \
+  --define "_topdir ${RPM_TOP}" \
+  --define "vaelith_version ${VERSION}" \
+  --define "vaelith_app_image ${APP_IMAGE}" \
+  --define "vaelith_launcher ${LAUNCHER_NAME}" \
+  --define "vaelith_desktop ${DESKTOP_FILE}" \
+  --define "vaelith_icon ${ICON_FILE}" \
+  --define "vaelith_mime ${MIME_FILE}" \
+  --define "vaelith_metainfo ${METAINFO_FILE}" \
+  "$RPM_SPEC"
 cp -f "${RPM_TOP}/RPMS/x86_64/vaelith-${VERSION}-1.x86_64.rpm" "${OUT_DIR}/vaelith-${VERSION}-1.x86_64.rpm"
 
 # -----------------------------------------------------------------------------

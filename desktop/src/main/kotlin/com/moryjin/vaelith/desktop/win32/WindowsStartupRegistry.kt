@@ -39,9 +39,12 @@ object WindowsStartupRegistry {
 
     fun setEnabled(enabled: Boolean, exePath: String): Boolean {
         if (DesktopPlatform.isLinux) {
+            if (!enabled) {
+                return runCatching { LinuxAutostartManager.setEnabled(false, null) }.getOrDefault(false)
+            }
             val cleaned = exePath.trim().trim('"').trim()
             if (cleaned.isEmpty()) return false
-            return runCatching { LinuxAutostartManager.setEnabled(enabled, Path.of(cleaned)) }.getOrDefault(false)
+            return runCatching { LinuxAutostartManager.setEnabled(true, Path.of(cleaned)) }.getOrDefault(false)
         }
         if (!Platform.isWindows()) return false
         return runCatching {

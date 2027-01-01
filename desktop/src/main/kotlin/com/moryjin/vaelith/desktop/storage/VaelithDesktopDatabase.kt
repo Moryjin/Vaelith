@@ -193,7 +193,10 @@ class VaelithDesktopDatabase(
         require(HEX_KEY_64_REGEX.matches(normalizedHex)) {
             "SQLCipher database key must be a 64-character hex string (256-bit DEK)"
         }
-        dbPath.parent?.let { Files.createDirectories(it) }
+        dbPath.parent?.let {
+            Files.createDirectories(it)
+            com.moryjin.vaelith.desktop.platform.DesktopPaths.enforcePrivateDirectoryPermissions(it)
+        }
 
         Class.forName("org.sqlite.JDBC")
         val props = SQLiteMCSqlCipherConfig.getV4Defaults()
@@ -204,6 +207,7 @@ class VaelithDesktopDatabase(
         val conn = DriverManager.getConnection(jdbcUrl, props)
 
         try {
+            com.moryjin.vaelith.desktop.platform.DesktopPaths.enforcePrivateFilePermissions(dbPath)
             // Configure busy_timeout BEFORE any page/schema read so concurrent lock contention waits cleanly.
             conn.createStatement().use { stmt ->
                 stmt.execute("PRAGMA busy_timeout = 5000")

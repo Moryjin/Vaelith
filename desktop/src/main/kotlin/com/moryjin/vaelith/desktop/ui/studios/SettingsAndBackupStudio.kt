@@ -151,7 +151,8 @@ fun SettingsAndBackupStudio(
     androidx.compose.runtime.LaunchedEffect(controller.repo.vaultDir, settings.securityEnabled, controller.storageMode) {
         if (DesktopPlatform.isLinux && controller.storageMode == VaultStorageMode.STANDARD && !settings.securityEnabled) {
             linuxKeyBackend = withContext(Dispatchers.IO) {
-                runCatching { LinuxSecretProtector(controller.repo.vaultDir).inspectActiveBackend() }.getOrNull()
+                LinuxSecretProtector.inspectKeyFileBackend(controller.repo.vaultDir)
+                    ?: runCatching { LinuxSecretProtector(controller.repo.vaultDir).inspectActiveBackend() }.getOrNull()
             }
         } else {
             linuxKeyBackend = null
@@ -436,7 +437,13 @@ fun SettingsAndBackupStudio(
                             uiScope.launch {
                                 val applied = withContext(Dispatchers.IO) {
                                     val exePath = WindowsStartupRegistry.resolveCurrentExecutablePath()
-                                    if (exePath != null) WindowsStartupRegistry.setEnabled(enabled, exePath) else false
+                                    if (!enabled && DesktopPlatform.isLinux) {
+                                        WindowsStartupRegistry.setEnabled(false, exePath.orEmpty())
+                                    } else if (exePath != null) {
+                                        WindowsStartupRegistry.setEnabled(enabled, exePath)
+                                    } else {
+                                        false
+                                    }
                                 }
                                 if (applied) {
                                     startupToggleChecked = enabled

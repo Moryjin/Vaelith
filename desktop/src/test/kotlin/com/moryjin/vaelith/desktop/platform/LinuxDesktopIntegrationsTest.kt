@@ -56,11 +56,36 @@ class LinuxDesktopIntegrationsTest {
         val content = Files.readString(entry, Charsets.UTF_8)
         assertTrue(content.contains("Type=Application"))
         assertTrue(content.contains("X-GNOME-Autostart-enabled=true"))
-        assertTrue(content.contains("Exec=\"${exePath.toAbsolutePath().normalize()}\" --minimized"))
+        val expectedExec = exePath.toAbsolutePath().normalize().toString().replace("\\", "\\\\")
+        assertTrue(content.contains("Exec=\"$expectedExec\" --minimized"))
 
         assertTrue(LinuxAutostartManager.setEnabled(false, exePath, autostartDir))
         assertFalse(LinuxAutostartManager.isEnabled(autostartDir))
         assertFalse(Files.exists(entry))
+    }
+
+    @Test
+    fun linuxAutostart_escapesSpecialExecCharsAndHonorsGnomeDisabledFlag() {
+        val autostartDir = tempFolder.newFolder("autostart-special").toPath()
+        val weirdPath = Path.of("/opt/my\$apps/100%/Vaelith.AppImage")
+        val rendered = LinuxAutostartManager.renderDesktopEntry(weirdPath)
+        assertTrue(
+            "Rendered Exec must escape $, % properly: $rendered",
+            rendered.contains("100%%") && rendered.contains("\\\$apps"),
+        )
+
+        val entryFile = autostartDir.resolve(LinuxAutostartManager.DESKTOP_FILE_NAME)
+        Files.writeString(
+            entryFile,
+            "[Desktop Entry]\nType=Application\n# Hidden=true\nExec=\"/usr/bin/vaelith\" --minimized\n",
+        )
+        assertTrue("Commented # Hidden=true must not disable autostart", LinuxAutostartManager.isEnabled(autostartDir))
+
+        Files.writeString(
+            entryFile,
+            "[Desktop Entry]\nType=Application\nX-GNOME-Autostart-enabled=false\nExec=\"/usr/bin/vaelith\" --minimized\n",
+        )
+        assertFalse("X-GNOME-Autostart-enabled=false must report disabled", LinuxAutostartManager.isEnabled(autostartDir))
     }
 
     @Test

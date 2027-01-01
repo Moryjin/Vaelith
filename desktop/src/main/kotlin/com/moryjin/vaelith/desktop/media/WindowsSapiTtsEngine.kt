@@ -46,14 +46,13 @@ class WindowsSapiTtsEngine : AutoCloseable {
     private var comInitialized = false
     private var voice: SapiVoiceCom? = null
 
-    fun speak(text: String) {
+    fun speak(text: String): Boolean {
         val cleaned = text.trim().take(MAX_SPEECH_CHARS)
-        if (cleaned.isEmpty() || closed.get()) return
+        if (cleaned.isEmpty() || closed.get()) return false
         if (DesktopPlatform.isLinux) {
-            speakLinux(cleaned)
-            return
+            return speakLinux(cleaned)
         }
-        if (!Platform.isWindows()) return
+        if (!Platform.isWindows()) return false
 
         val myGen = generation.incrementAndGet()
         _isSpeaking.value = true
@@ -90,10 +89,11 @@ class WindowsSapiTtsEngine : AutoCloseable {
         }.onFailure {
             if (generation.get() == myGen) _isSpeaking.value = false
         }
+        return true
     }
 
-    private fun speakLinux(cleaned: String) {
-        val cmd = LinuxMediaSupport.buildTtsCommand(cleaned) ?: return
+    private fun speakLinux(cleaned: String): Boolean {
+        val cmd = LinuxMediaSupport.buildTtsCommand(cleaned) ?: return false
         val myGen = generation.incrementAndGet()
         terminateLinuxProcess()
         _isSpeaking.value = true
@@ -129,6 +129,7 @@ class WindowsSapiTtsEngine : AutoCloseable {
                     }
                     if (closed.get() || generation.get() != myGen || proc.isAlive) {
                         runCatching { proc.destroy() }
+                        runCatching { proc.waitFor(150L, TimeUnit.MILLISECONDS) }
                         runCatching { if (proc.isAlive) proc.destroyForcibly() }
                     }
                     runCatching { drainThread.join(500L) }
@@ -146,11 +147,13 @@ class WindowsSapiTtsEngine : AutoCloseable {
         }.onFailure {
             if (generation.get() == myGen) _isSpeaking.value = false
         }
+        return true
     }
 
     private fun terminateLinuxProcess() {
         activeLinuxProcess.getAndSet(null)?.let { proc ->
             runCatching { proc.destroy() }
+            runCatching { proc.waitFor(150L, TimeUnit.MILLISECONDS) }
             runCatching { if (proc.isAlive) proc.destroyForcibly() }
         }
     }

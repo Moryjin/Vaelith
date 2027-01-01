@@ -7,6 +7,7 @@ import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
 import com.moryjin.vaelith.desktop.platform.DesktopPaths
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
 import com.moryjin.vaelith.desktop.platform.PlatformSecretProtectorFactory
 import com.moryjin.vaelith.desktop.win32.SecretProtector
 import kotlinx.coroutines.Dispatchers
@@ -319,6 +320,7 @@ class VaelithBackupService(
             "$DB_FILE_NAME-journal",
             VaultKeyManager.PIN_KEY_FILE,
             VaultKeyManager.DPAPI_KEY_FILE,
+            DesktopPlatform.LINUX_OS_KEY_FILE,
         ).forEach { staleFileName ->
             Files.deleteIfExists(targetDataDir.resolve(staleFileName))
         }

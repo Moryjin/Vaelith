@@ -82,6 +82,24 @@ class DesktopPlatformTest {
     }
 
     @Test
+    fun resolveVaultLocation_honorsVaelithPortableDirEnvWithoutChangingUserDir() {
+        val portableRoot = tempFolder.newFolder("vaelith-portable-tar").toPath()
+        Files.writeString(portableRoot.resolve("portable.flag"), "")
+        val home = tempFolder.newFolder("home-tar").toPath()
+        val randomCwd = tempFolder.newFolder("random-cwd").toPath()
+
+        val resolved = DesktopPaths.resolveVaultLocation(
+            os = DesktopOs.LINUX,
+            env = mapOf("VAELITH_PORTABLE_DIR" to portableRoot.toString()),
+            userHome = home,
+            executablePath = portableRoot.resolve("app/bin/vaelith"),
+            userDir = randomCwd,
+        )
+        assertEquals(VaultStorageMode.PORTABLE, resolved.mode)
+        assertEquals(portableRoot.resolve("VaelithData").toAbsolutePath().normalize(), resolved.vaultDir)
+    }
+
+    @Test
     fun resolveCanonicalExecutablePath_prefersAppImageEnvOverTmpMount() {
         val root = tempFolder.newFolder("exec-appimage").toPath()
         val appImage = root.resolve("Vaelith.AppImage")
