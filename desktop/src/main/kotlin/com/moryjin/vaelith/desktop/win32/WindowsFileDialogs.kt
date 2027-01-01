@@ -8,6 +8,8 @@ import com.sun.jna.WString
 import com.sun.jna.platform.win32.Ole32
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
+import com.moryjin.vaelith.desktop.platform.LinuxFileDialogs
 import com.moryjin.vaelith.desktop.storage.sanitizeWindowsPathSegment
 import java.awt.FileDialog
 import java.awt.Frame
@@ -128,6 +130,11 @@ object WindowsFileDialogs {
             if (win32Attempt.isSuccess) {
                 return win32Attempt.getOrNull()
             }
+        } else if (DesktopPlatform.isLinux) {
+            val linuxAttempt = LinuxFileDialogs.pickOpenFile(title, normalizedExts, initialDirectory)
+            if (linuxAttempt.isSuccess) {
+                return linuxAttempt.getOrNull()
+            }
         }
         return runOnEdtBlocking {
             val dialog = FileDialog(owner, title, FileDialog.LOAD).apply {
@@ -177,6 +184,12 @@ object WindowsFileDialogs {
             if (win32Attempt.isSuccess) {
                 return win32Attempt.getOrNull()
             }
+        } else if (DesktopPlatform.isLinux) {
+            val safeDefault = if (defaultFileName.isNotBlank()) sanitizeDefaultSaveFileName(defaultFileName, normalizedExts) else ""
+            val linuxAttempt = LinuxFileDialogs.pickSaveFile(title, safeDefault, normalizedExts, initialDirectory)
+            if (linuxAttempt.isSuccess) {
+                return linuxAttempt.getOrNull()
+            }
         }
         return runOnEdtBlocking {
             val dialog = FileDialog(owner, title, FileDialog.SAVE).apply {
@@ -209,7 +222,14 @@ object WindowsFileDialogs {
         parent: Frame? = null,
         title: String = "اختيار مجلد",
         initialDirectory: Path? = null,
-    ): Path? = runOnEdtBlocking {
+    ): Path? {
+        if (DesktopPlatform.isLinux) {
+            val linuxAttempt = LinuxFileDialogs.pickDirectory(title, initialDirectory)
+            if (linuxAttempt.isSuccess) {
+                return linuxAttempt.getOrNull()
+            }
+        }
+        return runOnEdtBlocking {
         ensureSystemLookAndFeel()
         val owner = resolveParentFrame(parent)
         val startDir: File? = initialDirectory
@@ -226,6 +246,7 @@ object WindowsFileDialogs {
         } else {
             null
         }
+    }
     }
 
     private fun pickFileWin32(

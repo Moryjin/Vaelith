@@ -1,5 +1,7 @@
 package com.moryjin.vaelith.desktop.win32
 
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
+import com.moryjin.vaelith.desktop.platform.LinuxNotifier
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.ComponentOrientation
@@ -49,6 +51,9 @@ class WindowsTrayAndToast(
     private var trayIcon: TrayIcon? = null
     private var popupOwner: JDialog? = null
     private var closed: Boolean = false
+
+    val isInstalled: Boolean
+        get() = synchronized(lock) { trayIcon != null && !closed }
 
     fun install(): Boolean = synchronized(lock) {
         if (closed) return false
@@ -196,18 +201,31 @@ class WindowsTrayAndToast(
     }
 
     private fun resolveUnicodeArabicFont(): Font {
-        val preferred = listOf("Segoe UI", "Tahoma", "Arial", Font.SANS_SERIF)
+        val bundled = runCatching {
+            val stream = WindowsTrayAndToast::class.java.classLoader
+                ?.getResourceAsStream("fonts/ibm_plex_sans_arabic_regular.ttf")
+            stream?.use { Font.createFont(Font.TRUETYPE_FONT, it).deriveFont(Font.PLAIN, 13f) }
+        }.getOrNull()
+        if (DesktopPlatform.isLinux && bundled != null) return bundled
+        val preferred = listOf("Segoe UI", "Tahoma", "Noto Sans Arabic", "DejaVu Sans", "Arial", Font.SANS_SERIF)
         val available = runCatching {
             GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames.toSet()
         }.getOrDefault(emptySet())
-        val chosen = preferred.firstOrNull { it in available } ?: Font.SANS_SERIF
-        return Font(chosen, Font.PLAIN, 13)
+        val chosen = preferred.firstOrNull { it in available }
+        return when {
+            chosen != null -> Font(chosen, Font.PLAIN, 13)
+            bundled != null -> bundled
+            else -> Font(Font.SANS_SERIF, Font.PLAIN, 13)
+        }
     }
 
     fun showNotification(title: String, message: String) {
-        val icon = synchronized(lock) { trayIcon } ?: return
         val safeTitle = title.ifBlank { "VÆLITH" }
         val safeMessage = message.ifBlank { "تذكير فاليث" }
+        if (DesktopPlatform.isLinux && LinuxNotifier.send(safeTitle, safeMessage)) {
+            return
+        }
+        val icon = synchronized(lock) { trayIcon } ?: return
         val action = Runnable {
             runCatching {
                 icon.displayMessage(safeTitle, safeMessage, TrayIcon.MessageType.INFO)

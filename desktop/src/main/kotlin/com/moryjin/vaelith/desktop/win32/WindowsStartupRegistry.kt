@@ -1,8 +1,12 @@
 package com.moryjin.vaelith.desktop.win32
 
+import com.moryjin.vaelith.desktop.platform.DesktopPaths
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
+import com.moryjin.vaelith.desktop.platform.LinuxAutostartManager
 import com.sun.jna.Platform
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
+import java.nio.file.Path
 
 /**
  * Manages the per-user Windows Startup entry under
@@ -22,6 +26,9 @@ object WindowsStartupRegistry {
     }
 
     fun isEnabled(): Boolean {
+        if (DesktopPlatform.isLinux) {
+            return LinuxAutostartManager.isEnabled()
+        }
         if (!Platform.isWindows()) return false
         val perUser = runCatching {
             Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY_PATH, VALUE_NAME) &&
@@ -31,6 +38,11 @@ object WindowsStartupRegistry {
     }
 
     fun setEnabled(enabled: Boolean, exePath: String): Boolean {
+        if (DesktopPlatform.isLinux) {
+            val cleaned = exePath.trim().trim('"').trim()
+            if (cleaned.isEmpty()) return false
+            return runCatching { LinuxAutostartManager.setEnabled(enabled, Path.of(cleaned)) }.getOrDefault(false)
+        }
         if (!Platform.isWindows()) return false
         return runCatching {
             if (enabled) {
@@ -65,13 +77,13 @@ object WindowsStartupRegistry {
     }
 
     fun resolveCurrentExecutablePath(): String? = runCatching {
-        val cmd = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.isNotBlank() }
+        val canonical = DesktopPaths.resolveCanonicalExecutablePath()?.toString()
             ?: return@runCatching null
-        val lower = cmd.lowercase(java.util.Locale.ROOT)
+        val lower = canonical.lowercase(java.util.Locale.ROOT)
         if (lower.endsWith("\\java.exe") || lower.endsWith("\\javaw.exe") || lower.endsWith("/java") || lower.endsWith("/javaw")) {
             return@runCatching null
         }
-        cmd
+        canonical
     }.getOrNull()
 
     internal fun formatStartupCommand(exePath: String): String? {
