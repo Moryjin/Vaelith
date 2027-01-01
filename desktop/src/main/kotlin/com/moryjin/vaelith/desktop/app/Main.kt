@@ -441,6 +441,9 @@ fun main(args: Array<String>) {
                     is UnlockResult.Success -> openUnlockedSession(config, keyManager, initial, tray)
                     UnlockResult.PinRequired -> VaultAppSession.Locked()
                     UnlockResult.InvalidPin -> VaultAppSession.Locked("رمز PIN غير صالح")
+                    is UnlockResult.KeyringUnavailable -> VaultAppSession.FatalError(
+                        "سلسلة مفاتيح النظام مقفلة مؤقتاً: ${initial.reason}",
+                    )
                     is UnlockResult.CorruptedKeyFile -> VaultAppSession.FatalError(
                         "تعذّر قراءة ملف مفتاح الخزنة (لم يتم المساس بقاعدة البيانات): ${initial.reason}",
                     )
@@ -751,6 +754,7 @@ fun main(args: Array<String>) {
                                     }
                                     UnlockResult.InvalidPin -> "الرمز الحالي غير صحيح أو الرمز الجديد أقل من 6 خانات"
                                     UnlockResult.PinRequired -> "يرجى إدخال الرمز الحالي أولاً"
+                                    is UnlockResult.KeyringUnavailable -> "سلسلة مفاتيح النظام مقفلة مؤقتاً — أعد المحاولة بعد فتحها"
                                     is UnlockResult.CorruptedKeyFile -> "تعذّر تحديث ملف المفتاح"
                                 }
                             }
@@ -766,6 +770,7 @@ fun main(args: Array<String>) {
                                         }
                                         "تم إلغاء قفل PIN والعودة لحماية النظام التلقائية"
                                     }
+                                    is UnlockResult.KeyringUnavailable -> "سلسلة مفاتيح النظام مقفلة مؤقتاً — أبقينا قفل PIN مفعّلاً لحماية بياناتك"
                                     else -> "الرمز الحالي غير صحيح"
                                 }
                             }
@@ -846,6 +851,9 @@ fun main(args: Array<String>) {
                                             }
                                             UnlockResult.PinRequired -> {
                                                 VaultAppSession.Locked("يرجى إدخال رمز PIN للخزنة")
+                                            }
+                                            is UnlockResult.KeyringUnavailable -> {
+                                                VaultAppSession.Locked("سلسلة مفاتيح النظام مقفلة مؤقتاً: ${res.reason}")
                                             }
                                             is UnlockResult.CorruptedKeyFile -> {
                                                 VaultAppSession.FatalError(

@@ -3,8 +3,11 @@ package com.moryjin.vaelith.desktop.storage
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.hexToBytes
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine.toHex
+import com.moryjin.vaelith.desktop.platform.DesktopPaths
+import com.moryjin.vaelith.desktop.platform.DesktopPlatform
+import com.moryjin.vaelith.desktop.platform.KeyringUnavailableException
+import com.moryjin.vaelith.desktop.platform.PlatformSecretProtectorFactory
 import com.moryjin.vaelith.desktop.win32.SecretProtector
-import com.moryjin.vaelith.desktop.win32.WindowsDpapiBridge
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
@@ -57,23 +60,26 @@ sealed interface UnlockResult {
 
     data object InvalidPin : UnlockResult
 
+    data class KeyringUnavailable(val reason: String) : UnlockResult
+
     data class CorruptedKeyFile(val reason: String) : UnlockResult
 }
 
 /**
  * Manages the full-DB SQLCipher DEK (`dbKeyHex`, 256-bit) and SEC-03 secret-note key
- * (`secretNoteKey`, 256-bit) across Standard Mode (Windows DPAPI or PBKDF2-PIN) and
+ * (`secretNoteKey`, 256-bit) across Standard Mode (OS SecretProtector or PBKDF2-PIN) and
  * Portable Mode (cross-PC PBKDF2-PIN).
  *
- * Critical invariant: wrong PINs or corrupted keyfiles NEVER truncate, overwrite, or
- * re-initialize `vaelith.db` or existing keyfiles.
+ * Critical invariant: wrong PINs, locked OS keyrings, or corrupted keyfiles NEVER truncate,
+ * overwrite, or re-initialize `vaelith.db` or existing keyfiles.
  */
 class VaultKeyManager(
     private val vaultDir: Path,
     private val mode: VaultStorageMode,
-    private val dpapi: SecretProtector = WindowsDpapiBridge(),
+    private val dpapi: SecretProtector = PlatformSecretProtectorFactory.createDefault(vaultDir),
+    osKeyFileName: String = DesktopPlatform.defaultOsKeyFileName(),
 ) {
-    private val dpapiKeyFile: Path = vaultDir.resolve(DPAPI_KEY_FILE)
+    private val dpapiKeyFile: Path = vaultDir.resolve(osKeyFileName)
     private val pinKeyFile: Path = vaultDir.resolve(PIN_KEY_FILE)
     private val portableKeyFile: Path = vaultDir.resolve(PORTABLE_KEY_FILE)
 
@@ -226,9 +232,13 @@ class VaultKeyManager(
         val dbKeyBytes = unlocked.dbKeyHex.hexToBytes()
         var succeeded = false
         try {
-            val dpapiBlob = wrapPayloadWithDpapi(dbKeyBytes, unlocked.secretNoteKey)
+            val dpapiBlob = try {
+                wrapPayloadWithDpapi(dbKeyBytes, unlocked.secretNoteKey)
+            } catch (ke: KeyringUnavailableException) {
+                return UnlockResult.KeyringUnavailable(ke.message ?: "OS keyring unavailable")
+            }
             atomicWriteBytes(dpapiKeyFile, dpapiBlob)
-            // Remove PIN-wrapped keyfile only AFTER DPAPI keyfile is durably moved into place.
+            // Remove PIN-wrapped keyfile only AFTER OS-protected keyfile is durably moved into place.
             Files.deleteIfExists(activePinFile)
             succeeded = true
             return unlocked
@@ -344,8 +354,13 @@ class VaultKeyManager(
         val dbKeyBytes = MoriyumiSecurityEngine.generateRandomKeyBytes(KEY_BYTES)
         val secretNoteKey = MoriyumiSecurityEngine.generateRandomKeyBytes(KEY_BYTES)
         try {
-            val dpapiBlob = wrapPayloadWithDpapi(dbKeyBytes, secretNoteKey)
+            val dpapiBlob = try {
+                wrapPayloadWithDpapi(dbKeyBytes, secretNoteKey)
+            } catch (ke: KeyringUnavailableException) {
+                return UnlockResult.KeyringUnavailable(ke.message ?: "OS keyring unavailable")
+            }
             Files.createDirectories(vaultDir)
+            DesktopPaths.enforcePrivateDirectoryPermissions(vaultDir)
             atomicWriteBytes(dpapiKeyFile, dpapiBlob)
             return UnlockResult.Success(
                 dbKeyHex = dbKeyBytes.toHex(),
@@ -406,8 +421,10 @@ class VaultKeyManager(
         val blob = raw.copyOfRange(DPAPI_FILE_MAGIC.size, raw.size)
         val plainPayload = try {
             dpapi.unprotect(blob)
+        } catch (ke: KeyringUnavailableException) {
+            return UnlockResult.KeyringUnavailable(ke.message ?: "OS keyring unavailable")
         } catch (e: Exception) {
-            return UnlockResult.CorruptedKeyFile("DPAPI unprotect failed: ${e.message ?: e::class.simpleName}")
+            return UnlockResult.CorruptedKeyFile("OS key unprotect failed: ${e.message ?: e::class.simpleName}")
         }
         return try {
             decodePayload(plainPayload)
@@ -573,7 +590,10 @@ class VaultKeyManager(
     }.getOrNull()
 
     private fun atomicWriteBytes(target: Path, content: ByteArray) {
-        target.parent?.let { Files.createDirectories(it) }
+        target.parent?.let {
+            Files.createDirectories(it)
+            DesktopPaths.enforcePrivateDirectoryPermissions(it)
+        }
         val tmp = target.resolveSibling("${target.fileName}.${UUID.randomUUID()}.tmp")
         try {
             FileChannel.open(
@@ -587,11 +607,13 @@ class VaultKeyManager(
                 }
                 channel.force(true)
             }
+            DesktopPaths.enforcePrivateFilePermissions(tmp)
             try {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
             }
+            DesktopPaths.enforcePrivateFilePermissions(target)
         } catch (t: Throwable) {
             runCatching { Files.deleteIfExists(tmp) }
             throw t

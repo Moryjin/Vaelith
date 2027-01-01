@@ -6,8 +6,9 @@ import com.moryjin.moriyumi.core.model.MoriyumiBackupBundle
 import com.moryjin.moriyumi.core.model.NoteItem
 import com.moryjin.moriyumi.core.model.deriveDisplayTitle
 import com.moryjin.moriyumi.core.security.MoriyumiSecurityEngine
+import com.moryjin.vaelith.desktop.platform.DesktopPaths
+import com.moryjin.vaelith.desktop.platform.PlatformSecretProtectorFactory
 import com.moryjin.vaelith.desktop.win32.SecretProtector
-import com.moryjin.vaelith.desktop.win32.WindowsDpapiBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -437,7 +438,9 @@ fun defaultLegacySearchRoots(): List<Path> {
  * - Returns [MigrationStatus.CORRUPT_OR_UNREADABLE] on corrupt/partial JSON without altering source or DB.
  */
 class LegacyV6VaultMigrator(
-    private val dpapi: SecretProtector = WindowsDpapiBridge(),
+    private val dpapi: SecretProtector = PlatformSecretProtectorFactory.createDefault(
+        DesktopPaths.resolveVaultLocation().vaultDir,
+    ),
 ) {
     fun detectLegacyVaults(searchRoots: List<Path> = defaultLegacySearchRoots()): List<Path> {
         val found = LinkedHashSet<Path>()
